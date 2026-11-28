@@ -79,7 +79,7 @@ y errores de conexión (`[DB_…]`, revisar la cadena de conexión y la contrase
 
 **El aviso principal es el Vigía de avisos, en GitHub y sin cuentas nuevas** ([OPERACION_Y_RECUPERACION.md](OPERACION_Y_RECUPERACION.md)
 §1): crear la variable de repositorio `AVISO_GITHUB_USUARIO` con el usuario de GitHub de la persona que atenderá los
-problemas, lanzar una vez Actions → Vigía de avisos → Run workflow y comprobar que esa persona tiene el correo activado
+problemas (durante el traspaso, los dos separados por coma: el dueño actual y quien recibe el producto), lanzar una vez Actions → Vigía de avisos → Run workflow y comprobar que esa persona tiene el correo activado
 para las menciones (GitHub → Settings → Notifications → «Participating, @mentions and custom»).
 
 **Opcional (no hace falta con el Vigía):** si el cliente ya usa Healthchecks.io, cada tarea puede avisarle además

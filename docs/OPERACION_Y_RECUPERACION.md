@@ -30,7 +30,8 @@ es su respaldo) mira, sin buscar nada ni escribir en la base:
 | Algo que no pudo medir | Siempre («No se pudo comprobar…»): sin medir nadie vigila |
 
 Avisa en GitHub, sin cuentas nuevas: mantiene **un solo issue abierto «Atención: Adaptia»** (etiqueta `vigia`). Si
-hay avisos nuevos lo abre, o le añade un comentario, mencionando a la persona de la variable `AVISO_GITHUB_USUARIO`;
+hay avisos nuevos lo abre, o le añade un comentario, mencionando a las personas de la variable `AVISO_GITHUB_USUARIO` (una o varias, separadas por comas o espacios; los
+valores que no sean usuarios de GitHub se ignoran y el registro lo avisa);
 cuando todo vuelve a estar en orden comenta «todo en orden» y lo cierra. Los mismos avisos del día anterior no se
 vuelven a comentar (aunque cambie la cifra), así que cada comentario trae algo nuevo. Si no hay ningún issue
 «Atención: Adaptia» abierto, no hay nada que hacer.
@@ -44,7 +45,8 @@ Vigía de avisos).
 ### Activar el Vigía (una vez, unos 3 minutos)
 
 1. En GitHub: Settings → Secrets and variables → Actions → pestaña **Variables** → **New repository variable**.
-   Nombre `AVISO_GITHUB_USUARIO`, valor el usuario de GitHub de la persona que atenderá los avisos (sin «@»). Es una
+   Nombre `AVISO_GITHUB_USUARIO`, valor el usuario de GitHub de la persona que atenderá los avisos (sin «@»); si son varias (por ejemplo, el dueño
+   actual y quien recibe el producto): `usuario1, usuario2`. Es una
    variable, no un secreto: en un repo público ese usuario se verá en el issue.
 2. En GitHub: Actions → **Vigía de avisos** → **Run workflow**. Si hay algo que avisar aparece el issue «Atención:
    Adaptia» en la pestaña Issues; si no, la corrida queda en verde y no abre nada.
