@@ -329,7 +329,9 @@ def recoger(cfg, estado, hoy, trabajo, solo_mapa=None, control_apify=None, previ
         # P-17.4: Torre (sitemaps + JobPosting). Solo las fichas que la bodega aún no tiene: cada una pesa ~700 KB.
         if not p.get("torre_fichas", 0):
             return [], {"omitida": "sin presupuesto"}
-        conocidos = {v.get("enlace") for v in previas or [] if v.get("fuente") == torre.NOMBRE}
+        # Una copia de Torre unida con otra fuente guarda su enlace en `_enlaces`: también cuenta como ya leída.
+        conocidos = {u for v in previas or [] if torre.NOMBRE in (v.get("fuentes") or [v.get("fuente")])
+                     for u in (v.get("enlace"), v.get("enlace_directo"), *v.get("_enlaces", [])) if u}
         return torre.buscar(Cliente(pausa=(1.0, 2.0)), mapa, hoy=hoy, max_fichas=p["torre_fichas"],
                             dias=cfg["dias_maximos"], conocidos=conocidos, limite_segundos=limite,
                             prioritarias=prioritarias)

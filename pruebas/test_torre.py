@@ -126,6 +126,13 @@ def test_cerradas_viejas_y_bloqueos():
     assert crudas == [] and stats["error_indice"] == 503 and len(cli.pedidas) == 1
 
 
+def test_tope_de_sitemaps_y_ficha_sin_titulo():
+    cli = Cliente(_paginas(**{"https://torre.ai/post/8wDanQed-acme-diseador-ux-ui-sr": _ficha(titulo="")}))
+    crudas, stats = torre.buscar(cli, MAPA, hoy=HOY, max_sitemaps=1)
+    assert stats["sitemaps"] == 1 and "https://torre.ai/sitemap-en-1658.xml" not in cli.pedidas
+    assert [v["titulo"] for v in crudas] == ["Marketing Coordinator"]  # sin título no se inventa con la dirección
+
+
 def test_sin_presupuesto_o_sin_tiempo_no_pide_nada():
     cli = Cliente(_paginas())
     assert torre.buscar(cli, MAPA, hoy=HOY, max_fichas=0)[0] == []
@@ -156,7 +163,11 @@ def test_la_bodega_la_conecta_con_su_presupuesto(monkeypatch, tmp_path):
         if clave.endswith("busquedas") or clave.endswith("fichas") or clave.endswith("paginas"):
             cfg["presupuestos"][clave] = 0
     cfg["presupuestos"].update(torre_fichas=3, minutos_por_fuente=0)
-    previas = [{"enlace": "https://torre.ai/post/x1234567-a", "fuente": "Torre"}, {"enlace": "https://otro", "fuente": "X"}]
+    previas = [{"enlace": "https://torre.ai/post/x1234567-a", "fuente": "Torre"}, {"enlace": "https://otro", "fuente": "X"},
+               {"enlace": "https://www.linkedin.com/jobs/view/1", "fuente": "LinkedIn", "fuentes": ["LinkedIn", "Torre"],
+                "_enlaces": ["https://torre.ai/post/y1234567-b"]}]
     _, _, _, salud = bodega.recoger(cfg, {}, HOY, tmp_path, solo_mapa=MAPA, previas=previas)
-    assert llamadas and llamadas[0]["max_fichas"] == 3 and llamadas[0]["conocidos"] == {"https://torre.ai/post/x1234567-a"}
+    assert llamadas and llamadas[0]["max_fichas"] == 3 and "https://torre.ai/post/x1234567-a" in llamadas[0]["conocidos"]
+    assert "https://torre.ai/post/y1234567-b" in llamadas[0]["conocidos"]  # unida con otra fuente
+    assert "https://otro" not in llamadas[0]["conocidos"]
     assert "Torre" in salud

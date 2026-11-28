@@ -66,12 +66,12 @@ def _patron(f):
     return re.compile(r"(?<![a-z0-9])(?:" + "|".join(re.escape(x) for x in terminos) + r")(?![a-z0-9])")
 
 
-def candidatos(lista, mapa, hoy, dias=30, conocidos=frozenset()):
-    """[(enlace, familia)] de las fichas actualizadas en los últimos `dias` cuyo título nombra un cargo buscado y que la
-    bodega aún no tiene (`conocidos`), en el orden en que llegan (`lista` ya va por idioma y fecha)."""
+def candidatos(lista, mapa, hoy, dias=30):
+    """[(enlace, familia)] de las fichas actualizadas en los últimos `dias` cuyo título nombra un cargo buscado, sin
+    repetidas, en el orden en que llegan (`lista` ya va por idioma y fecha)."""
     desde = (date.fromisoformat(hoy) - timedelta(days=dias)).isoformat()
     patrones = [(f["id"], x) for f in mapa if (x := _patron(f))]
-    salida, vistos = [], set(conocidos)
+    salida, vistos = [], set()
     for enlace, mod in lista:
         titulo = titulo_de_enlace(enlace)
         if not titulo or enlace in vistos or (mod and mod < desde):
@@ -117,9 +117,10 @@ def ficha(pagina, hoy):
 
 
 def buscar(cliente, mapa, hoy=None, max_fichas=60, dias=30, conocidos=frozenset(), reloj=time.monotonic,
-           limite_segundos=None, prioritarias=()):
-    """Lee el índice, los sitemaps de avisos recientes y las fichas nuevas que nombran un cargo buscado. Devuelve
-    (vacantes crudas, estadísticas: solo conteos)."""
+           limite_segundos=None, prioritarias=(), max_sitemaps=8):
+    """Lee el índice, los sitemaps de avisos recientes (como mucho `max_sitemaps`, primero los de español: los avisos
+    nuevos entran en los últimos) y las fichas nuevas que nombran un cargo buscado. Devuelve (vacantes crudas,
+    estadísticas: solo conteos)."""
     hoy = hoy or datetime.now(timezone.utc).date().isoformat()
     inicio = reloj()
     stats = {"sitemaps": 0, "sitemaps_fallidos": 0, "candidatas": 0, "ya_guardadas": 0, "viejas": 0,
@@ -135,7 +136,7 @@ def buscar(cliente, mapa, hoy=None, max_fichas=60, dias=30, conocidos=frozenset(
         return [], dict(stats, error_indice=getattr(r, "status_code", None) or "sin respuesta", avisos=0,
                         segundos=round(reloj() - inicio))
     lista = []
-    for url, _ in sitemaps(r.text, hoy, dias):
+    for url, _ in sitemaps(r.text, hoy, dias)[:max_sitemaps]:
         if sin_tiempo():
             break
         s = cliente.get(url)
@@ -167,7 +168,7 @@ def buscar(cliente, mapa, hoy=None, max_fichas=60, dias=30, conocidos=frozenset(
         except (AttributeError, TypeError, ValueError):
             stats["errores"] += 1
             continue
-        if not datos:
+        if not datos or not datos["titulo"]:  # sin título no se inventa uno con la dirección (lleva la empresa)
             continue
         stats["con_descripcion"] += 1
         if datos.pop("cerrada"):
@@ -177,6 +178,5 @@ def buscar(cliente, mapa, hoy=None, max_fichas=60, dias=30, conocidos=frozenset(
             stats["viejas"] += 1
             continue
         stats["remotas"] += bool(datos["remoto"])
-        crudas.append(dict(datos, titulo=datos["titulo"] or titulo_de_enlace(enlace), enlace=enlace,
-                           enlace_directo="", fuente=NOMBRE))
+        crudas.append(dict(datos, enlace=enlace, enlace_directo="", fuente=NOMBRE))
     return crudas, dict(stats, avisos=len(crudas), segundos=round(reloj() - inicio))
