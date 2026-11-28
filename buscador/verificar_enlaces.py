@@ -53,6 +53,11 @@ _CERRADA_LINKEDIN = re.compile(r"closed-job|Ya no se aceptan solicitudes", re.I)
 SIN_COMPROBACION_DIRECTA = ("indeed.com", "infojobs.net")
 PAUSA_LINKEDIN = 1.5  # segundos entre comprobaciones de LinkedIn
 BLOQUEOS_LINKEDIN = 3  # tras tantos 429 seguidos, LinkedIn descansa el resto de la ronda
+# P-17.7: la ficha de LinkedIn que se abre para comprobar el enlace trae la descripción completa. A una vacante que no la
+# tenía se le guarda (sin texto no se sabe su idioma y no se entrega), con el umbral de la relectura de LinkedIn y el
+# tope de `vacante.crear`. No cambia el veredicto ni pide nada más.
+MIN_DESCRIPCION = 200  # el de `linkedin_publico.completar_descripciones` (y `contrato.entregable`)
+MAX_DESCRIPCION = 30000  # el de `vacante.crear`
 
 
 def aviso_linkedin(url):
@@ -229,7 +234,22 @@ def _login_del_portal(destino, sitio_ficha, ruta=False):
         not ruta or bool(_RUTA_LOGIN.search(urlparse(destino).path)))
 
 
-def comprobar(url, titulo, *, sesion=None, validar_url=publica, ahora=None, plazo=None, max_saltos=5, max_bytes=1_000_000):
+def _texto_de_ficha(pagina):
+    """P-17.7: la descripción de una ficha de LinkedIn ya aprobada, con el lector de la búsqueda. Un fallo al leer el
+    texto solo deja la vacante sin descripción: nunca cambia el veredicto del enlace."""
+    try:
+        from buscador.fuentes import linkedin_publico
+        return linkedin_publico.ficha(pagina)[0][:MAX_DESCRIPCION]
+    except Exception as e:  # noqa: BLE001
+        from buscador import registro
+        registro.aviso("verificar_enlaces:descripcion", e)
+        return ""
+
+
+def comprobar(url, titulo, *, sesion=None, validar_url=publica, ahora=None, plazo=None, max_saltos=5, max_bytes=1_000_000,
+              textos=None):
+    """`textos` (P-17.7, opcional): si se pasa un diccionario, la descripción de una ficha de LinkedIn aprobada queda
+    en `textos[(url, titulo)]`. El resultado devuelto no cambia (el panel lo guarda tal cual en el catálogo)."""
     ahora = ahora or datetime.now(timezone.utc)
     propia = sesion is None
     sesion = sesion or requests.Session()
@@ -259,7 +279,12 @@ def comprobar(url, titulo, *, sesion=None, validar_url=publica, ahora=None, plaz
                 return resultado("rechazada", "enlace roto")
             if codigo != 200:
                 return resultado("pendiente", "acceso bloqueado o fallo temporal")
-            return resultado(*ficha_linkedin(r.text, titulo))
+            estado, motivo = ficha_linkedin(r.text, titulo)
+            if textos is not None and estado == "verificada":  # con título del aviso: la descripción es la suya
+                texto = _texto_de_ficha(r.text)
+                if len(texto) >= MIN_DESCRIPCION:
+                    textos[(url, titulo)] = texto
+            return resultado(estado, motivo)
         from buscador.fuentes import jobint
         if jobint.aviso_de(url):
             # Contrato v50: Bumeran y sus portales hermanos arman la página en el navegador; el aviso se comprueba con
@@ -433,6 +458,38 @@ def auditar(vacantes, cache, *, maximo=240, segundos=240, hilos=6, comprobar_url
     return len(escogidas)
 
 
+def incorporar_textos(vacantes, textos):
+    """P-17.7: a cada vacante sin descripción le guarda la de la ficha de LinkedIn que abrió la comprobación y vuelve a
+    leer sus etiquetas (idioma, inglés, años, salario, países y cargo) con `vacante.reetiquetar`, igual que el
+    «Limpiar» de la siguiente corrida con lo guardado. Si con el texto ya no es de ningún cargo del mapa, no se toca (en
+    la relectura, `vacante.crear` la descartaría). Una que con el texto queda sin países sigue aquí esta corrida (la
+    entrega filtra por país) y la siguiente la archiva como cualquier otra.
+    Se rehace sobre una copia y solo se aplica si todo salió bien: un fallo deja la vacante como estaba (y un aviso).
+    Devuelve las vacantes que ganaron descripción."""
+    if not textos:
+        return []
+    from buscador import familias, registro, vacante
+    ganadas = []
+    for v in vacantes:
+        if len(v.get("_descripcion") or "") >= MIN_DESCRIPCION:
+            continue
+        texto = next((textos[(u, v["titulo"])] for u in urls(v) if (u, v["titulo"]) in textos), "")
+        if not texto:
+            continue
+        try:
+            nueva = vacante.reetiquetar(dict(v, _descripcion=texto, resumen=" ".join(texto.split())[:300]))
+            if not nueva["familias"]:
+                continue
+            nueva["herramientas"] = familias.herramientas_en(texto, [f["familia"] for f in nueva["familias"]])
+        except Exception as e:  # noqa: BLE001 — la descripción es una ayuda: nunca tumba la comprobación
+            registro.aviso("verificar_enlaces:descripcion", e)
+            continue
+        v.clear()  # el mismo objeto: la selección y la bodega lo tienen en sus listas
+        v.update(nueva)
+        ganadas.append(v)
+    return ganadas
+
+
 def resumen(vacantes):
     estados = Counter((v.get("verificacion") or {}).get("estado", "pendiente") for v in vacantes)
     motivos = Counter((v.get("verificacion") or {}).get("motivo", "sin comprobación") for v in vacantes
@@ -501,6 +558,17 @@ def preparar(vacantes, entregadas, hoy, cache, *, lote=None, incremental=False, 
     contar_orden = bool(cfg.get("contar_orden"))
     for v in vacantes:
         anotar(v, cache)
+    # P-17.7: las descripciones de las fichas de LinkedIn que se abren aquí se guardan en `vacantes` al terminar cada
+    # comprobación: las rondas siguientes y la selección de esta misma corrida ya las ven (y la bodega las guarda).
+    # Nunca en las copias del lote registrado (su comprobación no las recoge).
+    textos, ganadas = {}, []
+
+    def con_textos(u, titulo, **op):  # `comprobar` se busca al llamar (las pruebas lo sustituyen)
+        return comprobar(u, titulo, textos=textos, **op)
+
+    def guardar_textos():
+        ganadas.extend(incorporar_textos(vacantes, textos))
+        textos.clear()
     por_id = {v["id"]: v for v in vacantes}
     iniciales = (lote or {}).get("elegidas", {}) if (lote or {}).get("fecha") == hoy else {}
     # Copias: auditar nunca debe tocar los objetos del lote registrado (Supabase exige su snapshot intacto).
@@ -532,7 +600,9 @@ def preparar(vacantes, entregadas, hoy, cache, *, lote=None, incremental=False, 
             cupo = max(1, (maximo - revisadas_n) // parte)
             with medir("Comprobar enlaces: por necesidad de cada persona", candidatas=len(necesidad)) as cifras:
                 por_necesidad = auditar(necesidad, cache, maximo=cupo,
-                                        segundos=max(0, plazo - time.monotonic()) / parte, linkedin_aparte=True)
+                                        segundos=max(0, plazo - time.monotonic()) / parte, linkedin_aparte=True,
+                                        comprobar_url=con_textos)
+                guardar_textos()
                 cifras["abiertas"] = por_necesidad
             revisadas_n += min(por_necesidad, cupo)  # las de LinkedIn, que van aparte, no le quitan cupo al lote
     except Exception as e:  # noqa: BLE001 — sin esta cola, la comprobación sigue con la del lote, como antes
@@ -560,7 +630,9 @@ def preparar(vacantes, entregadas, hoy, cache, *, lote=None, incremental=False, 
             grupo.sort(key=lambda v: not cobertura.sirve_a_corta(v))
             if not grupo:
                 break
-            n = auditar(grupo, cache, maximo=maximo - revisadas_n, segundos=max(0, plazo - time.monotonic()))
+            n = auditar(grupo, cache, maximo=maximo - revisadas_n, segundos=max(0, plazo - time.monotonic()),
+                        comprobar_url=con_textos)
+            guardar_textos()
             revisadas_n += n
             revisadas.update(v["id"] for v in grupo if all(vigente(cache.get(u, {}), v["titulo"], datetime.now(timezone.utc)) for u in urls(v)))
             if incremental or n == 0:
@@ -571,8 +643,14 @@ def preparar(vacantes, entregadas, hoy, cache, *, lote=None, incremental=False, 
     actuales = [dict(por_id.get(v["id"], v)) for lista in iniciales.values() for v, _ in lista]
     for v in actuales:
         anotar(v, cache)
+    from buscador import cobertura
+    solo_es = cobertura.familias_solo_espanol()
+    en_espanol = [v for v in ganadas if v.get("idioma") == "es"]
     return dict(resumen(vacantes), candidatas_programadas=revisadas_n, por_necesidad=por_necesidad,
-                seleccion_del_dia=resumen(actuales))
+                seleccion_del_dia=resumen(actuales),
+                descripciones={"ganadas": len(ganadas), "en_espanol": len(en_espanol),
+                               "en_espanol_de_solo_espanol": sum(
+                                   1 for v in en_espanol if {f.get("familia") for f in v.get("familias") or []} & solo_es)})
 
 
 def main():
