@@ -313,10 +313,11 @@ título al cargo · *Comunidad* = el cliente que es el grupo de WhatsApp.
   comprobada (título del aviso, descripción, sin cierre) y la vacante no tenía descripción de 200+ caracteres, se le
   guarda la de la ficha (mismo lector que la búsqueda, tope de 30.000 caracteres) y se vuelven a leer sus etiquetas
   (idioma, inglés, años, salario, países, cargo) en ese momento: la selección de la misma corrida ya la ve y la bodega
-  la guarda. Si con el texto ya no es de ningún cargo del mapa, no se toca. No cambia el veredicto, el orden ni el ritmo
-  de las comprobaciones ni pide nada más; el resultado que guarda el panel no lleva el texto. Solo en la comprobación de
-  la búsqueda (`preparar`), nunca en las copias del lote registrado. Cifras: `en_la_corrida.descripciones_ganadas`,
-  `descripciones_en_espanol` y `en_espanol_de_solo_espanol`.
+  la guarda. Si con el texto ya no es de ningún cargo del mapa, no se toca. No cambia el veredicto ni el ritmo ni pide
+  nada más; una vacante que gana texto (y se vuelve entregable) ya puede entrar en las colas de las rondas siguientes
+  de esa misma comprobación. El resultado que guarda el panel no lleva el texto. Solo en la comprobación de la búsqueda
+  (`preparar`), nunca en las copias del lote registrado. Cifras: `en_la_corrida.descripciones` (`ganadas`,
+  `en_espanol`, `en_espanol_de_solo_espanol`).
 - **«Postular» con la cuenta del mismo portal** (decisión de Oscar, 28 nov, P-11.1): si la ficha ya cumple (título,
   descripción, sin cierre) y su paso «Postular» lleva al inicio de sesión del **mismo** sitio (Get on Board pide su
   cuenta), la ficha comprueba la vacante y el login no se abre. Un login en otro sitio sigue sin comprobar.

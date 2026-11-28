@@ -56,8 +56,8 @@ BLOQUEOS_LINKEDIN = 3  # tras tantos 429 seguidos, LinkedIn descansa el resto de
 # P-17.7: la ficha de LinkedIn que se abre para comprobar el enlace trae la descripción completa. A una vacante que no la
 # tenía se le guarda (sin texto no se sabe su idioma y no se entrega), con el umbral de la relectura de LinkedIn y el
 # tope de `vacante.crear`. No cambia el veredicto ni pide nada más.
-MIN_DESCRIPCION = 200
-MAX_DESCRIPCION = 30000
+MIN_DESCRIPCION = 200  # el de `linkedin_publico.completar_descripciones` (y `contrato.entregable`)
+MAX_DESCRIPCION = 30000  # el de `vacante.crear`
 
 
 def aviso_linkedin(url):
@@ -393,15 +393,13 @@ def anotar(v, cache, ahora=None):
 
 
 def auditar(vacantes, cache, *, maximo=240, segundos=240, hilos=6, comprobar_url=None, ahora=None,
-            vigencia=VIGENCIA_SELECCION, linkedin_aparte=False, textos=None):
+            vigencia=VIGENCIA_SELECCION, linkedin_aparte=False):
     """Comprueba hasta `maximo` vacantes y devuelve cuántas escogió. `linkedin_aparte` (contrato v50, la cola por
     persona): `maximo` cuenta solo los sitios que se comprueban en paralelo, y LinkedIn, que va de una en una, se
     limita solo por su tiempo; se devuelven las dos sumadas. Antes compartían el máximo y los avisos de Computrabajo,
-    Elempleo o Get on Board (casi todo en español) perdían el turno frente a los de LinkedIn.
-    `textos` (P-17.7): se pasa a `comprobar_url` para recoger las descripciones de las fichas abiertas."""
+    Elempleo o Get on Board (casi todo en español) perdían el turno frente a los de LinkedIn."""
     ahora = ahora or datetime.now(timezone.utc)
     comprobar_url = comprobar_url or comprobar
-    con_textos = {} if textos is None else {"textos": textos}
     plazo = time.monotonic() + segundos
     escogidas, peticiones = [], {}
     # Contrato v41: LinkedIn va de una en una con pausa; no se le asignan más enlaces de los que alcanza en el tiempo, y
@@ -436,7 +434,7 @@ def auditar(vacantes, cache, *, maximo=240, segundos=240, hilos=6, comprobar_url
                 if espera > 0:
                     time.sleep(min(espera, max(0, plazo - time.monotonic())))
                 linkedin["ultima"] = time.monotonic()
-            r = comprobar_url(u, titulo, ahora=ahora, plazo=plazo, **con_textos)
+            r = comprobar_url(u, titulo, ahora=ahora, plazo=plazo)
             if aviso_linkedin(u) and r:
                 with linkedin["lock"]:
                     linkedin["bloqueos"] = linkedin["bloqueos"] + 1 if r.get("http") == 429 else 0
@@ -462,8 +460,10 @@ def auditar(vacantes, cache, *, maximo=240, segundos=240, hilos=6, comprobar_url
 
 def incorporar_textos(vacantes, textos):
     """P-17.7: a cada vacante sin descripción le guarda la de la ficha de LinkedIn que abrió la comprobación y vuelve a
-    leer sus etiquetas (idioma, inglés, años, salario, países y cargo), como hace la siguiente corrida con lo guardado.
-    Si con el texto ya no es de ningún cargo del mapa, no se toca (en la relectura, `vacante.crear` la descartaría).
+    leer sus etiquetas (idioma, inglés, años, salario, países y cargo) con `vacante.reetiquetar`, igual que el
+    «Limpiar» de la siguiente corrida con lo guardado. Si con el texto ya no es de ningún cargo del mapa, no se toca (en
+    la relectura, `vacante.crear` la descartaría). Una que con el texto queda sin países sigue aquí esta corrida (la
+    entrega filtra por país) y la siguiente la archiva como cualquier otra.
     Se rehace sobre una copia y solo se aplica si todo salió bien: un fallo deja la vacante como estaba (y un aviso).
     Devuelve las vacantes que ganaron descripción."""
     if not textos:
@@ -477,9 +477,9 @@ def incorporar_textos(vacantes, textos):
         if not texto:
             continue
         try:
-            if not familias.clasificar(v["titulo"], texto):
-                continue
             nueva = vacante.reetiquetar(dict(v, _descripcion=texto, resumen=" ".join(texto.split())[:300]))
+            if not nueva["familias"]:
+                continue
             nueva["herramientas"] = familias.herramientas_en(texto, [f["familia"] for f in nueva["familias"]])
         except Exception as e:  # noqa: BLE001 — la descripción es una ayuda: nunca tumba la comprobación
             registro.aviso("verificar_enlaces:descripcion", e)
@@ -559,8 +559,12 @@ def preparar(vacantes, entregadas, hoy, cache, *, lote=None, incremental=False, 
     for v in vacantes:
         anotar(v, cache)
     # P-17.7: las descripciones de las fichas de LinkedIn que se abren aquí se guardan en `vacantes` al terminar cada
-    # comprobación: la selección de esta misma corrida ya las ve (y la bodega las guarda). Nunca en el lote registrado.
+    # comprobación: las rondas siguientes y la selección de esta misma corrida ya las ven (y la bodega las guarda).
+    # Nunca en las copias del lote registrado (su comprobación no las recoge).
     textos, ganadas = {}, []
+
+    def con_textos(u, titulo, **op):  # `comprobar` se busca al llamar (las pruebas lo sustituyen)
+        return comprobar(u, titulo, textos=textos, **op)
 
     def guardar_textos():
         ganadas.extend(incorporar_textos(vacantes, textos))
@@ -597,7 +601,7 @@ def preparar(vacantes, entregadas, hoy, cache, *, lote=None, incremental=False, 
             with medir("Comprobar enlaces: por necesidad de cada persona", candidatas=len(necesidad)) as cifras:
                 por_necesidad = auditar(necesidad, cache, maximo=cupo,
                                         segundos=max(0, plazo - time.monotonic()) / parte, linkedin_aparte=True,
-                                        textos=textos)
+                                        comprobar_url=con_textos)
                 guardar_textos()
                 cifras["abiertas"] = por_necesidad
             revisadas_n += min(por_necesidad, cupo)  # las de LinkedIn, que van aparte, no le quitan cupo al lote
@@ -627,7 +631,7 @@ def preparar(vacantes, entregadas, hoy, cache, *, lote=None, incremental=False, 
             if not grupo:
                 break
             n = auditar(grupo, cache, maximo=maximo - revisadas_n, segundos=max(0, plazo - time.monotonic()),
-                        textos=textos)
+                        comprobar_url=con_textos)
             guardar_textos()
             revisadas_n += n
             revisadas.update(v["id"] for v in grupo if all(vigente(cache.get(u, {}), v["titulo"], datetime.now(timezone.utc)) for u in urls(v)))
@@ -644,9 +648,9 @@ def preparar(vacantes, entregadas, hoy, cache, *, lote=None, incremental=False, 
     en_espanol = [v for v in ganadas if v.get("idioma") == "es"]
     return dict(resumen(vacantes), candidatas_programadas=revisadas_n, por_necesidad=por_necesidad,
                 seleccion_del_dia=resumen(actuales),
-                descripciones_ganadas=len(ganadas), descripciones_en_espanol=len(en_espanol),
-                en_espanol_de_solo_espanol=sum(1 for v in en_espanol
-                                               if {f.get("familia") for f in v.get("familias") or []} & solo_es))
+                descripciones={"ganadas": len(ganadas), "en_espanol": len(en_espanol),
+                               "en_espanol_de_solo_espanol": sum(
+                                   1 for v in en_espanol if {f.get("familia") for f in v.get("familias") or []} & solo_es)})
 
 
 def main():

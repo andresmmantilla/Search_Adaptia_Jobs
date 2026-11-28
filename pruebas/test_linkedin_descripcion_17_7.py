@@ -34,23 +34,21 @@ class Sesion:
         return SimpleNamespace(status_code=self.http, text=self.texto)
 
 
-CASOS = [(200, ficha()), (200, ficha(texto=EN)), (200, ficha(cerrada=True)), (200, ficha("Data Engineer")),
-         (200, ficha(descripcion=False)), (200, ficha(texto="Corta.")), (200, "<html>Otras vacantes</html>"),
-         (429, ""), (404, ""), (500, "")]
+# (http, página, texto que se guarda): solo la ficha aprobada con 200+ caracteres de descripción da texto.
+CASOS = [(200, ficha(), ES.strip()), (200, ficha(texto=EN), EN.strip()), (200, ficha(cerrada=True), None),
+         (200, ficha("Data Engineer"), None), (200, ficha(descripcion=False), None), (200, ficha(texto="Corta."), None),
+         (200, "<html>Otras vacantes</html>", None), (429, "", None), (404, "", None), (500, "", None)]
 
 
-@pytest.mark.parametrize("http,pagina", CASOS)
-def test_mismo_veredicto_y_mismas_peticiones_con_o_sin_textos(http, pagina):
+@pytest.mark.parametrize("http,pagina,esperado", CASOS)
+def test_mismo_veredicto_y_mismas_peticiones_con_o_sin_textos(http, pagina, esperado):
     antes, despues = Sesion(http, pagina), Sesion(http, pagina)
     sin = ve.comprobar(URL, TITULO, sesion=antes, ahora=AHORA)
     textos = {}
     con = ve.comprobar(URL, TITULO, sesion=despues, ahora=AHORA, textos=textos)
     assert con == sin  # el resultado (que el panel guarda tal cual) no cambia ni lleva la descripción
     assert despues.pedidas == antes.pedidas == [ve.LINKEDIN_FICHA + "4321"]  # 0 peticiones extra
-    if sin["estado"] == "verificada" and pagina in (ficha(), ficha(texto=EN)):
-        assert textos[(URL, TITULO)].startswith(("Buscamos", "We are"))
-    else:  # cerrada, de otro aviso, sin texto, texto corto o bloqueo: nada que guardar
-        assert textos == {}
+    assert textos == ({(URL, TITULO): esperado} if esperado else {})
 
 
 def test_un_fallo_al_leer_el_texto_no_cambia_el_veredicto(monkeypatch):
@@ -62,17 +60,6 @@ def test_un_fallo_al_leer_el_texto_no_cambia_el_veredicto(monkeypatch):
     textos = {}
     r = ve.comprobar(URL, TITULO, sesion=Sesion(200, ficha()), ahora=AHORA, textos=textos)
     assert r["estado"] == "verificada" and textos == {}
-
-
-def test_auditar_sin_textos_llama_como_antes():
-    def comprobar_viejo(u, titulo, *, ahora=None, plazo=None):  # sin `textos`: como los comprobadores del panel
-        return {"url": u, "destino": u, "estado": "verificada", "motivo": "ficha de LinkedIn abierta",
-                "comprobada_en": ahora.isoformat().replace("+00:00", "Z"), "http": 200, "saltos": 0, "ruta": [u]}
-    v = _sin_descripcion()
-    cache = {}
-    assert ve.auditar([v], cache, segundos=5, comprobar_url=comprobar_viejo, ahora=AHORA) == 1
-    assert v["verificacion"]["estado"] == "verificada" and v["_descripcion"] == ""
-    assert set(cache[URL]) == {"url", "destino", "estado", "motivo", "comprobada_en", "http", "saltos", "ruta", "_titulo"}
 
 
 def _sin_descripcion(titulo=TITULO, enlace=URL):
@@ -117,34 +104,38 @@ def test_un_fallo_al_reetiquetar_deja_la_vacante_igual(monkeypatch):
     assert ve.incorporar_textos([v], {(URL, TITULO): ES}) == [] and v == copia
 
 
-def test_preparar_guarda_la_descripcion_en_la_misma_corrida(monkeypatch):
-    """Captura horaria: la vacante reciente sin descripción se comprueba como siempre; ahora además queda con su texto
-    e idioma, y la misma corrida ya la puede entregar."""
-    real = ve.comprobar
-    sesiones = []
+CFG = {"vacantes_por_captura": 4, "segundos_captura": 10}
+
+
+def _captura(monkeypatch, sin_textos=False):
+    """Una captura horaria con una vacante reciente de LinkedIn sin descripción. `sin_textos`: como antes de la P-17.7
+    (la descripción no se guarda). Devuelve (vacante, resumen, peticiones a LinkedIn)."""
+    real, sesiones = ve.comprobar, []
 
     def comprobar(u, titulo, **op):
         sesiones.append(Sesion(200, ficha()))
         return real(u, titulo, sesion=sesiones[-1], **op)
     monkeypatch.setattr(ve, "comprobar", comprobar)
-    hoy = "2026-11-28"
-    antes, despues = _sin_descripcion(), _sin_descripcion()
+    if sin_textos:
+        monkeypatch.setattr(ve, "incorporar_textos", lambda vacantes, textos: [])
+    v = _sin_descripcion()
+    r = ve.preparar([v], {}, "2026-11-28", {}, incremental=True, cfg=CFG)
+    return v, r, sum(len(s.pedidas) for s in sesiones)
+
+
+def test_preparar_sin_textos_es_lo_de_antes(monkeypatch):
+    v, r, pedidas = _captura(monkeypatch, sin_textos=True)
+    assert pedidas == 1 and v["verificacion"]["estado"] == "verificada" and v["_descripcion"] == ""
+    assert r["descripciones"]["ganadas"] == 0
+
+
+def test_preparar_guarda_la_descripcion_en_la_misma_corrida(monkeypatch):
+    """La vacante reciente sin descripción se comprueba como siempre (misma ficha, mismo veredicto) y además queda con
+    su texto e idioma: la misma corrida ya la puede entregar."""
     from buscador import contrato
-    assert contrato.entregable(antes) == "sin descripción completa"
-
-    monkeypatch.setattr(ve, "incorporar_textos", lambda vacantes, textos: [])  # como antes de la P-17.7
-    r_antes = ve.preparar([antes], {}, hoy, {}, incremental=True, cfg={"vacantes_por_captura": 4, "segundos_captura": 10})
-    pedidas_antes = sum(len(s.pedidas) for s in sesiones)
-    monkeypatch.undo()
-    monkeypatch.setattr(ve, "comprobar", comprobar)
-    sesiones.clear()
-    r = ve.preparar([despues], {}, hoy, {}, incremental=True, cfg={"vacantes_por_captura": 4, "segundos_captura": 10})
-
-    assert sum(len(s.pedidas) for s in sesiones) == pedidas_antes == 1  # la misma ficha, ninguna petición extra
-    assert despues["verificacion"]["estado"] == antes["verificacion"]["estado"] == "verificada"
-    assert despues["verificacion"]["motivo"] == antes["verificacion"]["motivo"]
-    assert antes["_descripcion"] == "" and despues["_descripcion"] == ES.strip() and despues["idioma"] == "es"
-    assert r_antes["descripciones_ganadas"] == 0
-    assert r["descripciones_ganadas"] == 1 and r["descripciones_en_espanol"] == 1
-    assert r["en_espanol_de_solo_espanol"] == 0  # sin personas de solo español en esta prueba
-    assert contrato.entregable(despues, ("es",)) != "sin descripción completa"
+    v, r, pedidas = _captura(monkeypatch)
+    assert pedidas == 1  # la misma ficha que antes: ninguna petición extra
+    assert v["verificacion"]["estado"] == "verificada" and v["verificacion"]["motivo"] == "ficha de LinkedIn abierta"
+    assert v["_descripcion"] == ES.strip() and v["idioma"] == "es"
+    assert r["descripciones"] == {"ganadas": 1, "en_espanol": 1, "en_espanol_de_solo_espanol": 0}  # sin personas
+    assert contrato.entregable(v, ("es",)) != "sin descripción completa"
