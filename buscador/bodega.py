@@ -648,6 +648,8 @@ def _correr(salida, modo, consulta, pais, hoy, prueba):
     cfg_revision.setdefault(clave_s, 90 if modo == "incremental" else 240)
     resumen_revision = {}
     revision_corrida = {"llamadas": 0, "programadas": 0}  # contrato v51: toda la corrida, no solo la última llamada
+    # P-17.7: descripciones que dieron las fichas de LinkedIn abiertas al comprobar (solo cifras).
+    revision_corrida.update(descripciones_ganadas=0, descripciones_en_espanol=0, en_espanol_de_solo_espanol=0)
     from buscador import entrega
     config_entrega = entrega.config()
     roles_actuales = config_entrega["roles"]
@@ -673,6 +675,9 @@ def _correr(salida, modo, consulta, pais, hoy, prueba):
         cfg_revision[clave_n] = max(0, cfg_revision[clave_n] - resumen_revision["candidatas_programadas"])
         revision_corrida["llamadas"] += 1
         revision_corrida["programadas"] += resumen_revision["candidatas_programadas"]
+        for clave in ("descripciones_ganadas", "descripciones_en_espanol", "en_espanol_de_solo_espanol"):
+            revision_corrida[clave] += resumen_revision.get(clave, 0)
+        cifras["descripciones_ganadas"] = resumen_revision.get("descripciones_ganadas", 0)
         cfg_revision[clave_s] = max(0, cfg_revision[clave_s] - (time.monotonic() - t0))
         _guardar_json(trabajo / "verificacion_enlaces.json", cache_enlaces)
         # También sincronizar cierres de seleccionadas que ya salieron del inventario activo.
