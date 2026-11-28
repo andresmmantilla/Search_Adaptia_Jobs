@@ -11,7 +11,7 @@ import yaml
 from buscador import bodega, entrega, familias, paises, normalizar
 from buscador import registro
 from panel.afinidad import (AMPLIACIONES, AVISO_BAJO, MINIMO_POR_PERFIL, TOPE_POSTS_SIN_CONFIRMAR, evaluar,
-                            evaluar_ampliada, evaluar_post, post_ubicacion)
+                            evaluar_ampliada, evaluar_post, post_ubicacion, zonas_del_perfil)
 from panel.acciones import CLAVE_PEDIDA, ENFOQUE_COMPLETO, ENFOQUE_FALTANTES, ENFOQUE_PEDIDO
 from panel import contenido
 from panel.modelos import Configuracion
@@ -207,6 +207,13 @@ def objetivo_mundo(cfg):
     return sorted(salida), acepta
 
 
+def zonas_objetivo(cfg):
+    """P-16.5: horas UTC de los perfiles activos que aceptan remoto (la zona del país donde viven, si los datos la
+    tienen, y las que marcaron), para conservar las remotas con franja horaria que les servirían."""
+    return sorted({h for p in cfg.perfiles_activos() if any("remoto" in f.modalidades for f in p.filas)
+                   for h in zonas_del_perfil(p)})
+
+
 # Contrato v47: «Buscar ahora» para quien falta es corta: minutos por fuente y segundos de los pasos después de buscar.
 MINUTOS_FALTANTES = 12
 SEGUNDOS_FALTANTES = {"verificacion": 240, "ubicacion": 150}
@@ -291,6 +298,7 @@ def preparar(version, fecha, aprendidos=None, cortos=(), enfocar=None, huellas=N
     motor["dias_maximos"] = ANTIGUEDAD_SISTEMA
     motor["control_dirigido"] = True
     motor["paises_objetivo_mundo"], motor["acepta_horario"] = objetivo_mundo(cfg)
+    motor["zonas_objetivo"] = zonas_objetivo(cfg)
     motor["lugares_primero"] = {k: sorted(v) for k, v in primero.items()}
     motor["personas_busqueda"] = personas
     motor["presupuestos"].update(linkedin_busquedas=min(300, max(24, len(roles) * 24)),

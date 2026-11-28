@@ -28,7 +28,7 @@ def leida(ubicacion, descripcion="", titulo="Product Designer", remoto=None):
     """Una vacante etiquetada hoy por el motor con esa ubicación y descripción."""
     r = paises.elegibles(titulo, ubicacion, descripcion, remoto)
     return guardada(r["modalidad"], r["paises"], r["paises_mundo"], ubicacion, r["confianza"], nota_pais=r["nota"],
-                    alcance_mundial=r["alcance_mundial"], zona_utc=r["zona_utc"])
+                    alcance_mundial=r["alcance_mundial"], zona_utc=r["zona_utc"], franja_utc=r["franja_utc"])
 
 
 def sirve(v, p):
@@ -47,7 +47,8 @@ def test_remota_de_otro_pais_con_horario_no_llega_a_colombia(ubicacion, pais):
 
 
 def test_solo_franja_horaria_sirve_a_quien_marco_ese_horario():
-    v = leida("Remote", "You must overlap with EST hours.")
+    """Guardada antes de P-16.5 (sin `franja_utc`): solo con el horario marcado."""
+    v = {**leida("Remote", "You must overlap with EST hours."), "franja_utc": None}
     assert v["nota_pais"] == "por zona horaria" and v["confianza_pais"] == "baja"
     sin_marcar = evaluar(v, perfil("CO"), hoy())
     assert not sin_marcar["compatible"] and sin_marcar["motivos"] == ["país sin elegibilidad confirmada"]

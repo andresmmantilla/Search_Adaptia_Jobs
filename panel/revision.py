@@ -130,7 +130,8 @@ def con_paises(datos, codigos, por="operador"):
     return dict(datos, paises=[c for c in codigos if c in cubiertos],
                 paises_mundo=[c for c in codigos if c != "MUNDO"],
                 alcance_mundial="MUNDO" in codigos or bool(datos.get("alcance_mundial")) and not codigos,
-                confianza_pais="alta", nota_pais=f"confirmada por {por}")
+                confianza_pais="alta", nota_pais=f"confirmada por {por}",
+                franja_utc=None)  # P-16.5: lo confirmado manda; la franja no lo amplía
 
 
 def _datos_ligeros(fila_catalogo):

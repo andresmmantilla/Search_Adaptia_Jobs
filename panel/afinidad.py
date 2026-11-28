@@ -9,7 +9,7 @@ from panel.modelos import Perfil, horas_de_zona, pais_de_ciudad
 NIVELES = ["A1", "A2", "B1", "B2", "C1", "C2", "native"]
 CAMPOS_FILTRO = ("id", "titulo", "paises", "confianza_pais", "modalidad", "idioma", "publicada_en",
                  "fecha_publicacion", "fecha_estimada", "ids_agrupados", "salario", "paises_mundo", "alcance_mundial",
-                 "zona_utc", "ubicacion", "nota_pais")
+                 "zona_utc", "ubicacion", "nota_pais", "franja_utc")
 
 
 def ligera(datos, descripcion=None):
@@ -272,16 +272,19 @@ def lugar(v, p):
     Contrato v49 (decisiones de Oscar, 26 nov): si el aviso nombra un país, manda ese país.
     - Un país cubierto (LATAM y España) solo cuenta si está en `paises`; uno de fuera, si el aviso lo nombra.
     - «Anywhere in France…» no es alcance mundial. El alcance mundial vale si el aviso no nombra países o los cubre todos.
-    - El horario solo abre una remota que NO nombra país (`nota_pais` «por zona horaria») y solo para las zonas que el
-      perfil marcó; la zona del país donde vive ya no cuenta sola (antes 95 remotas de otro país llegaban a Colombia).
+    - P-16.5 (decisión de Oscar, 28 nov): una remota con franja horaria y sin requisito de lugar (`franja_utc`) sirve a
+      quien vive a 3 h o menos de ella (zona del país donde vive o las que marcó), nombre o no un país. Sin esa
+      marca sigue la regla de v49: el horario solo abre una remota que NO nombra país («por zona horaria») y solo para
+      las zonas que el perfil marcó.
     - Híbrido/presencial: la fila necesita ciudad y el aviso debe nombrarla (o quedar a 50 km)."""
     modo = v.get("modalidad")
     abiertos, mundial, solo_franja = paises.abiertos(v)
-    horario = solo_franja and modo not in ("hibrido", "presencial") and horario_compatible(v, p)
+    horario = modo not in ("hibrido", "presencial") and (
+        franja_compatible(v, p) or (solo_franja and horario_compatible(v, p)))
     sin_pais = v.get("confianza_pais") not in {"alta", "media"} and not horario
     primeros = None
     for fila in p.filas:
-        motivos, prueba = _en_fila(v, fila, modo, abiertos, mundial, horario, sin_pais)
+        motivos, prueba = _en_fila(v, fila, modo, abiertos, mundial, horario, sin_pais, solo_franja)
         if not motivos:
             return [], prueba
         primeros = primeros or motivos
@@ -293,7 +296,7 @@ MOTIVO_OTRO_PAIS = "oficina en otro país"
 MOTIVO_CIUDAD_SIN_CONFIRMAR = "oficina sin ciudad confirmada"
 
 
-def _en_fila(v, fila, modo, abiertos, mundial, horario, sin_pais):
+def _en_fila(v, fila, modo, abiertos, mundial, horario, sin_pais, solo_franja=False):
     modos = ("remoto", "hibrido", "presencial")
     motivos = []
     if (modo in modos and modo not in fila.modalidades) or (modo not in modos and not set(modos) <= set(fila.modalidades)):
@@ -312,21 +315,37 @@ def _en_fila(v, fila, modo, abiertos, mundial, horario, sin_pais):
             return motivos + [MOTIVO_OTRO_PAIS], ""
         return motivos + ["oficina en otra ciudad" if otra_ciudad(v, fila.ciudades, paises_fila)
                           else MOTIVO_CIUDAD_SIN_CONFIRMAR], ""
-    if horario:  # el aviso no nombra país: lo que la admite es la franja que el perfil marcó
+    abierta = bool(abiertos & paises_fila) or mundial
+    if horario and (solo_franja or not abierta):  # la admite la franja (P-16.5: donde vive o la que marcó)
         return motivos, "Remota con horario compatible"
-    if abiertos & paises_fila or mundial:
+    if abierta:
         return motivos, "Remota abierta a su país" if modo == "remoto" else "Ubicación compatible"
     return motivos + ["no admite postular desde su país"], ""
 
 
 def horario_compatible(v, p):
     """Una remota que solo pide franja horaria sirve si la franja cruza una zona que el perfil marcó en «horarios que
-    acepta» (±1 h). Contrato v49: la zona del país donde vive ya no cuenta sola. Sin `zona_utc` no aplica."""
+    acepta» (±1 h sobre `zona_utc`, ya ensanchada). Es la regla de v49 para las vacantes sin `franja_utc` (guardadas
+    antes de P-16.5); con `franja_utc` decide `franja_compatible`, que sí cuenta la zona del país donde vive."""
     zona = v.get("zona_utc")
     if not zona:
         return False
     franjas = [(h - MARGEN_ZONA, h + MARGEN_ZONA) for h in map(horas_de_zona, p.acepta_horario) if h is not None]
     return any(zona[0] <= hi and lo <= zona[1] for lo, hi in franjas)
+
+
+def zonas_del_perfil(p):
+    """P-16.5: las horas UTC de la persona: la del país donde vive, si los datos la tienen (`datos/paises.yaml`), y
+    las que marcó en «horarios que acepta». Sin ninguna, la franja no la abre."""
+    zonas = {h for h in map(horas_de_zona, p.acepta_horario) if h is not None}
+    vive = paises.datos()["utc"].get(p.vive_en)
+    return zonas | ({vive} if vive is not None else set())
+
+
+def franja_compatible(v, p):
+    """P-16.5 (decisión de Oscar): la franja horaria de una remota sin requisito de residencia, permiso ni país
+    (`franja_utc`, tal como la dice el aviso) abre a quien vive en un huso a 3 h o menos de ella."""
+    return bool(v.get("franja_utc")) and paises.franja_cerca(v["franja_utc"], zonas_del_perfil(p))
 
 
 def _paises_del_aviso(v):

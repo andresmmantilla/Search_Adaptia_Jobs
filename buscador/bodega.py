@@ -427,10 +427,15 @@ def recoger(cfg, estado, hoy, trabajo, solo_mapa=None, control_apify=None, previ
 
 def _sirve_a_perfiles(v):
     """Contrato v24 (solo modo panel): un aviso de fuera de LATAM y España se conserva si nombra un país que algún
-    perfil necesita (residencia, mudanza, permiso o ciudad), o si pide una franja horaria y algún perfil acepta horario."""
+    perfil necesita (residencia, mudanza, permiso o ciudad), o si pide una franja horaria que le sirve a algún perfil
+    (P-16.5: `franja_utc` cerca de su zona; sin ella, v49: aviso sin país y perfil que marcó horario)."""
     cfg = config()
     objetivo = set(cfg.get("paises_objetivo_mundo") or [])
     if objetivo & set(v.get("paises_mundo") or []):
+        return True
+    # P-16.5: una remota con franja horaria y sin requisito de lugar, si algún perfil remoto vive (o marcó una zona) a
+    # 3 h o menos de ella.
+    if v.get("modalidad") == "remoto" and paises.franja_cerca(v.get("franja_utc"), cfg.get("zonas_objetivo") or ()):
         return True
     # Contrato v49: la franja horaria solo abre un aviso que no nombra país (nota «por zona horaria»).
     return bool(cfg.get("acepta_horario") and v.get("zona_utc") and paises.abiertos(v)[2])
