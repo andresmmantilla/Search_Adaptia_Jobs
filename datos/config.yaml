@@ -106,6 +106,7 @@ presupuestos:
   jobint_busquedas: 120        # v50: búsquedas en Bumeran (AR, MX, PE, VE), Laborum (CL), Multitrabajos (EC) y Konzerta (PA)
   hireline_fichas: 60          # v44: fichas de Hireline (México y Colombia, tecnología; sitemap + JobPosting)
   magneto_fichas: 60           # v44: fichas de Magneto (Colombia; sitemap + JobPosting)
+  torre_fichas: 60             # P-17.4: fichas nuevas de Torre (sitemaps es/en + JobPosting; ~700 KB cada una)
   pausa_linkedin: [1.0, 2.5]   # segundos entre peticiones a LinkedIn
   indeed_busquedas: 90
   # Contrato v50: en la búsqueda de cada noche del panel, Indeed repasa los 30 días completos de cada cargo y país

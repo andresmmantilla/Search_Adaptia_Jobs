@@ -19,7 +19,7 @@ from pathlib import Path
 import yaml
 
 from buscador import calidad, contrato, cobertura, enlaces, estado_privado, familias, medicion, medicion_apify, normalizar, paises, tiempos, vacante
-from buscador.fuentes import (ats, computrabajo, elempleo, getonbrd, infojobs, jobint, sitemaps_empleo, tecnoempleo, tableros_latam, indeed, linkedin_apify, linkedin_publico, open_seat,
+from buscador.fuentes import (ats, computrabajo, elempleo, getonbrd, infojobs, jobint, sitemaps_empleo, tecnoempleo, tableros_latam, torre, indeed, linkedin_apify, linkedin_publico, open_seat,
                               publicaciones_apify, remotos)
 from buscador.http import Cliente
 
@@ -326,6 +326,17 @@ def recoger(cfg, estado, hoy, trabajo, solo_mapa=None, control_apify=None, previ
                                           limite_segundos=limite, prioritarias=prioritarias)
         return f
 
+    def f_torre():
+        # P-17.4: Torre (sitemaps + JobPosting). Solo las fichas que la bodega aún no tiene: cada una pesa ~700 KB.
+        if not p.get("torre_fichas", 0):
+            return [], {"omitida": "sin presupuesto"}
+        # Una copia de Torre unida con otra fuente guarda su enlace en `_enlaces`: también cuenta como ya leída.
+        conocidos = {u for v in previas or [] if torre.NOMBRE in (v.get("fuentes") or [v.get("fuente")])
+                     for u in (v.get("enlace"), v.get("enlace_directo"), *v.get("_enlaces", [])) if u}
+        return torre.buscar(Cliente(pausa=(1.0, 2.0)), mapa, hoy=hoy, max_fichas=p["torre_fichas"],
+                            dias=cfg["dias_maximos"], conocidos=conocidos, limite_segundos=limite,
+                            prioritarias=prioritarias)
+
     filas_ats = ats.leer_lista(ats.RUTA, trabajo / "empresas_ats.csv")
     # Open Seat (17 nov) y, desde v44, RemotosLatam y WeRemoto: listas de empresas que contratan en LATAM con su portal.
     # Solo se toman las empresas (sus avisos nunca); sus portales se leen con ats.py (ficha completa y cierres).
@@ -375,7 +386,7 @@ def recoger(cfg, estado, hoy, trabajo, solo_mapa=None, control_apify=None, previ
                (medicion_apify.SALUD_PUBLICACIONES, f_publicaciones), ("Computrabajo", f_computrabajo),
                ("Elempleo", f_elempleo), (jobint.NOMBRE, f_jobint), (infojobs.NOMBRE, f_infojobs),
                (tecnoempleo.NOMBRE, f_tecnoempleo),
-               *[(n, f_sitemap(n)) for n in sitemaps_empleo.SITIOS]]
+               *[(n, f_sitemap(n)) for n in sitemaps_empleo.SITIOS], (torre.NOMBRE, f_torre)]
     if faltantes:
         for n in OMITIDAS_FALTANTES:
             salud[n] = {"omitida": MOTIVO_FALTANTES}
@@ -498,7 +509,7 @@ def limpiar(previas, crudas, hoy, dias_maximos, enlaces_ats, empresas_leidas, co
 
 PRUEBA = {"minutos_por_fuente": 3, "linkedin_busquedas": 6, "linkedin_fichas": 8, "indeed_busquedas": 2,
           "apify_busquedas": 2, "remotos_paginas": 8, "empresas_por_probar": 5,
-          "getonbrd_busquedas": 3, "getonbrd_paginas": 4, "hireline_fichas": 4, "magneto_fichas": 4, "jobint_busquedas": 6,
+          "getonbrd_busquedas": 3, "getonbrd_paginas": 4, "hireline_fichas": 4, "magneto_fichas": 4, "torre_fichas": 4, "jobint_busquedas": 6,
           "infojobs_busquedas": 2, "tecnoempleo_busquedas": 2, "tecnoempleo_fichas": 4,
           "infojobs_api_busquedas": 2, "infojobs_api_fichas": 4}
 
