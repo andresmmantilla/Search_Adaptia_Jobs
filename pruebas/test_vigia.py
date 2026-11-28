@@ -315,8 +315,18 @@ def entorno(monkeypatch):
 
 def test_mencion_solo_con_un_usuario_valido(capsys):
     assert vigia.mencion("persona-de-soporte") == vigia.mencion("@persona-de-soporte") == "@persona-de-soporte"
-    for malo in ("", None, "dos palabras", "-guion", "a--b", "x" * 40, "a@b"):
+    for malo in ("", None, "-guion", "a--b", "x" * 40, "a@b"):
         assert vigia.mencion(malo) == ""
+    assert "AVISO_GITHUB_USUARIO" in capsys.readouterr().err
+
+
+def test_mencion_varios_usuarios(capsys):
+    assert vigia.mencion("uno, @dos tres,uno") == "@uno, @dos, @tres"
+    assert capsys.readouterr().err == ""
+    assert vigia.mencion("uno, a--b") == "@uno"
+    err = capsys.readouterr().err
+    assert "AVISO_GITHUB_USUARIO" in err and "a--b" not in err
+    assert vigia.mencion(" , ") == ""
     assert "AVISO_GITHUB_USUARIO" in capsys.readouterr().err
 
 

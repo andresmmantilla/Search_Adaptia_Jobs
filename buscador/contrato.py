@@ -33,7 +33,8 @@ _PORTALES = [("linkedin.com", "LinkedIn"), ("indeed.", "Indeed"), ("getonbrd.com
              ("workable.com", "Workable"), ("smartrecruiters.com", "SmartRecruiters"), ("recruitee.com", "Recruitee"),
              ("computrabajo.", "Computrabajo"), ("bumeran.", "Bumeran"), ("laborum.cl", "Laborum"), ("infojobs.net", "InfoJobs"), ("tecnoempleo.com", "Tecnoempleo"),
              ("multitrabajos.com", "Multitrabajos"), ("konzerta.com", "Konzerta"), ("elempleo.com", "elempleo"),
-             ("workingnomads.com", "Working Nomads"), ("remotive.com", "Remotive")]
+             ("workingnomads.com", "Working Nomads"), ("remotive.com", "Remotive"),
+             ("torre.ai", "Torre")]  # P-17.4: el prefijo del id sigue siendo «torre» (antes salía del dominio)
 
 
 def _es_dominio(host, dominio):

@@ -77,7 +77,7 @@ _FUENTES = (("apify", APIFY), ("publicaci", "LinkedIn (publicación)"), ("linked
             ("getonbrd", "Get on Board"), ("bumeran", "Bumeran y hermanos"), ("laborum", "Bumeran y hermanos"),
             ("multitrabajos", "Bumeran y hermanos"), ("konzerta", "Bumeran y hermanos"),
             ("zonajobs", "Bumeran y hermanos"), ("infojobs", "InfoJobs"), ("tecnoempleo", "Tecnoempleo"),
-            ("elempleo", "Elempleo"), ("hireline", "Hireline"), ("magneto", "Magneto"),
+            ("elempleo", "Elempleo"), ("hireline", "Hireline"), ("magneto", "Magneto"), ("torre", "Torre"),
             ("greenhouse", "Portales de empresas"), ("lever", "Portales de empresas"),
             ("ashby", "Portales de empresas"), ("workable", "Portales de empresas"),
             ("smartrecruiters", "Portales de empresas"), ("recruitee", "Portales de empresas"),

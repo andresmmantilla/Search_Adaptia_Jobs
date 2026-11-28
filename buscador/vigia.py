@@ -322,14 +322,18 @@ class ErrorGitHub(RuntimeError):
     """La API de GitHub no respondió como se esperaba. Solo lleva el estado HTTP o el tipo de error, nunca el token."""
 
 
-def mencion(usuario):
-    """`@usuario` si la variable es un nombre válido de GitHub; vacía (y aviso en el registro) si falta o no lo es."""
-    usuario = (usuario or "").strip().lstrip("@")
-    if _USUARIO.fullmatch(usuario):
-        return f"@{usuario}"
-    print("::warning::Falta la variable AVISO_GITHUB_USUARIO (o no es un usuario de GitHub): el issue del Vigía se "
-          "abre sin mencionar a nadie. Ver docs/OPERACION_Y_RECUPERACION.md §1.", file=sys.stderr)
-    return ""
+def mencion(usuarios):
+    """`@u1, @u2` con los nombres válidos de GitHub de la variable (separados por comas o espacios); los inválidos se
+    descartan con un aviso en el registro (sin copiar su texto); vacía si falta o ninguno es válido."""
+    partes = [p.strip().lstrip("@") for p in re.split(r"[,\s]+", usuarios or "") if p.strip()]
+    validos = list(dict.fromkeys(p for p in partes if _USUARIO.fullmatch(p)))
+    if not validos:
+        print("::warning::Falta la variable AVISO_GITHUB_USUARIO (o no trae ningún usuario de GitHub válido): el issue "
+              "del Vigía se abre sin mencionar a nadie. Ver docs/OPERACION_Y_RECUPERACION.md §1.", file=sys.stderr)
+    elif len(validos) < len(set(partes)):
+        print("::warning::AVISO_GITHUB_USUARIO trae valores que no son usuarios de GitHub: se ignoran. "
+              "Ver docs/OPERACION_Y_RECUPERACION.md §1.", file=sys.stderr)
+    return ", ".join(f"@{u}" for u in validos)
 
 
 def cuerpo(texto, arroba=""):

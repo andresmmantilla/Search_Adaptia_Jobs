@@ -39,6 +39,7 @@ incremental:
   linkedin_busquedas: 24
   linkedin_fichas: 48
   linkedin_relectura: 48     # avisos guardados sin descripción que se releen cada hora (sin ella no se pueden entregar)
+  linkedin_parte_relectura: 0.35  # P-17.3: parte de los 2 min de LinkedIn reservada a esa relectura (antes le quedaban 0 s)
   indeed_busquedas: 6
   ats_detalles: 20
   rotacion_empresas: 30
@@ -105,6 +106,7 @@ presupuestos:
   jobint_busquedas: 120        # v50: búsquedas en Bumeran (AR, MX, PE, VE), Laborum (CL), Multitrabajos (EC) y Konzerta (PA)
   hireline_fichas: 60          # v44: fichas de Hireline (México y Colombia, tecnología; sitemap + JobPosting)
   magneto_fichas: 60           # v44: fichas de Magneto (Colombia; sitemap + JobPosting)
+  torre_fichas: 60             # P-17.4: fichas nuevas de Torre (sitemaps es/en + JobPosting; ~700 KB cada una)
   pausa_linkedin: [1.0, 2.5]   # segundos entre peticiones a LinkedIn
   indeed_busquedas: 90
   # Contrato v50: en la búsqueda de cada noche del panel, Indeed repasa los 30 días completos de cada cargo y país
@@ -116,3 +118,4 @@ presupuestos:
   remotos_paginas: 250         # páginas de tableros remotos que se abren para encontrar el original
   empresas_por_probar: 80      # empresas nuevas que se prueban en los sistemas de postulación
   getonbrd_busquedas: 60
+  getonbrd_paginas: 30         # P-17.2: peticiones al catálogo por categorías (~25 bastan); el refuerzo no lo repite

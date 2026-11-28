@@ -244,6 +244,8 @@ Las fuentes y variantes rotan; no se recorren todos los títulos de todos los pa
 - Portales locales en español además de Computrabajo: Elempleo y Magneto (Colombia), Hireline (México y Colombia) y,
   desde v50, Bumeran (Argentina, México, Perú y Venezuela), Laborum (Chile), Multitrabajos (Ecuador) y Konzerta
   (Panamá). Sus avisos son casi todos presenciales o híbridos: le llegan a quien tiene esa ciudad en su perfil.
+- Torre (torre.ai, desde el 28 nov): avisos en español e inglés de cualquier país, muchos remotos abiertos a varios
+  países de LATAM. Se postula en Torre.
 - España: Tecnoempleo (tecnología) e InfoJobs (v50). InfoJobs trae pocos avisos porque su sitio pide captcha a partir
   de la sexta página; si el reporte dice `bloqueada`, ese día no dejó leer. Para que rinda, activa su API oficial:
   [ACTIVAR_INFOJOBS_API.md](ACTIVAR_INFOJOBS_API.md).
