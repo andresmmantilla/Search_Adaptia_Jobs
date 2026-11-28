@@ -109,9 +109,20 @@ def crear_post(titulo, empresa, enlace, ubicacion="", texto="", fecha="", remoto
 
 
 def _evaluar_lugares(lugares, descripcion):
-    """Elegibilidad combinada de todas las observaciones de ubicación con la descripción guardada de la vacante."""
+    """Elegibilidad combinada de todas las observaciones de ubicación con la descripción guardada de la vacante.
+    P-16.5: la del operador (contrato v17) y la de un portal que exige vivir allí no se amplían por franja ni por
+    «from anywhere»."""
     return paises.combinar([paises.elegibles(o.get("titulo", ""), o.get("ubicacion", ""), descripcion,
-                                             o.get("remoto")) for o in lugares.values()])
+                                             o.get("remoto"), _exige_lugar(url, o)) for url, o in lugares.items()])
+
+
+def _exige_lugar(url, o):
+    """P-16.5: la observación dice que hay que vivir en esos lugares: la del operador (contrato v17) o una de Get on
+    Board con «Remote - <países o zona>» (`getonbrd.ubicacion`: «remote_local» o «fully_remote» acotado; no
+    «Remote - Worldwide»)."""
+    ubicacion = str(o.get("ubicacion") or "")
+    return o.get("fuente") == "operador" or (
+        "getonbrd.com" in str(url) and ubicacion.startswith("Remote - ") and ubicacion != "Remote - Worldwide")
 
 
 def _lugares(v):
@@ -126,14 +137,17 @@ def _lugares(v):
 
 
 def _aplicar_lugar(v, lugar):
+    v.pop("franja_utc", None)
     v.update(paises=lugar["paises"], modalidad=lugar["modalidad"], confianza_pais=lugar["confianza"],
              nota_pais=lugar["nota"], **_mundo(lugar))
 
 
 def _mundo(lugar):
-    """Contrato v23: campos del mundo (países de cualquier parte, alcance mundial y franja horaria)."""
+    """Contrato v23: campos del mundo (países de cualquier parte, alcance mundial y franja horaria). P-16.5:
+    `franja_utc` solo si la hay, así las vacantes sin franja (casi todas) no cambian en el catálogo."""
     return {"paises_mundo": lugar.get("paises_mundo") or [], "alcance_mundial": bool(lugar.get("alcance_mundial")),
-            "zona_utc": lugar.get("zona_utc")}
+            "zona_utc": lugar.get("zona_utc"),
+            **({"franja_utc": lugar["franja_utc"]} if lugar.get("franja_utc") else {})}
 
 
 def reetiquetar(v, publicada=False):
@@ -286,6 +300,8 @@ def publica(v):
     salida["enlaces_alternativos"] = sorted({url_limpia(u) for u in
         [v.get("enlace"), v.get("enlace_directo"), *v.get("_enlaces", [])] if u})
     salida["ids_agrupados"] = sorted({v["id"], *v.get("_ids_fusionados", [])})
+    if v.get("franja_utc"):  # P-16.5: solo las que la traen; el resto del catálogo no cambia de huella
+        salida["franja_utc"] = v["franja_utc"]
     if v.get("tipo") == "post":  # solo los posts llevan estos campos: el resto del catálogo no cambia de huella
         salida.update(tipo="post", contacto=v.get("contacto") or {})
         if v.get("ubicacion_deducida") or v.get("ubicacion_sin_confirmar"):  # contrato v28

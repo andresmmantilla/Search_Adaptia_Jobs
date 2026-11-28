@@ -50,9 +50,30 @@ título al cargo · *Comunidad* = el cliente que es el grupo de WhatsApp.
 - **Remota:** sirve si está abierta a un país de la fila, es mundial, o nombra el país de la persona aunque sea en la
   letra pequeña. «Anywhere in <lugar>» o «en cualquier parte de México» no es mundial: manda el lugar nombrado;
   «anywhere in LATAM» sigue siendo LATAM (v49, v50).
-- **Horario:** la franja horaria solo abre una remota que **no nombra país**, y solo para las zonas que el perfil marcó
-  (`acepta_horario`, hasta 12 zonas `UTC±H`, cada una ±1 h). La zona del país donde vive no cuenta sola. Sin horario
-  marcado, la vacante sigue «por confirmar» (v35, v49).
+- **Un solo país y nada más:** una remota que nombra un único país y no dice nada más de quién puede postular
+  («Remote, USA», «Remote · United States») es **solo para ese país** (decisión de Oscar, P-16.5, 28 nov).
+- **Horario (P-16.5, decisión de Oscar, 28 nov):** una remota con franja horaria que **no exige residencia, permiso de
+  trabajo ni país** («within CET», «GMT-5», «US time zones», «overlap with EST», «9am–5pm EST») sirve a quien vive en
+  un huso a **3 h o menos** de esa franja, nombre o no un país el aviso. La zona de la persona es la del país donde vive
+  (`datos/paises.yaml`, solo los países cubiertos) más las que marcó en `acepta_horario` (hasta 12 zonas `UTC±H`); sin
+  ninguna, la franja no la abre. No abre si el aviso exige residencia (las frases de abajo), permiso de trabajo,
+  ciudadanía, visado o «W-2», estar en un país («you must be in the US»), un país pegado a dónde vive o a la ubicación
+  («Based in the US», «Location: Remote (US)», «rol con base en Colombia»), «anywhere in <lugar>», «US only» en la
+  ubicación o el título, una región en la ubicación o el título («Remote, LATAM / EU timezone overlap»), una lista de la
+  letra pequeña («candidates based in the US»), si el portal exige vivir allí (Get on Board `remote_local` o
+  `fully_remote` con zona: «Remote - <países o zona>») o si el operador confirmó los países. Solo remotas. Las siglas («EST», «CET») cuentan en
+  mayúsculas o junto a una hora o a «time/hours/zone»: «c'est» o «Roma est» no son horarios. Se guarda en `franja_utc`
+  (la franja tal como la dice el aviso: «EST» es [-5, -5]) solo cuando abre. Sin `franja_utc` (vacantes guardadas antes)
+  sigue la regla de v49: la franja solo abre una remota que **no nombra país** y solo para las zonas marcadas, cada una
+  ±1 h sobre `zona_utc` (v35, v49).
+- **«From anywhere» en la descripción (P-16.5, decisión de Oscar, 28 nov):** «work (remotely) from anywhere», «100%
+  remote (from anywhere)», «can be based anywhere (in the world)», «trabajar desde cualquier lugar» o «desde cualquier
+  parte del mundo» marcan la remota como de **alcance mundial**, para cualquier residencia (nota «remota desde cualquier
+  lugar según el aviso»). Solo si la frase habla de dónde trabaja o vive la persona. No cuenta con negación («this is
+  not a work from anywhere role», «… is not possible»), acotada («anywhere in the US», «within your country of
+  residence»), como beneficio («work from anywhere 4 weeks a year», «hasta tres meses al año…», «perks»), dicha de la
+  empresa, sus clientes o su producto («teams/customers … from anywhere», «ideas can come from anywhere»), ni con las
+  mismas restricciones que la franja (residencia, permiso, país, lista, portal u operador).
 - **Residencia obligatoria:** en una remota con frase de residencia, solo valen los países de esa frase. «US-based»
   solo restringe si habla de la persona o del puesto, no de la empresa (v49).
 - **Letra pequeña (español e inglés):** frases como «abierto a candidatos de…», «puedes postular desde…», «remote
@@ -97,7 +118,8 @@ título al cargo · *Comunidad* = el cliente que es el grupo de WhatsApp.
 - **Get on Board:** `fully_remote` = cualquier país; `remote_local` = los países de `location_tenants`; sin país,
   «por confirmar» (v18).
 - **Admisión y limpieza:** en modo panel se conserva una vacante de fuera si sirve a algún perfil (`_sirve_a_perfiles`;
-  por horario, solo si no nombra país). Una vacante se conserva si sirve a algún perfil, sea del país que sea
+  por horario, si tiene `franja_utc` y algún perfil que acepta remoto vive o marcó una zona a 3 h o menos, P-16.5; o,
+  sin ella, si no nombra país). Una vacante se conserva si sirve a algún perfil, sea del país que sea
   (decisión 27 nov; v24, v40, v49).
 - **En caso de duda, no entra.** Un país desconocido nunca completa la meta (excepción: los posts, §10) (v17, v23, v28).
 
@@ -492,7 +514,8 @@ puede comprobar (v50). Presupuestos en `datos/config.yaml`.
   dice queda vacío (ni la moneda de un «$» solo, ni la modalidad). Sus columnas no cambian (v1, v5).
 - **Catálogo (`catalogo_vacantes`, v2):** aditivo; publicación, detección y última vista por separado; nunca usar
   actualización como publicación; `active`/`closed`/`archived`; no se borra el histórico (v2). Campos del mundo:
-  `paises_mundo`, `alcance_mundial`, `zona_utc` (v23); `requisito_ingles` (v7); `numero` fijo y único (SQL 020, v48).
+  `paises_mundo`, `alcance_mundial`, `zona_utc` (v23); `franja_utc` solo en las remotas cuya franja horaria abre (P-16.5,
+  sin migración: va dentro de `datos`); `requisito_ingles` (v7); `numero` fijo y único (SQL 020, v48).
 - **`entregas_diarias`:** un lote por fecha; no se sobrescribe una selección confirmada; seleccionada ≠ enviada (v2).
 - **Identidad:** por URL compartida o contenido sustancialmente igual; títulos iguales sin evidencia no bastan; las
   fusiones conservan enlaces e IDs; lo ambiguo se conserva y se revisa (v5).

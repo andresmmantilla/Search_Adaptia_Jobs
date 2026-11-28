@@ -96,7 +96,8 @@ CAMINOS = ("lote", "lote_ampliada", "rescate", "reutilizada", "post", "sirve")
 # países nombrados, zona, nota), para que una remota mundial cuente como la cuenta la selección.
 CAMPOS_CATALOGO = (
     "id,titulo:datos->>titulo,paises:datos->paises,paises_mundo:datos->paises_mundo,"
-    "alcance_mundial:datos->alcance_mundial,zona_utc:datos->zona_utc,ubicacion:datos->>ubicacion,"
+    "alcance_mundial:datos->alcance_mundial,zona_utc:datos->zona_utc,franja_utc:datos->franja_utc,"
+    "ubicacion:datos->>ubicacion,"
     "nota_pais:datos->>nota_pais,confianza_pais:datos->>confianza_pais,modalidad:datos->>modalidad,"
     "idioma:datos->>idioma,publicada_en:datos->>publicada_en,fecha_publicacion:datos->>fecha_publicacion,"
     "fecha_estimada:datos->fecha_estimada,ids_agrupados:datos->ids_agrupados,anos_min:datos->anos_min,"
