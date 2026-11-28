@@ -170,17 +170,20 @@ def mundo_acotado(ubicacion):
 
 _ZONA = re.compile(r"\b(?:utc|gmt)\s*([-+−–])\s*(\d{1,2})(?:[:.]\d{2})?(?:\s*(?:to|a|al|-|–|y|and)\s*(?:utc|gmt)?\s*([-+−–])\s*(\d{1,2}))?")
 # P-16.5: zonas por su nombre (también Europa) y franjas enteras («US time zones»). Las siglas («EST», «CET») cuentan
-# escritas en mayúsculas o junto a una hora o a «time/hours/zone»: en minúsculas sin eso son palabras («c'est», «Roma
-# est», «est. 2010»), y antes abrían por horario avisos en francés o italiano.
+# escritas en mayúsculas o, en minúsculas, tras una hora o «in/within/during/overlap with/aligned with/US», o antes de
+# «time/hours/zone/)»: sin eso son palabras («c'est», «Roma est», «est. 2010»), y antes abrían por horario avisos en
+# francés o italiano. Dos campos: `zona_utc` (v23/v49) es la franja ensanchada ±2 h de siempre, para las vacantes sin
+# país y las guardadas antes; `franja_utc` es la franja tal como la dice el aviso, solo si no exige lugar.
 _ZONAS_NOMBRE = {"eastern time": -5, "eastern standard time": -5, "central time": -6, "mountain time": -7,
                  "pacific time": -8, "central european time": 1, "eastern european time": 2}
 _SIGLAS_ZONA = {"est": -5, "edt": -5, "cst": -6, "cdt": -6, "mst": -7, "pst": -8, "pdt": -8, "cet": 1, "cest": 1,
                 "eet": 2}
-_FRANJAS_NOMBRE = {r"(?:us|u\.?\s?s\.?|north\s+american?|american)\s+"
-                   r"(?:time\s*zones?|timezones?|business\s+hours|hours)": (-8, -5),
+_FRANJAS_NOMBRE = {r"(?:us|u\.?\s?s\.?|north\s+american?|(?<!latin\s)american)\s+"
+                   r"(?:time\s*zones?|timezones?|business\s+hours|working\s+hours)": (-8, -5),
                    r"(?:european|eu|europe)\s+(?:time\s*zones?|timezones?|business\s+hours)": (0, 2)}
 _SIGLA_ZONA = re.compile(r"(?<![a-z])(" + "|".join(_SIGLAS_ZONA) + r")(?![a-z])", re.IGNORECASE)
-_HORA_ANTES = re.compile(r"(?:\d\s*(?:am|pm|a\.\s?m\.?|p\.\s?m\.?|h)?|\b(?:in|within|during|overlap(?:ping)?\s+with|"
+_HORA_ANTES = re.compile(r"(?:\d\s*(?:am|pm|a\.\s?m\.?|p\.\s?m\.?|h)|\d:\d\d|"
+                         r"\b(?:in|within|during|overlap(?:ping)?\s+with|"
                          r"aligned\s+(?:with|to)|alignment\s+with|us|u\.?\s?s\.?))\s*$")
 _HORA_DESPUES = re.compile(r"\s*(?:time\b|timezone|time\s+zone|tz\b|hours|business\s+hours|working\s+hours|zone|[)/])")
 _SIN_FRANJAS = re.compile(r"(?<![a-z])(?:" + "|".join(_FRANJAS_NOMBRE) + r")(?![a-z])")
@@ -397,6 +400,12 @@ def _contratacion_remota(desc):
         if re.search(r"\b(?:not|no|cannot|can t|unable|except|excluding|sin|tampoco)\b",desc[max(0,m.start()-35):m.start()]):
             continue
         hallado = m.group("contratacion") or m.group("trabajo") or m.group("remoto_es")
+        if _nombra(hallado, d["mundo"]) and not _MUNDO_ACOTADO.match(desc, m.start(m.lastgroup)) and (
+                _menciona_lugar(desc) or (m.group("trabajo") and _frase_descartada(desc, m.start(), m.end()))):
+            # P-16.5 (Thermos): «work from anywhere» como beneficio, premio o frase de la empresa, o con una mención de
+            # residencia en el mismo aviso («Work from anywhere! Applicants must be residents of the US»), no abre
+            # nada. Antes abría a LATAM y España.
+            continue
         # Contrato v49: «work from anywhere in the US» nombra dónde; no abre el aviso a cualquier país. El alcance es
         # el lugar que sigue («anywhere in LATAM or Europe» → LATAM; «anywhere in the US» → fuera).
         if _MUNDO_ACOTADO.match(hallado + desc[m.end():][:40]):
@@ -882,7 +891,23 @@ _PERMISO = re.compile(
 _ESTAR_EN = re.compile(r"\b(?:(?:must|need\s+to|needs\s+to|required\s+to|have\s+to|has\s+to)\s+be\s+"
                        r"(?:physically\s+|currently\s+)?(?:in|within|from)|(?:debes|debe|deberas|debera)\s+estar\s+en)"
                        r"\s+(?:the\s+|el\s+|la\s+)?(?P<lugar>[a-z .]{2,40})")
-_VIVIR = re.compile(r"\b(?:based|located|residing|living|reside|resident|locations?|ubicacion|residencia|"
+# Thermos (P-16.5): con lista cerrada de frases, lo que no se reconocía quedaba abierto («Applicants must be residents
+# of the United States», «Only US applicants», «We are only able to hire in the US», «U.S. person (ITAR)», «solo
+# residentes de México», «requisito radicar en…»). Al revés: cualquier mención de residencia, nacionalidad,
+# autorización o contratación por país cierra la franja y «from anywhere». Mejor perder una apertura que abrir una
+# restricción real.
+_MENCIONA_LUGAR = re.compile(
+    r"\b(?:residents?|residence|residency|reside|residing|citizen\w*|nationals|nationality|national\s+of|itar|"
+    r"u\.?\s?s\.?\s+persons?|"
+    r"(?:us|usa|uk|u\.s|eu)\s+(?:based(?!\s+(?:clients?|startups?|compan\w*|customers?|brands?|business\w*|"
+    r"firms?|agenc\w*))|only|applicants?|candidates?|residents?|citizens?|persons?)|"
+    r"within\s+(?:the\s+)?(?:eu|european\s+union|europe|us|usa|u\.s|uk|united\s+states|united\s+kingdom|canada|"
+    r"latam|latin\s+america)|"
+    r"residir|resida|residentes?|radicar|radicad[oa]s?|domicilio|nacionalidad|ciudadan\w*|nacid[oa]s?)\b")
+# Palabras tras las que, en 50 caracteres, un país o una región también exigen el lugar («based in the US», «live in
+# Canada», «outside of the United States», «hire in the UK»); sin un lugar detrás no cierran nada («live in a world»).
+_VIVIR = re.compile(r"\b(?:within|based|located|residing|living|reside|resident|locations?|ubicacion|residencia|"
+                    r"live\s+(?:in|and\s+work)|lives\s+in|outside|hire|hiring|employ\w*|"
                     r"con\s+base\s+en|basad[oa]s?\s+en|ubicad[oa]s?\s+en|radicad[oa]s?\s+en|resid\w*\s+en|"
                     r"viv\w*\s+en)\b")
 _EEUU_O_UK = re.compile(r"\bu(?:\.\s?|\s)s\b|"
@@ -908,47 +933,68 @@ _SUJETO_PRODUCTO = re.compile(r"\b(?:customers?|clients?|users?|teams?|clientes|
 
 def _sin_requisito_de_lugar(r, franja, titulo, ubicacion, descripcion):
     """P-16.5 b) y c) en una remota sin frase de residencia: la franja horaria (`franja_utc`) y «from anywhere» en la
-    descripción (alcance mundial) cuentan solo si el aviso tampoco exige permiso de trabajo ni estar en un país, ni dice
-    en la letra pequeña desde qué lugares se postula (esa lista manda). Cambia `r`."""
-    d = datos()
+    descripción (alcance mundial) cuentan solo si el aviso no menciona residencia, nacionalidad, permiso ni contratación
+    por país, no dice estar en un país o una región, ni da en la letra pequeña la lista de desde dónde se postula (esa
+    lista manda). Cambia `r`."""
     bruto = (descripcion or "")[:30000].lower()
-    desc = normalizar.texto(descripcion)[:30000] if "anywhere" in bruto or "cualquier" in bruto or franja else ""
+    if not franja and "anywhere" not in bruto and "cualquier" not in bruto:
+        return
+    d = datos()
+    desc = normalizar.texto(descripcion)[:30000]
     mundial = _desde_cualquier_lugar(desc) and not mundo_acotado(ubicacion)
     if not (franja or mundial):
         return
     lugar_titulo = normalizar.texto(f"{titulo} {ubicacion}")
     sin_franjas = _SIN_FRANJAS.sub(" ", desc)  # «remote within US time zones» pide un horario, no vivir en EE. UU.
-    estar = [m.group("lugar") for m in _ESTAR_EN.finditer(sin_franjas)]
-    # «Based in the US, with hours that overlap…», «Location: Remote (US)», «can be based anywhere in the Eastern time
-    # zone of the USA»: el país que sigue a dónde vive o a la ubicación también lo exige.
-    cerca = [sin_franjas[m.end():m.end() + 50] for m in _VIVIR.finditer(sin_franjas)]
-    listas = [x for x in (_apertura_nombrada(sin_franjas), _apertura_en(sin_franjas))
-              if x and not _nombra(x, d["mundo"])]
-    # Una región en la ubicación o el título («Remote, LATAM / EU timezone overlap») ya dice dónde: no se amplía.
-    region = _nombra(lugar_titulo, d["toda_latam"] + d["toda_europa"]) or subregiones(lugar_titulo, d)
-    # «from anywhere in Europe and the US East Coast»: un «en cualquier parte de <lugar>» también acota.
-    if region or _MUNDO_ACOTADO.search(sin_franjas) or _PERMISO.search(desc) or _PERMISO.search(lugar_titulo) or \
-            _restricciones(lugar_titulo, titulo=True) or listas or \
-            any(paises_en_texto(x) or re.match(r"(?:us|usa|u\.?\s?s|uk)\b", x) for x in estar) or \
-            any(paises_en_texto(x) or _EEUU_O_UK.search(x) for x in cerca):
+    regiones = d["toda_latam"] + d["toda_europa"]
+    exige = (
+        _menciona_lugar(sin_franjas) or _MENCIONA_LUGAR.search(lugar_titulo) or _PERMISO.search(desc)
+        or _PERMISO.search(lugar_titulo) or _restricciones(lugar_titulo, titulo=True)
+        # «Remote, LATAM / EU timezone overlap»: una región en la ubicación o el título ya dice dónde
+        or _nombra(lugar_titulo, regiones) or subregiones(lugar_titulo, d)
+        # «from anywhere in Europe and the US East Coast»: un «en cualquier parte de <lugar>» acota
+        or _MUNDO_ACOTADO.search(sin_franjas)
+        # «you must be in the US», «Based in the US…», «Location: Remote (US)», «… within the EU»
+        or any(_nombra_lugar(m.group("lugar")) for m in _ESTAR_EN.finditer(sin_franjas))
+        or any(x and not _nombra(x, d["mundo"]) for x in (_apertura_nombrada(sin_franjas), _apertura_en(sin_franjas))))
+    if exige:
         return
     r["franja_utc"] = franja
     if mundial:  # c) alcance mundial: cualquier residencia, también los países cubiertos
         r.update(paises=list(d["codigos"]), confianza="alta", nota=NOTA_MUNDIAL, alcance_mundial=True)
 
 
+def _nombra_lugar(x):
+    """Un país o una región en el texto normalizado."""
+    d = datos()
+    return bool(paises_en_texto(x) or _EEUU_O_UK.search(x) or _nombra(x, d["toda_latam"] + d["toda_europa"])
+                or subregiones(x, d))
+
+
+def _menciona_lugar(desc):
+    """P-16.5: el aviso menciona residencia, nacionalidad o un país o región tras «based/live in/outside/hire…»."""
+    return bool(_MENCIONA_LUGAR.search(desc)) or any(_nombra_lugar(desc[m.end():m.end() + 50])
+                                                     for m in _VIVIR.finditer(desc))
+
+
 def _desde_cualquier_lugar(desc):
     """c) La descripción dice que se trabaja desde cualquier lugar, sin negarlo ni acotarlo («anywhere in the US») y sin
     que sea un beneficio o una frase de la empresa."""
     for m in _DESDE_CUALQUIER_LUGAR.finditer(desc):
-        if _MUNDO_ACOTADO.match(desc, m.start("donde")) or _NEGADA_EN.search(desc[max(0, m.start() - 35):m.start()]) \
-                or _NEGADA.search(desc[max(0, m.start() - 35):m.start()]) or _NEGADA_DESPUES.match(desc, m.end()) \
-                or _SUJETO_EMPRESA.search(desc[max(0, m.start() - 30):m.start()]) \
-                or _SUJETO_PRODUCTO.search(desc[max(0, m.start() - 25):m.start()]) \
-                or _BENEFICIO.search(desc[max(0, m.start() - 40):m.end() + 40]):
+        antes = desc[max(0, m.start() - 35):m.start()]
+        if _MUNDO_ACOTADO.match(desc, m.start("donde")) or _NEGADA_EN.search(antes) or _NEGADA.search(antes) \
+                or _frase_descartada(desc, m.start(), m.end()):
             continue
         return True
     return False
+
+
+def _frase_descartada(desc, inicio, fin):
+    """P-16.5: la frase «from anywhere» entre `inicio` y `fin` se niega después («… is not possible»), la dice la
+    empresa o su producto («our team…», «customers…») o es un beneficio o un premio («4 weeks a year», «perks»)."""
+    return bool(_NEGADA_DESPUES.match(desc, fin) or _SUJETO_EMPRESA.search(desc[max(0, inicio - 30):inicio])
+                or _SUJETO_PRODUCTO.search(desc[max(0, inicio - 25):inicio])
+                or _BENEFICIO.search(desc[max(0, inicio - 40):fin + 40]))
 
 
 NOTA_MUNDIAL = "remota desde cualquier lugar según el aviso"  # P-16.5 c)
@@ -1299,8 +1345,11 @@ def _elegibles(titulo, ubicacion, descripcion="", remoto=None):
     region_lugar = _region_en_ubicacion(ubicacion_original, ambito)
     if (nombrados or fuera) and not (es_latam or es_mundo or es_europa or subregion(ambito)):
         # En inglés, «Europa» no: «Remote Europa · deutscher Arbeitsvertrag» es un aviso en alemán para Alemania.
-        sumados = _sumados(_apertura_nombrada(desc), d) | _sumados(_apertura_en(desc), d, ("europe", "emea",
-                                                                                            "european union"))
+        # P-16.5 (Thermos): «remotely from anywhere» + «open to residents of the US» no abre el mundo.
+        def sin_mundo_acotado(lista):
+            return "" if lista and _nombra(lista, d["mundo"]) and _menciona_lugar(desc) else lista
+        sumados = _sumados(sin_mundo_acotado(_apertura_nombrada(desc)), d) | _sumados(
+            sin_mundo_acotado(_apertura_en(desc)), d, ("europe", "emea", "european union"))
         if sumados - set(nombrados):
             return r(ordenar(list(sumados) + [c for c in nombrados if c in todos]), "alta", NOTA_APERTURA)
     if es_mundo or (_REMOTO.search(titulo_normalizado) and _nombra(titulo_normalizado,d["mundo"])

@@ -3,6 +3,7 @@ import hashlib
 from datetime import date
 
 from buscador import calidad, enlaces, etiquetas, familias, normalizar, paises, tiempos
+from buscador.fuentes import getonbrd
 
 CAMPOS_PUBLICOS = ["id", "titulo", "empresa", "ubicacion", "familias", "paises", "confianza_pais", "modalidad",
                    "nota_pais", "idioma", "ingles", "nivel", "anos_min", "salario", "herramientas",
@@ -110,19 +111,15 @@ def crear_post(titulo, empresa, enlace, ubicacion="", texto="", fecha="", remoto
 
 def _evaluar_lugares(lugares, descripcion):
     """Elegibilidad combinada de todas las observaciones de ubicación con la descripción guardada de la vacante.
-    P-16.5: la del operador (contrato v17) y la de un portal que exige vivir allí no se amplían por franja ni por
-    «from anywhere»."""
+    P-16.5: si una observación dice dónde hay que vivir (la del operador, contrato v17, o la de un portal que lo
+    exige), ninguna se amplía por franja ni por «from anywhere» (la descripción es la misma para todas)."""
+    cerrada = any(_exige_lugar(url, o) for url, o in lugares.items())
     return paises.combinar([paises.elegibles(o.get("titulo", ""), o.get("ubicacion", ""), descripcion,
-                                             o.get("remoto"), _exige_lugar(url, o)) for url, o in lugares.items()])
+                                             o.get("remoto"), cerrada) for o in lugares.values()])
 
 
 def _exige_lugar(url, o):
-    """P-16.5: la observación dice que hay que vivir en esos lugares: la del operador (contrato v17) o una de Get on
-    Board con «Remote - <países o zona>» (`getonbrd.ubicacion`: «remote_local» o «fully_remote» acotado; no
-    «Remote - Worldwide»)."""
-    ubicacion = str(o.get("ubicacion") or "")
-    return o.get("fuente") == "operador" or (
-        "getonbrd.com" in str(url) and ubicacion.startswith("Remote - ") and ubicacion != "Remote - Worldwide")
+    return o.get("fuente") == "operador" or ("getonbrd.com" in str(url) and getonbrd.exige_lugar(o.get("ubicacion")))
 
 
 def _lugares(v):

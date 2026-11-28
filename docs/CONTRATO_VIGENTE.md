@@ -56,13 +56,16 @@ título al cargo · *Comunidad* = el cliente que es el grupo de WhatsApp.
   trabajo ni país** («within CET», «GMT-5», «US time zones», «overlap with EST», «9am–5pm EST») sirve a quien vive en
   un huso a **3 h o menos** de esa franja, nombre o no un país el aviso. La zona de la persona es la del país donde vive
   (`datos/paises.yaml`, solo los países cubiertos) más las que marcó en `acepta_horario` (hasta 12 zonas `UTC±H`); sin
-  ninguna, la franja no la abre. No abre si el aviso exige residencia (las frases de abajo), permiso de trabajo,
-  ciudadanía, visado o «W-2», estar en un país («you must be in the US»), un país pegado a dónde vive o a la ubicación
+  ninguna, la franja no la abre. No abre si el aviso **menciona** residencia, nacionalidad, autorización o contratación
+  por país en cualquier parte («residents of», «live in», «citizen», «authorized», «eligible», «outside the US», «hire
+  in», «within the EU», «ITAR», «US-based», «radicar», «domicilio»…: mejor perder una apertura que abrir una restricción
+  real), permiso de trabajo, visado o «W-2», estar en un país («you must be in the US»), un país pegado a dónde vive o a la ubicación
   («Based in the US», «Location: Remote (US)», «rol con base en Colombia»), «anywhere in <lugar>», «US only» en la
   ubicación o el título, una región en la ubicación o el título («Remote, LATAM / EU timezone overlap»), una lista de la
   letra pequeña («candidates based in the US»), si el portal exige vivir allí (Get on Board `remote_local` o
   `fully_remote` con zona: «Remote - <países o zona>») o si el operador confirmó los países. Solo remotas. Las siglas («EST», «CET») cuentan en
-  mayúsculas o junto a una hora o a «time/hours/zone»: «c'est» o «Roma est» no son horarios. Se guarda en `franja_utc`
+  mayúsculas o, en minúsculas, junto a una hora, «within/during/overlap with» o «time/hours/zone»: «c'est» o «Roma
+  est» no son horarios. Se guarda en `franja_utc`
   (la franja tal como la dice el aviso: «EST» es [-5, -5]) solo cuando abre. Sin `franja_utc` (vacantes guardadas antes)
   sigue la regla de v49: la franja solo abre una remota que **no nombra país** y solo para las zonas marcadas, cada una
   ±1 h sobre `zona_utc` (v35, v49).
@@ -73,7 +76,10 @@ título al cargo · *Comunidad* = el cliente que es el grupo de WhatsApp.
   not a work from anywhere role», «… is not possible»), acotada («anywhere in the US», «within your country of
   residence»), como beneficio («work from anywhere 4 weeks a year», «hasta tres meses al año…», «perks»), dicha de la
   empresa, sus clientes o su producto («teams/customers … from anywhere», «ideas can come from anywhere»), ni con las
-  mismas restricciones que la franja (residencia, permiso, país, lista, portal u operador).
+  mismas restricciones que la franja (residencia, permiso, país, lista, portal u operador; si una observación de la
+  vacante es de Get on Board «Remote - <país>» o del operador, ninguna se amplía). La misma mención de residencia o un
+  beneficio también impiden que «work from anywhere» abra los países cubiertos por «contratación remota explícita» o
+  por la letra pequeña, como hacía antes (Thermos, P-16.5).
 - **Residencia obligatoria:** en una remota con frase de residencia, solo valen los países de esa frase. «US-based»
   solo restringe si habla de la persona o del puesto, no de la empresa (v49).
 - **Letra pequeña (español e inglés):** frases como «abierto a candidatos de…», «puedes postular desde…», «remote

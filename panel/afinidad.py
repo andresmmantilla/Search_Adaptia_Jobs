@@ -279,14 +279,12 @@ def lugar(v, p):
     - Híbrido/presencial: la fila necesita ciudad y el aviso debe nombrarla (o quedar a 50 km)."""
     modo = v.get("modalidad")
     abiertos, mundial, solo_franja = paises.abiertos(v)
-    horario = None  # «zona»: el aviso solo pide la franja (no nombra país); «franja»: P-16.5 con un país nombrado
-    if modo not in ("hibrido", "presencial"):
-        franja = franja_compatible(v, p)
-        horario = "zona" if solo_franja and (franja or horario_compatible(v, p)) else "franja" if franja else None
+    horario = modo not in ("hibrido", "presencial") and (
+        franja_compatible(v, p) or (solo_franja and horario_compatible(v, p)))
     sin_pais = v.get("confianza_pais") not in {"alta", "media"} and not horario
     primeros = None
     for fila in p.filas:
-        motivos, prueba = _en_fila(v, fila, modo, abiertos, mundial, horario, sin_pais)
+        motivos, prueba = _en_fila(v, fila, modo, abiertos, mundial, horario, sin_pais, solo_franja)
         if not motivos:
             return [], prueba
         primeros = primeros or motivos
@@ -298,7 +296,7 @@ MOTIVO_OTRO_PAIS = "oficina en otro país"
 MOTIVO_CIUDAD_SIN_CONFIRMAR = "oficina sin ciudad confirmada"
 
 
-def _en_fila(v, fila, modo, abiertos, mundial, horario, sin_pais):
+def _en_fila(v, fila, modo, abiertos, mundial, horario, sin_pais, solo_franja=False):
     modos = ("remoto", "hibrido", "presencial")
     motivos = []
     if (modo in modos and modo not in fila.modalidades) or (modo not in modos and not set(modos) <= set(fila.modalidades)):
@@ -318,7 +316,7 @@ def _en_fila(v, fila, modo, abiertos, mundial, horario, sin_pais):
         return motivos + ["oficina en otra ciudad" if otra_ciudad(v, fila.ciudades, paises_fila)
                           else MOTIVO_CIUDAD_SIN_CONFIRMAR], ""
     abierta = bool(abiertos & paises_fila) or mundial
-    if horario == "zona" or (horario and not abierta):  # la admite la franja (P-16.5: donde vive o la que marcó)
+    if horario and (solo_franja or not abierta):  # la admite la franja (P-16.5: donde vive o la que marcó)
         return motivos, "Remota con horario compatible"
     if abierta:
         return motivos, "Remota abierta a su país" if modo == "remoto" else "Ubicación compatible"
@@ -327,7 +325,8 @@ def _en_fila(v, fila, modo, abiertos, mundial, horario, sin_pais):
 
 def horario_compatible(v, p):
     """Una remota que solo pide franja horaria sirve si la franja cruza una zona que el perfil marcó en «horarios que
-    acepta» (±1 h). Contrato v49: la zona del país donde vive ya no cuenta sola. Sin `zona_utc` no aplica."""
+    acepta» (±1 h sobre `zona_utc`, ya ensanchada). Es la regla de v49 para las vacantes sin `franja_utc` (guardadas
+    antes de P-16.5); con `franja_utc` decide `franja_compatible`, que sí cuenta la zona del país donde vive."""
     zona = v.get("zona_utc")
     if not zona:
         return False
@@ -346,7 +345,7 @@ def zonas_del_perfil(p):
 def franja_compatible(v, p):
     """P-16.5 (decisión de Oscar): la franja horaria de una remota sin requisito de residencia, permiso ni país
     (`franja_utc`, tal como la dice el aviso) abre a quien vive en un huso a 3 h o menos de ella."""
-    return paises.franja_cerca(v.get("franja_utc"), zonas_del_perfil(p))
+    return bool(v.get("franja_utc")) and paises.franja_cerca(v["franja_utc"], zonas_del_perfil(p))
 
 
 def _paises_del_aviso(v):

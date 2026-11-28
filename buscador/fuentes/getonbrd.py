@@ -45,6 +45,13 @@ def ubicacion(a):
     return ", ".join(lugares)
 
 
+def exige_lugar(ubicacion_texto):
+    """P-16.5: la ubicación que escribe `ubicacion` dice que hay que vivir allí («remote_local» o «fully_remote» con
+    zona: «Remote - Chile»). «Remote - Worldwide» no."""
+    texto = str(ubicacion_texto or "")
+    return texto.startswith("Remote - ") and texto != "Remote - Worldwide"
+
+
 def vacante(item):
     a = (item or {}).get("attributes") or {}
     empresa = ((((a.get("company") or {}).get("data") or {}).get("attributes")) or {}).get("name", "")

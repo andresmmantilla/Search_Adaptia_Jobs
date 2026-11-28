@@ -57,14 +57,6 @@ def test_solo_franja_horaria_sirve_a_quien_marco_ese_horario():
     assert not sirve(v, perfil("ES", acepta_horario=["UTC+1"]))  # otra franja
 
 
-def test_p16_5_la_franja_sin_residencia_cuenta_la_zona_de_donde_vive():
-    v = leida("Remote", "You must overlap with EST hours.")
-    assert v["franja_utc"] == [-5, -5]
-    con_su_zona = evaluar(v, perfil("CO"), hoy())
-    assert con_su_zona["compatible"] and "Remota con horario compatible" in con_su_zona["pruebas"]
-    assert not sirve(v, perfil("ES", acepta_horario=["UTC+1"]))  # a 6 h
-
-
 def test_la_zona_no_confirma_una_residencia_sin_confirmar():
     v = guardada("remoto", CUBIERTOS, [], "Remote", "baja", zona_utc=[-7, -3],
                  nota_pais="restricción de residencia sin confirmar")

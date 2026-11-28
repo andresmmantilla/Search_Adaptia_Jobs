@@ -76,6 +76,12 @@ def test_b_la_franja_es_la_nominal_y_el_margen_de_3_horas():
     assert leida("Remote, USA", "Work within US time zones.")["franja_utc"] == [-8, -5]
 
 
+@pytest.mark.parametrize("ubicacion, prueba", [("Remote", "Remota con horario compatible"),
+                                               ("Remote, Colombia", "Remota abierta a su país")])
+def test_b_la_prueba_dice_por_que_le_llega(ubicacion, prueba):
+    assert lugar(leida(ubicacion, "You must overlap with EST hours."), persona("CO")) == ([], prueba)
+
+
 def test_b_sin_zona_conocida_no_abre_y_el_horario_marcado_si():
     # Japón no tiene zona en los datos (`datos/paises.yaml` solo trae la de los países cubiertos).
     assert not pasa("Remote, Germany", "This role is remote within CET.", "JP")
@@ -114,6 +120,52 @@ def test_b_la_franja_con_residencia_permiso_o_pais_no_abre(ubicacion, descripcio
 def test_b_el_pais_donde_vive_o_la_ubicacion_del_texto_cierran_la_franja(ubicacion, descripcion):
     v = leida(ubicacion, descripcion)
     assert not v.get("franja_utc") and not pasa(ubicacion, descripcion, "PE")
+
+
+# Thermos: frases de residencia o contratación que la lista de `_RESTRINGE` no lee. Ninguna abre por franja.
+@pytest.mark.parametrize("ubicacion, descripcion, pais", [
+    ("Remote, United States", "Applicants must be residents of the United States. Schedule 9am-5pm EST.", "CO"),
+    ("Remote, United States", "This role is open to residents of the United States. Schedule 9am-5pm EST.", "MX"),
+    ("Remote, United States", "Only US applicants will be considered. Schedule 9am-5pm EST.", "CO"),
+    ("Remote, United States", "We are only able to hire in the United States. Schedule 9am-5pm EST.", "PE"),
+    ("Remote, United States", "Candidates residing outside the US will not be considered. 9am-5pm EST.", "CO"),
+    ("Remote, United States", "We are unable to consider candidates outside of the United States. EST.", "CO"),
+    ("Remote, United States", "Must be a resident of the US. Schedule 9am-5pm EST.", "CO"),
+    ("Remote, United States", "Must be a U.S. person as defined by ITAR. Schedule 9am-5pm EST.", "CO"),
+    ("Remote, United States", "Looking for a US-based Senior Designer. Schedule 9am-5pm EST.", "CO"),
+    ("Remote, Canada", "Pacific Time hours. This position requires you to live in Canada.", "MX"),
+    ("Remote, United Kingdom", "UK hours (GMT+0). You must have the right to live and work in the UK.", "ES"),
+])
+def test_b_cualquier_mencion_de_residencia_cierra_la_franja(ubicacion, descripcion, pais):
+    assert not leida(ubicacion, descripcion).get("franja_utc") and not pasa(ubicacion, descripcion, pais)
+
+
+@pytest.mark.parametrize("descripcion", [
+    "Puedes trabajar desde cualquier lugar. Solo residentes de Mexico.",
+    "Puedes trabajar desde cualquier lugar. Es requisito radicar en Mexico.",
+    "Work from anywhere! Applicants must be residents of Mexico.",
+    "Work from anywhere in the world, as long as you live in Mexico.",
+    "Work from anywhere you want, within the EU.",
+])
+def test_c_la_residencia_en_el_mismo_texto_no_deja_mundial(descripcion):
+    v = leida("Remote, Mexico", descripcion)
+    assert not v["alcance_mundial"] and not pasa("Remote, Mexico", descripcion, "JP")
+
+
+@pytest.mark.parametrize("ubicacion, descripcion", [
+    ("Remote, United States", "Work remotely from anywhere. Open to residents of the United States."),
+    ("Remote, United States", "Work from anywhere! Applicants must be residents of the United States."),
+    ("Remote", "Work from anywhere you want, within the EU."),
+])
+def test_c_tampoco_abre_los_paises_cubiertos_con_residencia(ubicacion, descripcion):
+    """Antes de P-16.5 esto ya abría a LATAM y España («contratación remota explícita» o la letra pequeña)."""
+    assert not pasa(ubicacion, descripcion, "MX") and not pasa(ubicacion, descripcion, "CO")
+
+
+@pytest.mark.parametrize("texto", ["Un Bac+5 est requis pour ce poste.", "Une équipe de 50 est là.",
+                                   "We work across Latin American time zones."])
+def test_b_numeros_y_regiones_que_no_son_la_franja_de_eeuu(texto):
+    assert leida("Remote, France", texto)["franja_utc"] is None
 
 
 def test_b_la_franja_no_abre_desde_el_titulo_que_exige_el_pais():
@@ -237,6 +289,22 @@ def test_c_negacion_beneficio_restriccion_o_frase_de_empresa_no_es_mundial(ubica
     v = leida(ubicacion, descripcion)
     assert not paises.abiertos(v)[1]
     assert not pasa(ubicacion, descripcion, "JP")
+    if ubicacion.startswith("Remote, USA"):  # tampoco abre los países cubiertos (antes sí, por «work from anywhere»)
+        assert not pasa(ubicacion, descripcion, "MX") and not pasa(ubicacion, descripcion, "ES")
+
+
+@pytest.mark.parametrize("observacion", [
+    ("https://www.getonbrd.com/jobs/design/product-designer-acme", {"ubicacion": "Remote - Chile"}),
+    ("vacante-1#operador", {"ubicacion": "Chile", "fuente": "operador"}),
+])
+def test_c_una_observacion_que_exige_el_lugar_cierra_las_demas(observacion):
+    """La misma vacante vista en LinkedIn («Remote») y en Get on Board o confirmada por el operador («Chile»)."""
+    url, o = observacion
+    lugares = {"https://www.linkedin.com/jobs/view/1": {"titulo": "Product Designer", "ubicacion": "Remote",
+                                                        "remoto": True},
+               url: {"titulo": "Product Designer", "remoto": True, **o}}
+    v = vacante._evaluar_lugares(lugares, RELLENO + "Fully remote: you can work from anywhere. Hours: GMT-3.")
+    assert not v["alcance_mundial"] and not v["franja_utc"]
 
 
 def test_c_solo_para_remotas():
