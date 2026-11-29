@@ -77,7 +77,8 @@ def _linkedin(monkeypatch, segundos_por_ficha=None):
 
 def test_quien_ya_recibio_sus_candidatas_abre_primero_las_sin_descripcion(cfg, monkeypatch):
     """La prueba de aceptación: 10 candidatas ya recibidas (todo su tope) y 50 de LinkedIn sin descripción. En main
-    las 10 recibidas van primero (son su tope) y se vuelven a abrir antes que ninguna sin descripción."""
+    las 10 recibidas van primero (son su tope) y se vuelven a abrir antes que ninguna sin descripción. Aquí el tope
+    queda vacío (no hay turnos que reservar): prueba que lo recibido va al final de todo."""
     pedidas = _linkedin(monkeypatch)
     with ejecutor.activar({"revision": 1, "configuracion": cfg}, hoy()):
         recibidas = [_con_descripcion(n) for n in range(10)]
@@ -88,11 +89,12 @@ def test_quien_ya_recibio_sus_candidatas_abre_primero_las_sin_descripcion(cfg, m
     assert set(pedidas[:50]) == nuevas  # las 50 sin descripción, antes que cualquier recibida
     assert set(pedidas[50:]) <= ya and len(pedidas) == len(set(pedidas))  # las recibidas, al final y una sola vez
     assert r["descripciones"]["ganadas"] == 50 and r["descripciones"]["en_espanol_de_solo_espanol"] == 50
-    assert r["cola_por_persona"] == {"ya_recibidas": 10, "reserva_candidatas": 50, "reserva_abiertas": 50}
+    assert r["cola_por_persona"] == {"ya_recibidas": 10, "primero_candidatas": 50, "primero_abiertas": 50}
 
 
 def test_si_el_tiempo_de_linkedin_no_alcanza_no_se_repite_ninguna_recibida(cfg, monkeypatch):
-    """Con tiempo para unas 40 fichas (1 s cada una, 40 s en total), las 40 son sin descripción y ninguna recibida."""
+    """Con tiempo para menos de 50 fichas (1 s cada una, 40 s en total, parte se va en ordenar), todas las que se
+    abren son sin descripción y ninguna recibida."""
     pedidas = _linkedin(monkeypatch, segundos_por_ficha=1)
     with ejecutor.activar({"revision": 1, "configuracion": cfg}, hoy()):
         recibidas = [_con_descripcion(n) for n in range(10)]
@@ -101,7 +103,7 @@ def test_si_el_tiempo_de_linkedin_no_alcanza_no_se_repite_ninguna_recibida(cfg, 
                         cfg={"vacantes_por_corrida": 100, "segundos_corrida": 40})
     assert 20 <= len(pedidas) < 50
     assert not set(pedidas) & _numeros(recibidas)
-    assert r["descripciones"]["ganadas"] == len(pedidas) == r["cola_por_persona"]["reserva_abiertas"]
+    assert r["descripciones"]["ganadas"] == len(pedidas) == r["cola_por_persona"]["primero_abiertas"]
 
 
 def test_la_reserva_intercala_las_sin_descripcion_en_el_tope(cfg, monkeypatch):
@@ -117,7 +119,7 @@ def test_la_reserva_intercala_las_sin_descripcion_en_el_tope(cfg, monkeypatch):
     assert "".join(marcas) == "NTT" * 5
 
 
-def test_la_reserva_se_configura_y_con_cero_es_como_antes(cfg, monkeypatch):
+def test_con_reserva_cero_el_tope_va_primero_como_antes(cfg, monkeypatch):
     pedidas = _linkedin(monkeypatch)
     with ejecutor.activar({"revision": 1, "configuracion": cfg}, hoy()):
         tope = [_con_descripcion(n) for n in range(10)]
@@ -125,6 +127,9 @@ def test_la_reserva_se_configura_y_con_cero_es_como_antes(cfg, monkeypatch):
         ve.preparar(tope + sin_texto, {}, hoy(), {}, cfg={"vacantes_por_corrida": 100, "segundos_corrida": 60,
                                                           "reserva_sin_descripcion": 0})
     assert set(pedidas[:10]) == _numeros(tope)
+
+
+def test_la_reserva_vive_en_la_configuracion():
     assert bodega.config()["verificacion_enlaces"]["reserva_sin_descripcion"] == pytest.approx(0.33)
 
 
@@ -138,6 +143,7 @@ def test_con_reserva_no_mueve_los_demas_sitios():
     assert [v["id"] for v in ve._con_reserva(cola, reservadas, 0)] == [v["id"] for v in cola + reservadas]
     assert [v["id"] for v in ve._con_reserva(cola, reservadas, 1)][:5] == ["o0", "r0", "r1", "r2", "r3"]
     assert ve._con_reserva(cola, [], 0.33) == cola
+    assert ve._con_reserva(cola, reservadas, "un tercio") == cola + reservadas  # mal escrito: como antes
 
 
 def test_recibida_en_un_cargo_sigue_en_la_cola_de_otro_que_no_la_recibio():

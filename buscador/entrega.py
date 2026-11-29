@@ -338,19 +338,17 @@ def colas_por_persona(vacantes, hoy, cfg=None, entregadas=None, contador=None):
             estado = {v["id"]: (v.get("verificacion") or {}).get("estado") for v in todas}
             recibio = [v for v in todas if _recibida_en_el_cargo(v, rol, entregadas, cfg["roles"], memo)]
             ids_recibio = {v["id"] for v in recibio}
-            if contador is not None and recibio:  # el tope de antes (P-11.1), solo para medir lo que se quitó
-                abrir_antes = [v for v in todas if estado[v["id"]] not in ("verificada", "rechazada")
-                               and se_puede_abrir(v)]
-                tope_antes = max(0, cuantas - list(estado.values()).count("verificada"))
-                antes.update(v["id"] for v in abrir_antes[:tope_antes] if v["id"] in ids_recibio)
-            suyas = [v for v in todas if v["id"] not in ids_recibio]
-            comprobadas = sum(estado[v["id"]] == "verificada" for v in suyas)
             # Solo las que se pueden abrir: Indeed (y InfoJobs sin clave) valen por verse hoy, no por comprobarlas.
-            por_abrir = [v for v in suyas if estado[v["id"]] not in ("verificada", "rechazada") and se_puede_abrir(v)]
-            ya_recibidas = [v for v in recibio if estado[v["id"]] not in ("verificada", "rechazada") and se_puede_abrir(v)]
+            abribles = [v for v in todas if estado[v["id"]] not in ("verificada", "rechazada") and se_puede_abrir(v)]
+            if contador is not None and recibio:  # el tope de antes (P-11.1), solo para medir lo que se quitó
+                tope_antes = max(0, cuantas - list(estado.values()).count("verificada"))
+                antes.update(v["id"] for v in abribles[:tope_antes] if v["id"] in ids_recibio)
+            comprobadas = sum(estado[v["id"]] == "verificada" for v in todas if v["id"] not in ids_recibio)
+            por_abrir = [v for v in abribles if v["id"] not in ids_recibio]
+            ya_recibidas = [v for v in abribles if v["id"] in ids_recibio]
             if por_abrir or ya_recibidas:
                 tope = max(0, cuantas - comprobadas)
-                por_persona.append(((comprobadas, len(suyas)), por_abrir[:tope], por_abrir[tope:], ya_recibidas))
+                por_persona.append(((comprobadas, len(todas) - len(recibio)), por_abrir[:tope], por_abrir[tope:], ya_recibidas))
     por_persona.sort(key=lambda fila: fila[0])
     con_tope = _por_turnos([fila[1] for fila in por_persona])
     if contador is not None:

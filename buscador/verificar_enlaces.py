@@ -551,15 +551,15 @@ def cola_por_necesidad(vacantes, hoy, entregadas=None):
     return entrega.colas_por_persona(vacantes, hoy, entregadas=entregadas)[0]
 
 
-RESERVA_SIN_DESCRIPCION = 0.33  # P-19.9: `verificacion_enlaces.reserva_sin_descripcion` en datos/config.yaml
-
-
 def _con_reserva(cola, reservadas, parte):
     """P-19.9: `cola` con `reservadas` (LinkedIn sin descripción, todas de LinkedIn) intercaladas en `parte` de los
     turnos de LinkedIn, empezando por una de ellas; las que sobran van detrás. LinkedIn se abre de una en una, en el
     orden de la cola y hasta que se acaba su tiempo: así esa parte de lo que se alcance a abrir es suya, sea cuanto
     sea. Los demás sitios no cambian de orden (van en paralelo con su propio cupo)."""
-    parte = min(1.0, max(0.0, float(parte or 0)))
+    try:
+        parte = min(1.0, max(0.0, float(parte or 0)))
+    except (TypeError, ValueError):  # un valor mal escrito en datos/config.yaml deja el orden de antes, no la fase
+        parte = 0.0
     salida, i, turnos = [], 0, 0
     for v in cola:
         if any(aviso_linkedin(u) for u in urls(v)):
@@ -619,14 +619,9 @@ def cola_pendientes(vacantes, ahora=None):
 
 
 def _abierta_desde(v, cache, desde):
-    """P-19.9 (solo para medir): si algún enlace de `v` recibió respuesta desde `desde`."""
-    for u in urls(v):
-        try:
-            if datetime.fromisoformat(cache.get(u, {})["comprobada_en"].replace("Z", "+00:00")) >= desde:
-                return True
-        except (KeyError, ValueError, TypeError, AttributeError):
-            continue
-    return False
+    """P-19.9 (solo para medir): si algún enlace de `v` recibió respuesta desde `desde` (`comprobar` anota en segundos y
+    en UTC con «Z»: comparar el texto basta)."""
+    return any((cache.get(u, {}).get("comprobada_en") or "") >= desde for u in urls(v))
 
 
 def _sin_repetir(vacantes):
@@ -675,10 +670,10 @@ def preparar(vacantes, entregadas, hoy, cache, *, lote=None, incremental=False, 
     revisadas = set()
     por_necesidad = 0
     necesidad, con_personas, primero = [], False, []
-    inicio_necesidad = datetime.now(timezone.utc).replace(microsecond=0)  # `comprobar` anota en segundos
-    # P-19.9, solo para medir: vacantes que salieron de los topes por ya recibidas, candidatas de la reserva para las de
-    # LinkedIn sin descripción (`primero`) y cuántas de ellas se abrieron en esta llamada.
-    cola_persona = {"ya_recibidas": 0, "reserva_candidatas": 0, "reserva_abiertas": 0}
+    inicio_necesidad = datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")  # como `comprobar`
+    # P-19.9, solo para medir: vacantes que salieron de los topes por ya recibidas, cuántas de LinkedIn sin descripción
+    # tienen la reserva (`primero`) y cuántas de ellas se abrieron en esta llamada (solo la cola por persona las abre).
+    cola_persona = {"ya_recibidas": 0, "primero_candidatas": 0, "primero_abiertas": 0}
     # Contrato v49: primero las candidatas de cada persona, con la mitad del presupuesto que queda. Contrato v50: esa
     # mitad es para los sitios en paralelo; las de LinkedIn van aparte, hasta donde alcance su parte del tiempo.
     # P-11.1 (28 nov): detrás del tope de cada persona va el resto de sus candidatas por abrir. LinkedIn, de una en una,
@@ -696,9 +691,9 @@ def preparar(vacantes, entregadas, hoy, cache, *, lote=None, incremental=False, 
         # P-19.9: `primero` tiene reservada una parte de los turnos de LinkedIn dentro del tope (`_con_reserva`): el 29
         # nov el tope ocupó todo el tiempo de LinkedIn (245 de 251 fichas ya tenían descripción) y solo se ganaron 6.
         primero, despues = cola_sin_descripcion(vacantes) if con_personas else ([], [])
-        reserva = cfg.get("reserva_sin_descripcion", RESERVA_SIN_DESCRIPCION)
+        reserva = cfg.get("reserva_sin_descripcion", 0.33)  # `verificacion_enlaces` en datos/config.yaml
         necesidad = _sin_repetir(_con_reserva(con_tope, primero, reserva) + resto + despues + ya_recibidas)
-        cola_persona["reserva_candidatas"] = len(primero)
+        cola_persona["primero_candidatas"] = len(primero)
         if necesidad and revisadas_n < maximo:
             parte = 3 if incremental else 2
             cupo = max(1, (maximo - revisadas_n) // parte)
@@ -763,7 +758,7 @@ def preparar(vacantes, entregadas, hoy, cache, *, lote=None, incremental=False, 
         from buscador import registro
         registro.aviso("verificar_enlaces:necesidad_resto", e)
     if primero:  # P-19.9: fichas de `primero` que se abrieron en esta llamada (solo para medir)
-        cola_persona["reserva_abiertas"] = sum(1 for v in primero if _abierta_desde(v, cache, inicio_necesidad))
+        cola_persona["primero_abiertas"] = sum(1 for v in primero if _abierta_desde(v, cache, inicio_necesidad))
     for v in vacantes:
         anotar(v, cache)
     actuales = [dict(por_id.get(v["id"], v)) for lista in iniciales.values() for v, _ in lista]

@@ -326,13 +326,17 @@ título al cargo · *Comunidad* = el cliente que es el grupo de WhatsApp.
   lo demás. «Ya recibida» se sabe con lo que la búsqueda ya tiene (lo entregado, huella → fecha), sin leer nada más:
   alguna de sus huellas se entregó y su cargo de mejor coincidencia (o uno de los empatados) es el de la persona. Para
   quien es de otro cargo sigue en su cola como antes (solo pudo llegarle por el cruce entre cargos, y eso no se sabe).
+  Es una aproximación: quien entró al cargo (o cambió su perfil) después de una entrega, la Comunidad por encima de su
+  meta y lo heredado de v1 también cuentan como «ya recibida»; para esa persona solo se abre más tarde, nunca se le
+  quita ni se le niega (la selección sigue leyendo lo que de verdad recibió cada una).
   **Reserva para las de LinkedIn sin descripción (P-19.9):** dentro del tope, `verificacion_enlaces.reserva_sin_descripcion`
-  (0,33) de los turnos de LinkedIn es de las sin descripción, empezando por una de ellas; las que sobran siguen detrás
+  (0,33: una de cada tres) de los turnos de LinkedIn es de las sin descripción, empezando por una de ellas; las que sobran siguen detrás
   de los topes, como antes. Mismo presupuesto de tiempo, misma pausa y ninguna petición nueva; los demás sitios no
   cambian de orden. Solo cambia el orden de lo que se abre: ninguna regla de selección ni de entrega. Cifras (suma de
-  las llamadas de la corrida): `en_la_corrida.cola_por_persona` (`ya_recibidas`: vacantes que habrían estado en algún
-  tope y salieron de todos por ya recibidas; `reserva_candidatas`; `reserva_abiertas`: fichas sin descripción
-  abiertas).
+  las llamadas de la corrida, así que una vacante puede contar en varias): `en_la_corrida.cola_por_persona`
+  (`ya_recibidas`: vacantes que habrían estado en algún tope y salieron de todos por ya recibidas;
+  `primero_candidatas`: de LinkedIn sin descripción con turno reservado; `primero_abiertas`: cuántas de ellas se
+  abrieron).
 - **La ficha de LinkedIn que abre la comprobación también da la descripción** (P-17.7, 28 nov): si la ficha queda
   comprobada (título del aviso, descripción, sin cierre) y la vacante no tenía descripción de 200+ caracteres, se le
   guarda la de la ficha (mismo lector que la búsqueda, tope de 30.000 caracteres) y se vuelven a leer sus etiquetas
