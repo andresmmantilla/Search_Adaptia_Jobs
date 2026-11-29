@@ -321,7 +321,18 @@ título al cargo · *Comunidad* = el cliente que es el grupo de WhatsApp.
   de un país hispano de quien solo acepta español); ordenar la selección cuenta en el plazo (como en «Buscar ahora») y
   se hace una sola vez (también en «Buscar ahora»), y lo que sobra del plazo vuelve a la cola por persona. En el
   registro, `programadas` cuenta vacantes escogidas y `abiertas`, enlaces con respuesta. Modo heredado y capturas
-  horarias, igual.
+  horarias, igual. **Lo ya recibido va al final (P-19.9, 29 nov):** en la cola por persona, una candidata que esa
+  persona ya recibió no cuenta como suya (ni como comprobada, ni en su tope, ni en su resto) y se abre después de todo
+  lo demás. «Ya recibida» se sabe con lo que la búsqueda ya tiene (lo entregado, huella → fecha), sin leer nada más:
+  alguna de sus huellas se entregó y su cargo de mejor coincidencia (o uno de los empatados) es el de la persona. Para
+  quien es de otro cargo sigue en su cola como antes (solo pudo llegarle por el cruce entre cargos, y eso no se sabe).
+  **Reserva para las de LinkedIn sin descripción (P-19.9):** dentro del tope, `verificacion_enlaces.reserva_sin_descripcion`
+  (0,33) de los turnos de LinkedIn es de las sin descripción, empezando por una de ellas; las que sobran siguen detrás
+  de los topes, como antes. Mismo presupuesto de tiempo, misma pausa y ninguna petición nueva; los demás sitios no
+  cambian de orden. Solo cambia el orden de lo que se abre: ninguna regla de selección ni de entrega. Cifras (suma de
+  las llamadas de la corrida): `en_la_corrida.cola_por_persona` (`ya_recibidas`: vacantes que habrían estado en algún
+  tope y salieron de todos por ya recibidas; `reserva_candidatas`; `reserva_abiertas`: fichas sin descripción
+  abiertas).
 - **La ficha de LinkedIn que abre la comprobación también da la descripción** (P-17.7, 28 nov): si la ficha queda
   comprobada (título del aviso, descripción, sin cierre) y la vacante no tenía descripción de 200+ caracteres, se le
   guarda la de la ficha (mismo lector que la búsqueda, tope de 30.000 caracteres) y se vuelven a leer sus etiquetas
