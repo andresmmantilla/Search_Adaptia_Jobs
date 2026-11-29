@@ -196,10 +196,10 @@ def test_vigia_apagado_por_inactividad_reactiva_y_ya_no_avisa(tmp_path):
     assert h.pedidos == ["bodega.yml", "reloj.yml"]
 
 
-def test_vigia_no_se_reactiva_a_si_mismo(tmp_path):
-    h = Habilitador()
+def test_vigia_que_corre_apagado_se_reactiva_tambien(tmp_path):
+    h = Habilitador()                                         # un flujo en marcha que GitHub apagó puede reactivarse
     _revisar(tmp_path, _flujos(vigia="disabled_inactivity"), h)
-    assert h.pedidos == []
+    assert h.pedidos == ["vigia.yml"]
 
 
 def test_vigia_apagado_a_mano_no_se_toca_y_avisa_como_siempre(tmp_path):
@@ -227,7 +227,7 @@ def test_el_aviso_reactivar_fallo_pasa_la_lista_blanca_y_su_seccion_existe():
                      "Qué hacer: docs/SI_ALGO_FALLA.md#reactivar-fallo")
     guia = (RAIZ / "docs" / "SI_ALGO_FALLA.md").read_text(encoding="utf-8")
     assert '<a id="reactivar-fallo"></a>' in guia and "Enable workflow" in guia
-    assert list(vigia.PLANTILLAS)[-1] == "reactivar_fallo"        # al final de PLANTILLAS
+    assert "reactivar_fallo" in vigia.PLANTILLAS and "reactivar_fallo" in vigia.ANCLAS
 
 
 class GitHubFalso:
@@ -275,12 +275,13 @@ def test_vigia_main_reactiva_por_la_api_y_deja_su_linea(tmp_path, entorno, capsy
     assert "reactivar solo" not in api.issues[0]
 
 
-def test_vigia_main_si_la_api_dice_403_abre_el_aviso_nuevo(tmp_path, entorno):
+def test_vigia_main_si_la_api_dice_403_abre_el_aviso_nuevo(tmp_path, entorno, capsys):
     api = GitHubFalso(fallar_enable=True)
     datos, cad = _datos(tmp_path, _flujos(reloj="disabled_inactivity"))
     vigia.main(["--datos", str(datos)], ahora=AHORA, sesion=api, base=lambda: 1, storage=lambda: 1, caducidades=cad)
     assert api.enables == ["reloj.yml"] and "«Reloj» estaba apagado por GitHub" in api.issues[0]
-    assert TOKEN not in api.issues[0]
+    err = capsys.readouterr().err
+    assert TOKEN not in api.issues[0] and TOKEN not in err and "(HTTP 403)" in err   # el registro dice por qué
 
 
 # ── Los flujos ───────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -296,19 +297,21 @@ def test_el_reloj_reactiva_antes_de_pedir_nada_y_sin_ponerse_en_rojo():
     paso = pasos[nombres.index("Reactivar los flujos que GitHub apagó por inactividad")]
     assert paso["continue-on-error"] is True
     assert "gh workflow list --all" in paso["run"] and "--json path,state" in paso["run"]
-    assert "python3 -m buscador.arranque --reactivar" in paso["run"] and "--propio reloj.yml" in paso["run"]
+    assert "python3 -m buscador.arranque --reactivar" in paso["run"] and "--propio" not in paso["run"]
+    assert paso["timeout-minutes"] == 2
     assert "gh workflow enable" not in paso["run"]                                # solo por buscador.arranque
-    assert nombres.index("Pedir el siguiente relevo") < nombres.index(paso["name"]) < nombres.index("Pedir la búsqueda diaria")
+    # Antes del relevo siguiente: si GitHub apagó al propio Reloj, se reactiva antes de pedir el relevo
+    assert nombres.index("Decidir qué toca") < nombres.index(paso["name"]) < nombres.index("Pedir el siguiente relevo")
     assert "${{" not in paso["run"]
 
 
 def test_el_vigia_tiene_el_permiso_para_reactivar():
     assert _flujo("vigia.yml")["permissions"]["actions"] == "write"
     guion = " ".join(p.get("run", "") for p in _flujo("vigia.yml")["jobs"]["vigia"]["steps"])
-    assert "buscador.vigia" in guion and "gh workflow list --all --json path,state" in guion
+    assert "buscador.vigia" in guion and "gh workflow list --all --limit 100 --json path,state" in guion
 
 
-def test_los_flujos_clave_son_los_que_dice_la_tarea():
+def test_los_flujos_clave_existen_y_incluyen_los_del_vigia():
     assert arranque.FLUJOS_CLAVE == {"bodega.yml", "reloj.yml", "vigia.yml", "respaldo.yml", "incremental.yml"}
     assert all((RAIZ / ".github/workflows" / a).exists() for a in arranque.FLUJOS_CLAVE)
     assert {f.archivo for f in vigia.FLUJOS.values()} <= arranque.FLUJOS_CLAVE

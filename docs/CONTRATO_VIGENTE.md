@@ -805,10 +805,11 @@ Las «Reglas innegociables» de `CLAUDE.md` son el resumen de esta sección: si 
     = `actions: read`; «Enable a workflow» = `actions: write`, válido para el token de instalación, que es el
     `GITHUB_TOKEN` de un flujo; por eso `actions: write` basta. **Sin verificar en producción:** que esa llamada
     funcione con un `GITHUB_TOKEN` y sobre un flujo realmente apagado por inactividad solo se prueba cuando ocurra.
-    - Quién reactiva a quién: el Reloj (paso «Reactivar los flujos…», antes de pedir nada; `actions: write` que ya
-      tenía) reactiva todos los demás, también al Vigía; el Vigía (`actions: write`, antes `read`) reactiva todos los
-      demás, también al Reloj. Cada uno se excluye a sí mismo (`reactivar_flujos(propio=…)`): ninguno depende de sí
-      mismo. Cada reactivación deja una línea en el registro (`::notice::`).
+    - Quién reactiva a quién: el Reloj (paso «Reactivar los flujos…», el primero tras decidir y antes de pedir el relevo
+      siguiente, con tope de 2 minutos; `actions: write` que ya tenía) reactiva todos los flujos, también al Vigía; el
+      Vigía (`actions: write`, antes `read`) reactiva todos, también al Reloj. Así, si GitHub apaga a los dos, el que esté
+      corriendo en ese instante reactiva al otro y a sí mismo (si se encuentra apagado mientras corre, no hace falta
+      excluirlo). Cada reactivación deja una línea en el registro (`::notice::`).
     - **Nunca** se reactiva un flujo `disabled_manually` (lo apagó una persona a propósito) ni otro estado: solo se
       avisa si es de los clave (Bodega, Reloj, Vigía, Copia de seguridad, Captura horaria): el Reloj con un
       `::warning::` en su registro y el Vigía con el aviso `flujo_desactivado` de siempre.
@@ -816,8 +817,9 @@ Las «Reglas innegociables» de `CLAUDE.md` son el resumen de esta sección: si 
       si un flujo clave apagado por inactividad no pudo reactivar, abre el aviso `reactivar_fallo` (urgente; guía:
       `docs/SI_ALGO_FALLA.md#reactivar-fallo`, paso a mano Actions → flujo → «Enable workflow»). El texto sigue la lista
       blanca (`texto_seguro`): solo nombres fijos de flujos.
-    - **Límite:** si GitHub apagara a la vez el Reloj y el Vigía, nadie queda despierto para reactivarlos. Lo evita
-      «Repo vivo» (commit cada 20 días como mucho) y, si hace falta, el paso a mano de la guía.
+    - **Límite sin verificar:** si GitHub apagara a la vez el Reloj y el Vigía y ninguno estuviera corriendo en ese
+      instante, nadie queda despierto para reactivarlos (un flujo apagado no se puede pedir). Lo evita «Repo vivo»
+      (commit cada 20 días como mucho) si su commit cuenta como actividad, y si no, el paso a mano de la guía.
   - El Vigía no cambia de umbrales (30/50 días); solo su texto: «normalmente esto se hace solo; si te llega este aviso,
     el flujo Repo vivo falló» y el paso a mano de siempre (`docs/SI_ALGO_FALLA.md#commit`).
 

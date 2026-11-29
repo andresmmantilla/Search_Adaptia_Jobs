@@ -96,6 +96,22 @@ jobs:
           python3 -m buscador.arranque --trabajo "$datos/trabajo" --reloj "$datos" --yo "$GITHUB_RUN_ID" \
             --rama "$rama" >> "$GITHUB_OUTPUT"
           cat "$GITHUB_OUTPUT"
+      - name: Reactivar los flujos que GitHub apagó por inactividad
+        # P-18.8: antes de pedir nada (ni el relevo siguiente), para que un flujo apagado (el propio Reloj, la Bodega…)
+        # no haga fallar el pedido. Solo los `disabled_inactivity`: uno `disabled_manually` lo apagó una persona y no se
+        # toca. Sin poner el relevo en rojo; si algo no se pudo reactivar queda un ::error:: en el registro y el Vigía
+        # lo avisa en su issue (si él mismo no está apagado). Tope propio de 2 minutos: no se come los pasos siguientes.
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        timeout-minutes: 2
+        run: |
+          pedir() { for intento in 1 2 3; do "$@" && return 0; sleep 10; done; return 1; }
+          flujos="$RUNNER_TEMP/flujos.json"
+          if ! pedir gh workflow list --all --limit 100 --json path,state > "$flujos"; then
+            echo "::warning::No se pudo leer el estado de los flujos: no se sabe si GitHub apagó alguno."
+            exit 0
+          fi
+          python3 -m buscador.arranque --reactivar "$flujos"
       - name: Pedir el siguiente relevo
         # Primero: si algo falla después, la cadena ya sigue. Se intenta tres veces; si salieran dos relevos, solo
         # sigue el de número más alto.
@@ -108,21 +124,6 @@ jobs:
             sleep 10
           done
           exit 1
-      - name: Reactivar los flujos que GitHub apagó por inactividad
-        # P-18.8: antes de pedir nada, para que un flujo apagado (p. ej. la Bodega) no haga fallar el pedido. Solo los
-        # `disabled_inactivity`: uno `disabled_manually` lo apagó una persona y no se toca. El propio Reloj se excluye.
-        # Sin poner el relevo en rojo: la cadena ya siguió. Si algo no se pudo reactivar queda un ::error:: en el
-        # registro y el Vigía lo avisa en su issue (si él mismo no está apagado).
-        if: ${{ !cancelled() }}
-        continue-on-error: true
-        run: |
-          pedir() { for intento in 1 2 3; do "$@" && return 0; sleep 10; done; return 1; }
-          flujos="$RUNNER_TEMP/flujos.json"
-          if ! pedir gh workflow list --all --limit 100 --json path,state > "$flujos"; then
-            echo "::warning::No se pudo leer el estado de los flujos: no se sabe si GitHub apagó alguno."
-            exit 0
-          fi
-          python3 -m buscador.arranque --reactivar "$flujos" --propio reloj.yml
       - name: Pedir la búsqueda diaria
         id: diaria
         if: steps.decidir.outputs.diaria == 'true'

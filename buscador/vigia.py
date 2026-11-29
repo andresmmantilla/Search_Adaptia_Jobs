@@ -20,7 +20,7 @@ base: una vez al día (lo pide el Reloj, `arranque.toca_vigia`, y tiene un horar
 - P-18.8: el estado real de TODOS los flujos. Los que GitHub apagó por inactividad (`disabled_inactivity`) los
   reactiva solo (`arranque.reactivar_flujos`, API «Enable a workflow», permiso `actions: write`) y lo deja en el
   registro; uno `disabled_manually` no se toca y, si es de los clave, se avisa. Si no puede reactivar uno clave, aviso
-  `reactivar_fallo`. El Vigía no se reactiva a sí mismo: de eso se ocupa el Reloj.
+  `reactivar_fallo`. El Reloj hace lo mismo con el Vigía, así ninguno depende solo de sí mismo.
 
 Umbrales: aviso al 80 % y urgente al 95 %; 30 días sin commits; caducidades 180 días antes (soporte) o 30 (claves).
 
@@ -54,7 +54,8 @@ import requests
 import yaml
 
 from buscador import almacen_respaldos, inventario, migraciones, supabase
-from buscador.arranque import BOGOTA, INACTIVIDAD, MARCA_BUENA, _instante, _leer_json, reactivar_flujos
+from buscador.arranque import (BOGOTA, _ARCHIVO, MARCA_BUENA, ErrorReactivar, _estados, _instante, _leer_json,
+                               reactivar_flujos)
 
 RAIZ = Path(__file__).resolve().parent.parent
 CADUCIDADES = RAIZ / "datos" / "caducidades.yaml"
@@ -249,13 +250,12 @@ def de_flujos(flujos, reactivados=(), fallidos=()):
     `fallidos` son los archivos que el Vigía acaba de intentar reactivar (`arranque.reactivar_flujos`): uno reactivado
     ya no avisa (queda la línea en el registro); uno que GitHub apagó por inactividad y no se pudo reactivar da
     `reactivar_fallo`; el resto (apagado a mano, sin intento) sigue dando `flujo_desactivado`."""
-    estados = {Path(str(f.get("path", ""))).name: f.get("state") for f in flujos if isinstance(f, dict)}
+    estados = _estados(flujos)
     avisos = []
     for clave, f in FLUJOS.items():
         if f.archivo not in estados or estados[f.archivo] == "active" or f.archivo in reactivados:
             continue
-        por_inactividad = estados[f.archivo] == INACTIVIDAD and f.archivo in fallidos
-        avisos.append(Aviso("reactivar_fallo" if por_inactividad else "flujo_desactivado", True, flujo=clave))
+        avisos.append(Aviso("reactivar_fallo" if f.archivo in fallidos else "flujo_desactivado", True, flujo=clave))
     return avisos
 
 
@@ -617,9 +617,12 @@ class GitHub:
     def habilitar(self, archivo):
         """P-18.8: «Enable a workflow» (PUT, 204). Pide `actions: write`; `archivo` es el nombre del flujo (la API acepta
         el ID o el nombre del archivo). https://docs.github.com/en/rest/actions/workflows#enable-a-workflow"""
-        if not re.fullmatch(r"[A-Za-z0-9_.-]+\.ya?ml", archivo):
-            raise ErrorGitHub("flujo inválido")
-        self.pedir("PUT", f"/actions/workflows/{archivo}/enable")
+        if not _ARCHIVO.fullmatch(archivo):
+            raise ErrorReactivar("flujo inválido")
+        try:
+            self.pedir("PUT", f"/actions/workflows/{archivo}/enable")
+        except ErrorGitHub as e:  # el mismo tipo que `arranque.habilitar_flujo`: así el registro dice «HTTP 403»
+            raise ErrorReactivar(str(e)) from None
 
     def marca_buena(self):
         """P-18.2: el commit de la etiqueta `ultima-buena`, o None si no existe (también si alguien la creó anotada)."""
@@ -694,7 +697,7 @@ def revisar(carpeta, ahora=None, base=medir_base, storage=medir_storage, caducid
     else:
         hechos, fallidos = [], []
         if habilitar is not None:
-            hechos, fallidos, _ = reactivar_flujos(flujos, "vigia.yml", habilitar)
+            hechos, fallidos, _ = reactivar_flujos(flujos, "", habilitar)
         avisos += de_flujos(flujos, hechos, fallidos)
     avisos += de_commit(_texto(carpeta / "commit.txt"), ahora)
     publicado = _texto(carpeta / "publicado.txt")

@@ -25,7 +25,8 @@ hoy?», leyendo el registro de entregas (trabajo/metricas_entrega.json: solo fec
 - P-18.8 (29 nov, horarios vivos): GitHub no dice si el commit de «Repo vivo» cuenta como actividad. Por eso el Reloj y
   el Vigía leen el estado REAL de los flujos (`gh workflow list --all --json path,state`) y reactivan solos los que
   están en `disabled_inactivity` (`reactivar_flujos`, API «Enable a workflow»). Jamás uno `disabled_manually`: solo
-  avisan si es de los clave. Cada uno deja fuera a su propio flujo: el Reloj reactiva a los demás y el Vigía, también.
+  avisan si es de los clave. El Reloj reactiva a todos (también al Vigía, y a sí mismo si lo encuentra apagado
+  mientras corre) y el Vigía también (al Reloj y a los demás), así ninguno depende solo de sí mismo.
 
 Las capturas horarias que completan el lote (v43) escriben el registro con `pasadas` sin sumar: no cuentan."""
 import argparse
@@ -575,7 +576,7 @@ def marcar_revisado(texto, hoy):
 # P-18.8: estados de un flujo en la API de GitHub («List repository workflows»: active, deleted, disabled_fork,
 # disabled_inactivity, disabled_manually). Solo `disabled_inactivity` lo apagó GitHub; `disabled_manually` lo apagó una
 # persona a propósito y no se toca nunca.
-ACTIVO, INACTIVIDAD, A_MANO = "active", "disabled_inactivity", "disabled_manually"
+ACTIVO, INACTIVIDAD = "active", "disabled_inactivity"
 CARPETA_FLUJOS = ".github/workflows/"
 FLUJOS_CLAVE = frozenset({"bodega.yml", "reloj.yml", "vigia.yml", "respaldo.yml", "incremental.yml"})
 _ARCHIVO = re.compile(r"[A-Za-z0-9_.-]+\.ya?ml")
@@ -594,9 +595,14 @@ def _estados(flujos):
     return salida
 
 
+class ErrorReactivar(RuntimeError):
+    """La API no aceptó la reactivación; solo lleva el estado HTTP, nunca el token."""
+
+
 def reactivar_flujos(flujos, propio, habilitar):
     """P-18.8: reactiva con `habilitar(archivo)` (que lanza una excepción si no puede) cada flujo que GitHub apagó por
-    inactividad, salvo `propio` (el que corre esto). Un flujo `disabled_manually` no se toca. Devuelve
+    inactividad, salvo `propio` si se da (quien corre esto no lo necesita: el Reloj y el Vigía pasan «», porque un
+    relevo que corre mientras GitHub lo apaga sí puede reactivarse). Un flujo `disabled_manually` no se toca. Devuelve
     (reactivados, fallidos, apagados): `apagados` son los flujos clave que siguen apagados y que NO se reactivaron
     (a mano o con otro estado), para avisar. Cada reactivación deja una línea en el registro; solo salen nombres de
     archivo ya validados y el tipo del error, nunca el mensaje."""
@@ -617,10 +623,6 @@ def reactivar_flujos(flujos, propio, habilitar):
         elif archivo in FLUJOS_CLAVE:
             apagados.append(archivo)
     return reactivados, fallidos, apagados
-
-
-class ErrorReactivar(RuntimeError):
-    """La API no aceptó la reactivación; solo lleva el estado HTTP, nunca el token."""
 
 
 def habilitar_flujo(repo, token, archivo, abrir=urllib.request.urlopen):

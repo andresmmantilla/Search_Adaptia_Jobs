@@ -58,7 +58,7 @@ jobs:
             destino="$datos/corridas_${par%%:*}.json"
             pedir gh run list --workflow "${par#*:}" --branch "$rama" --limit 40 --json "$campos" > "$destino" || rm -f "$destino"
           done
-          pedir gh workflow list --all --json path,state > "$datos/flujos.json" || rm -f "$datos/flujos.json"
+          pedir gh workflow list --all --limit 100 --json path,state > "$datos/flujos.json" || rm -f "$datos/flujos.json"
           pedir gh api "repos/$GH_REPO/commits/$rama" -q .commit.committer.date > "$datos/commit.txt" || rm -f "$datos/commit.txt"
           # Solo los tamaños de los archivos de `publicado`, sin sus nombres.
           if git fetch -q --depth 1 origin publicado; then
