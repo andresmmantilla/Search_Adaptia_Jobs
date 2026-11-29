@@ -661,6 +661,10 @@ puede comprobar (v50). Presupuestos en `datos/config.yaml`.
   - **El botón «Añadir al cargo»** escribe el término en similares o cercanos del cargo, como si el operador lo
     escribiera, y aplica los cambios (si hay otros sin aplicar, pide aplicarlos o deshacerlos antes). Vale para todos
     los perfiles de ese cargo; se deshace editando el cargo. La selección no cambia hasta que el operador lo pulsa.
+  - **Techo del mercado** (P-19.4): `cobertura()` añade a la fila `techo` = `{por_dia, dias: 7, meta}` (y `nuevas_dia`
+    a cada término): las vacantes del cargo publicadas en los últimos 7 días (fecha confirmada, enlace no rechazado)
+    que pasan `evaluar` (lugar, idioma, plazo), entre 7, hayan sido entregadas o no. Solo informa; ninguna regla de
+    selección cambia. Se calcula con la misma condición que «Para que le lleguen más» (`debe_ampliar`).
   - Solo en el panel y su API autenticada: nada al cliente, a logs de Actions, `publicado` ni `reportes/`.
 - Ficha de la vacante con la descripción en bloques, nunca como HTML; la descripción que falta se trae una vez de la
   ficha original solo de dominios de la lista fija (1 MB, 12 s) (v29). `**negritas**` de LinkedIn se pintan como texto

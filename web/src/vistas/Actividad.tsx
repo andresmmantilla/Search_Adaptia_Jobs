@@ -311,6 +311,7 @@ type FilaCobertura = {
   // P-19.2: términos del mapa para ampliar su cargo (solo se proponen; el operador decide).
   cargo_id: string;
   ampliar?: Ampliacion[];
+  techo?: Techo | null;
 };
 type Ampliacion = {
   termino: string;
@@ -318,7 +319,11 @@ type Ampliacion = {
   origen: "similar" | "cercano" | "vecina";
   total: number;
   por_dia: number;
+  // P-19.4: cuánto sumaría al techo del mercado (nuevas al día, media de 7 días).
+  nuevas_dia?: number;
 };
+// P-19.4: lo que el mercado da a esta persona: nuevas al día (media de 7 días) que pasan su lugar e idioma.
+type Techo = { por_dia: number; dias: number; meta: number };
 type Grupo = {
   perfiles: number;
   dias_con_minimo: number;
@@ -377,52 +382,69 @@ function ParaQueLleguenMas({
   anadir?: (fila: FilaCobertura, a: Ampliacion) => void;
 }) {
   const lista = fila.ampliar || [];
-  if (!lista.length) return null;
+  const techo = fila.techo;
+  if (!lista.length && !techo) return null;
+  const nuevas = (n: number) => n.toLocaleString("es");
   return (
     <div className="ampliar-cargo">
       <strong>Para que le lleguen más</strong>
-      <span className="que-hacer-detalle">
-        Nombres del mapa de cargos que «{fila.cargo}» aún no usa. Añadir uno
-        vale para todos los perfiles de ese cargo; se deshace editando el cargo.
-      </span>
-      <ul className="que-hacer" aria-label="Para que le lleguen más">
-        {lista.map((a) => (
-          <li key={a.termino}>
-            <span>{a.termino}</span>
-            <span
-              className="pill green"
-              title={`${a.total} vacantes más en la bodega`}
-            >
-              +{a.total}
-              <span className="sr-only"> vacantes más en la bodega</span>
-            </span>
-            <span className="que-hacer-detalle">
-              {a.por_dia > 0
-                ? `Unas ${a.por_dia.toLocaleString("es")} al día`
-                : "Menos de 0,1 al día"}{" "}
-              · va a{" "}
-              {a.campo === "terminos_cercanos" ? "cercanos" : "similares"}
-            </span>
-            {anadir &&
-              (() => {
-                const hecho = anadidos.has(
-                  claveAnadido(fila.cargo_id, a.termino),
-                );
-                return (
-                  <button
-                    type="button"
-                    className="button secondary"
-                    disabled={ocupado || hecho}
-                    aria-label={`Añadir «${a.termino}» al cargo ${fila.cargo}`}
-                    onClick={() => anadir(fila, a)}
-                  >
-                    {hecho ? "Añadido" : "Añadir al cargo"}
-                  </button>
-                );
-              })()}
-          </li>
-        ))}
-      </ul>
+      {techo && (
+        <span className="que-hacer-detalle techo-mercado">
+          {techo.por_dia >= techo.meta
+            ? `Con este perfil entran unas ${nuevas(techo.por_dia)} nuevas al día (media de ${techo.dias} días): alcanza para su meta de ${techo.meta}.`
+            : `Con este perfil entran unas ${nuevas(techo.por_dia)} nuevas al día (media de ${techo.dias} días); para llegar a ${techo.meta} hay que ampliar el perfil.`}
+        </span>
+      )}
+      {!lista.length ? null : (
+        <>
+          <span className="que-hacer-detalle">
+            Nombres del mapa de cargos que «{fila.cargo}» aún no usa. Añadir uno
+            vale para todos los perfiles de ese cargo; se deshace editando el
+            cargo.
+          </span>
+          <ul className="que-hacer" aria-label="Para que le lleguen más">
+            {lista.map((a) => (
+              <li key={a.termino}>
+                <span>{a.termino}</span>
+                <span
+                  className="pill green"
+                  title={`${a.total} vacantes más en la bodega`}
+                >
+                  +{a.total}
+                  <span className="sr-only"> vacantes más en la bodega</span>
+                </span>
+                <span className="que-hacer-detalle">
+                  {a.por_dia > 0
+                    ? `Unas ${a.por_dia.toLocaleString("es")} al día`
+                    : "Menos de 0,1 al día"}{" "}
+                  · va a{" "}
+                  {a.campo === "terminos_cercanos" ? "cercanos" : "similares"}
+                  {a.nuevas_dia
+                    ? ` · sube el techo en ${nuevas(a.nuevas_dia)} nuevas al día`
+                    : ""}
+                </span>
+                {anadir &&
+                  (() => {
+                    const hecho = anadidos.has(
+                      claveAnadido(fila.cargo_id, a.termino),
+                    );
+                    return (
+                      <button
+                        type="button"
+                        className="button secondary"
+                        disabled={ocupado || hecho}
+                        aria-label={`Añadir «${a.termino}» al cargo ${fila.cargo}`}
+                        onClick={() => anadir(fila, a)}
+                      >
+                        {hecho ? "Añadido" : "Añadir al cargo"}
+                      </button>
+                    );
+                  })()}
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
     </div>
   );
 }

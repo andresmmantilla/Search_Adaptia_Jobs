@@ -129,3 +129,39 @@ def test_los_terminos_salen_solo_del_mapa():
     assert {o for _, _, o in propuestas} <= {"similar", "cercano", "vecina"}
     assert any(o == "vecina" for _, _, o in propuestas)  # familias que listan a la suya como cercana
     assert terminos.propuestas_del_mapa({"nombre": "Oficio que no existe en el mapa"}) == ()
+
+
+# ── P-19.4: techo del mercado ─────────────────────────────────────────────────────────────────────────────────────────
+def _hace(dias, n, titulo, **cambios):
+    return _vacante(n, titulo, fecha_publicacion=(date.fromisoformat(FECHA) - timedelta(days=dias)).isoformat(),
+                    **cambios)
+
+
+def test_techo_cuenta_nuevas_de_7_dias_que_pasan_lugar_e_idioma():
+    vacantes = [_hace(0, 1, "Product Designer"), _hace(3, 2, "UX Designer"), _hace(6, 3, "Product Designer"),
+                _hace(7, 4, "Product Designer"),                          # fuera de los 7 días: no cuenta
+                _hace(2, 5, "Product Designer", idioma="pt"),             # idioma: no cuenta
+                _hace(2, 6, "Product Designer", modalidad="presencial"),  # lugar: no cuenta
+                _hace(2, 7, "Product Designer", verificacion={"estado": "rechazada"}, _verificacion="rechazada"),
+                _hace(1, 8, "UX Researcher")]                             # no es de su cargo: no cuenta
+    repo, pid = _repo(_cfg(), vacantes, [3] * 7, ya={"v1", "v2", "v3", "v4", "v5", "v6", "v7"})  # lo recibido no cambia el techo
+    fila = _fila(repo, pid)
+    assert fila["causa_codigo"] == servicio.CAUSA_POCAS_EN_FUENTES
+    assert fila["techo"] == {"por_dia": round(3 / 7, 1), "dias": 7, "meta": 10}
+
+
+def test_techo_solo_donde_se_propone_ampliar():
+    vacantes = [_hace(1, 1, "Product Designer")]
+    repo, pid = _repo(_cfg(), vacantes, [12, 11, 3, 3, 3, 10, 12], ya={"v1"})  # hoy cumple
+    assert _fila(repo, pid)["techo"] is None
+    repo, pid = _repo(_cfg(), vacantes, [2, 2], ya={"v1"})  # aún sin datos
+    assert _fila(repo, pid)["techo"] is None
+
+
+def test_cada_termino_dice_cuanto_sube_el_techo():
+    vacantes = [_hace(0, 1, "Product Designer"), _hace(1, 2, "UX Designer"),
+                *[_hace(d, 10 + d, "UX Researcher") for d in range(0, 14, 2)]]  # 4 en los últimos 7 días
+    repo, pid = _repo(_cfg(), vacantes, [3] * 7, ya={"v1", "v2"})
+    propuestas = {a["termino"]: a for a in _fila(repo, pid)["ampliar"]}
+    assert propuestas["ux researcher"]["nuevas_dia"] == round(4 / 7, 1)
+    assert propuestas["ux researcher"]["total"] == 7  # lo demás de la 19.2 no cambia
