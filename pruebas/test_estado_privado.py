@@ -63,6 +63,9 @@ def _reporte():
     }
 
 
+EMPRESA_POST = "empresadeunpostficticia"
+
+
 def _salida(tmp_path):
     salida = tmp_path / "salida"
     t = salida / "trabajo"
@@ -71,6 +74,9 @@ def _salida(tmp_path):
     _json(t / "estado.json", {"rendimiento": {CARGO + "@CO": {"utiles": 1, "ceros": 0}}, "linkedin": {"qa@CO": HOY}})
     for cola in ("catalogo", "supabase", "registro"):
         _json(t / f"pendientes_{cola}.json", {})
+    _json(t / "posts_empresas.json", {"formato": 1, "empresas": {"a1b2c3d4e5f60708": {"fecha": HOY,
+                                                                                     "sistema": "lever",
+                                                                                     "slug": EMPRESA_POST}}})
     _json(t / "metricas_entrega.json", {HOY: {"pasadas": 1, "fecha": HOY, "meta_cumplida": True,
                                               "pendientes_supabase": 0, "registro_confirmado": True,
                                               "roles": {CARGO: {"entregadas": 2, "faltan": 0}}}})
@@ -84,6 +90,23 @@ def _salida(tmp_path):
     _json(salida / "datos" / "salud.json", _reporte())
     _json(salida / "datos" / "salud_bodega.json", _reporte())
     return salida
+
+
+def test_la_cache_de_empresas_de_los_posts_no_se_publica_y_sin_ella_arranca_vacia(tmp_path, credenciales):
+    """P-16.6: `trabajo/posts_empresas.json` va con el estado privado; la primera corrida (sin el archivo) no falla."""
+    from buscador import posts_completar
+    salida = _salida(tmp_path)
+    privados = ep.separar(salida)
+    assert "trabajo/posts_empresas.json" in privados and not (salida / "trabajo/posts_empresas.json").exists()
+    assert EMPRESA_POST not in _texto_publico(salida, con_bodega=True)
+    # Primera corrida: Supabase no lo tiene (no está en el manifiesto) y la caché arranca vacía.
+    salida = _salida(tmp_path / "primera")
+    (salida / "trabajo/posts_empresas.json").unlink()
+    sesion = SesionFalsa()
+    guardados = ep.guardar(salida, tmp_path / "copia", ejecucion="7", sesion=sesion)
+    assert "trabajo/posts_empresas.json" not in guardados
+    assert "recuperado" in ep.traer(salida, sesion=sesion)
+    assert posts_completar.leer_cache(salida / "trabajo", HOY) == {}
 
 
 def _texto_publico(salida, con_bodega=False):

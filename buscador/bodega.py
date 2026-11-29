@@ -18,7 +18,7 @@ from pathlib import Path
 
 import yaml
 
-from buscador import calidad, contrato, cobertura, enlaces, estado_privado, familias, medicion, medicion_apify, normalizar, paises, tiempos, vacante
+from buscador import calidad, contrato, cobertura, enlaces, estado_privado, familias, medicion, medicion_apify, normalizar, paises, posts_completar, tiempos, vacante
 from buscador.fuentes import (ats, computrabajo, elempleo, getonbrd, infojobs, jobint, sitemaps_empleo, tecnoempleo, tableros_latam, torre, indeed, linkedin_apify, linkedin_publico, open_seat,
                               publicaciones_apify, remotos)
 from buscador.http import Cliente
@@ -791,10 +791,12 @@ def _correr(salida, modo, consulta, pais, hoy, prueba):
                         return _buscar_posts(consultas, validas, empresas_pais)
 
                 def _buscar_posts(consultas, validas, empresas_pais=None):
-                    return publicaciones_apify.buscar_posts(Cliente(), cfg["apify"].get("actor_publicaciones", ""),
-                                                            consultas, validas, hoy, maximo=maximo_posts,
-                                                            control_gasto=control, max_dias=cfg["dias_maximos"],
-                                                            empresas_pais=empresas_pais)
+                    # P-16.6: completar gratis cada post con su ficha formal (enlace, catálogo o portal de la empresa).
+                    with posts_completar.de_corrida(vacantes, hoy, trabajo, cfg["apify"]) as completador:
+                        return publicaciones_apify.buscar_posts(Cliente(), cfg["apify"].get("actor_publicaciones", ""),
+                                                                consultas, validas, hoy, maximo=maximo_posts,
+                                                                control_gasto=control, max_dias=cfg["dias_maximos"],
+                                                                empresas_pais=empresas_pais, completador=completador)
                 try:  # los posts traen el perfil o correo de quien publicó: solo van a Supabase, nunca a `trabajo/`
                     fase["motivo"] = "posts"
                     with tramo("Posts de LinkedIn"):

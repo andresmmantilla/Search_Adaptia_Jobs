@@ -110,14 +110,21 @@ _OFICINA = re.compile(r"\b(presencial|hibrid[oa]|hybrid|semipresencial|on ?site|
                       r"oficinas?|desde (?:la|nuestra|nuestras) oficinas?)\b")
 
 
-def remoto_sin_region(t):
+# P-16.6: «US» en mayúsculas junto a remoto es Estados Unidos («Remote - US», «Remote (US)», «US-based»); en
+# minúsculas es «nosotros» y `paises_en_texto` no lo puede leer. Solo junto a «remote» o como «US only/based» (un
+# «JOIN US», un «CONTACT (US)» o un «non-US based» no cuentan), y solo en un post remoto.
+_EEUU = re.compile(r"(?<![Nn]on-)(?<![Nn]on )(?:\b(?:[Rr]emote|REMOTE|[Rr]emoto|REMOTO)[ \t\-–:(,]{1,3}(?:US|U\.S\.)(?![\w.])"
+                   r"|\b(?:US|U\.S\.)[- ](?:[Oo]nly|ONLY|[Bb]ased|BASED)\b)")
+
+
+def remoto_sin_region(t, texto=""):
     """P-16.2: True si el post (texto normalizado) dice que es remoto, sin negarlo, sin hablar de oficina ni de
     presencialidad, y no nombra ningún país, región, zona horaria ni restricción de residencia. Solo entonces un
     remoto queda «ubicación sin confirmar» (v28) en vez de descartarse (antes, 8 de 23 el 28 nov): las pistas de dónde
     está la empresa no dicen a quién contrata en remoto, así que para él no se deduce nada. Ante cualquier duda, no."""
     afirmado = any(not paises._NO_REMOTO.search(t[max(0, m.start() - 25):m.start()]) for m in paises._REMOTO.finditer(t))
     return (afirmado and not _OFICINA.search(t) and not _REGION.search(t) and not paises._RESTRINGE.search(t)
-            and not paises.paises_en_texto(t))
+            and not paises.paises_en_texto(t) and not _EEUU.search(texto or ""))
 
 
 def paises_por_empresa(vacantes):
@@ -233,8 +240,8 @@ def a_vacante(item, familias_validas, hoy=None, max_dias=30, empresas_pais=None)
     elif not nombrados:
         # P-16.2: un post remoto que nombra un país de fuera («remote (USA)», «Remote - United Kingdom») tiene esa
         # ubicación y se evalúa con ella, como cualquier otro.
-        nombrados = sorted(paises.paises_en_texto(t))[:3]
-        sin_confirmar = not nombrados and remoto_sin_region(t)
+        nombrados = sorted(paises.paises_en_texto(t))[:3] or (["US"] if _EEUU.search(texto) else [])
+        sin_confirmar = not nombrados and remoto_sin_region(t, texto)
     if not ACCION.search(t) and not re.search(r"https?://", texto):
         return None, "no pide postular ni escribir"
     fecha = str(_campo(item, "postedAt.date", "postedAt", "publishedAt", "date"))[:10]
@@ -255,18 +262,22 @@ def a_vacante(item, familias_validas, hoy=None, max_dias=30, empresas_pais=None)
     }, ""
 
 
-def resolver_oferta(cliente, item, familias_validas):
-    """Un post puede descubrir una ficha; se entrega el contenido de la ficha, nunca se certifica el post."""
+def resolver_oferta(cliente, item, familias_validas, extra=(), maximo=1):
+    """Un post puede descubrir una ficha; se entrega el contenido de la ficha, nunca se certifica el post. `extra`:
+    destinos ya expandidos de sus enlaces lnkd.in (P-16.6). Devuelve la primera ficha (o None); con `maximo` > 1, una
+    lista de hasta `maximo` fichas distintas (la lista de vacantes de un post, P-16.6)."""
     texto = str(_campo(item, "content", "text", "postText"))
     urls = re.findall(r"https?://[^\s<>\"']+", texto)
-    urls += [str(_campo(item, "externalUrl", "article.url", "link.url"))]
-    for url in urls[:10]:
+    urls = [*extra, *urls, str(_campo(item, "externalUrl", "article.url", "link.url"))]
+    halladas, vistas = [], set()
+    for url in urls[:10 + len(extra)]:
         url = url.rstrip(".,;:!?)")
         if not enlaces.es_linkedin(url):
             continue
         jid = re.search(r"(\d+)/?$", url.split("?")[0])
-        if not jid:
+        if not jid or jid.group(1) in vistas:
             continue
+        vistas.add(jid.group(1))
         respuesta = cliente.get(linkedin_publico.AVISO + jid.group(1))
         if respuesta is None or respuesta.status_code != 200:
             continue
@@ -281,10 +292,14 @@ def resolver_oferta(cliente, item, familias_validas):
             continue
         if not any(f["familia"] in familias_validas for f in familias.clasificar(titulo, desc)):
             continue
-        return {"titulo": titulo, "empresa": empresa, "descripcion": desc, "ubicacion": lugar,
-                "enlace": f"https://www.linkedin.com/jobs/view/{jid.group(1)}/", "fecha": "",
-                "fuente": NOMBRE_FEED, "remoto": None}
-    return None
+        halladas.append({"titulo": titulo, "empresa": empresa, "descripcion": desc, "ubicacion": lugar,
+                         "enlace": f"https://www.linkedin.com/jobs/view/{jid.group(1)}/", "fecha": "",
+                         "fuente": NOMBRE_FEED, "remoto": None})
+        if len(halladas) >= maximo:
+            break
+    if maximo > 1:
+        return halladas
+    return halladas[0] if halladas else None
 
 
 def _sin_reserva(control_gasto):
@@ -405,10 +420,11 @@ def ubicacion_en_enlaces(texto, titulo, maximo=2, obtener=None):
 
 
 def buscar_posts(cliente, actor, consultas, familias_validas, hoy, maximo=30, token=None, control_gasto=None,
-                 max_dias=30, reloj=time.monotonic, empresas_pais=None):
+                 max_dias=30, reloj=time.monotonic, empresas_pais=None, completador=None):
     """Contrato v11: posts para perfiles con déficit. Devuelve (fichas formales, posts, estadísticas). Un post que enlaza
     a una ficha formal se entrega como esa ficha; sin ficha, queda como post etiquetado (nunca en el cupo ni en
-    `ofertas`). Las estadísticas solo traen conteos."""
+    `ofertas`). `completador` (P-16.6, `buscador.posts_completar.Completador`) busca gratis la ficha formal de cada
+    post antes de dejarlo como post. Las estadísticas solo traen conteos."""
     from buscador import vacante
     inicio = reloj()
     token = token or os.environ.get("APIFY_TOKEN", "")
@@ -429,22 +445,43 @@ def buscar_posts(cliente, actor, consultas, familias_validas, hoy, maximo=30, to
         return [], [], _sin_credito(control_gasto, ejecucion)
     if ejecucion.get("error"):
         return [], [], {k: ejecucion[k] for k in ("error", "clave_invalida") if k in ejecucion}
-    formales, posts, motivos, vistos = [], [], {}, set()
+    formales, posts, motivos, vistos, elegibilidad = [], [], {}, set(), {}
+    completar = completador  # P-16.6: None = sin completar (pruebas y corridas sin red)
+    if completar is not None:
+        completar.reloj, completar.fin = reloj, inicio + 200  # nada de red para completar pasados los 200 s
     for item in items if isinstance(items, list) else []:
         if reloj() - inicio >= 240:
             break
         if not isinstance(item, dict) or item.get("type") in ("comment", "reaction"):
             continue
         cruda, motivo = a_vacante(item, familias_validas, hoy, max_dias, empresas_pais)
+        a_tiempo = completar is not None and reloj() - inicio < 200
         if not cruda:
+            if motivo == "lista de vacantes de terceros" and a_tiempo:
+                # P-16.6: una lista de vacantes no es un post entregable, pero sus enlaces pueden ser fichas formales.
+                lista = completar.fichas_de_lista(item, familias_validas, cliente)
+                if lista:
+                    formales.extend(lista)
+                    continue
             motivos[motivo] = motivos.get(motivo, 0) + 1
             continue
-        formal = resolver_oferta(cliente, item, familias_validas)
+        destinos = completar.expandir(cruda["descripcion"]) if a_tiempo else []
+        formal = resolver_oferta(cliente, item, familias_validas, extra=destinos)
         if formal:
             formales.append(formal)
             continue
+        if a_tiempo:
+            # P-16.6: antes de entregar el post, la ficha formal de la misma vacante (enlazada, en el catálogo o en el
+            # portal de la empresa) con todos sus datos.
+            completa = completar.formales(cruda, destinos, familias_validas)
+            if completa == []:  # la ficha formal ya está en el catálogo: el post sobra
+                motivos["ficha formal ya en el catálogo"] = motivos.get("ficha formal ya en el catálogo", 0) + 1
+                continue
+            if completa:
+                formales.extend(completa)
+                continue
         if cruda["ubicacion_sin_confirmar"] and reloj() - inicio < 200:
-            ficha = ubicacion_en_enlaces(cruda["descripcion"], cruda["titulo"])
+            ficha = ubicacion_en_enlaces(" ".join([cruda["descripcion"], *destinos]), cruda["titulo"])
             if ficha:  # contrato v28: la ficha enlazada (portal de la empresa o ATS) dice dónde es
                 cruda.update(ubicacion=ficha[0], remoto=ficha[1], ubicacion_deducida="ficha enlazada en el post",
                              ubicacion_sin_confirmar=False)
@@ -457,6 +494,10 @@ def buscar_posts(cliente, actor, consultas, familias_validas, hoy, maximo=30, to
                 post["modalidad"] = ""  # el post no dice la modalidad: no se supone presencial
         from buscador import contrato
         motivo = "sin cargo del mapa" if not post else contrato.entregable_post(post)
+        if motivo == "elegibilidad regional por confirmar":
+            # P-16.6: el detalle (texto fijo del lector de lugar, sin datos del post) dice qué falta para medirlo.
+            nota = post.get("nota_pais") or "sin nota"
+            elegibilidad[nota] = elegibilidad.get(nota, 0) + 1
         if motivo or post["id"] in vistos:
             motivos[motivo or "repetido"] = motivos.get(motivo or "repetido", 0) + 1
             continue
@@ -470,4 +511,6 @@ def buscar_posts(cliente, actor, consultas, familias_validas, hoy, maximo=30, to
                              "fichas_formales": len(formales), "posts": len(posts), "descartadas": motivos,
                              "ubicacion_deducida": deducidas,
                              "ubicacion_sin_confirmar": sum(1 for p in posts if p.get("ubicacion_sin_confirmar")),
+                             **({"detalle_elegibilidad": elegibilidad} if elegibilidad else {}),
+                             **({"completados": dict(completar.cifras)} if completar is not None else {}),
                              "gasto_reservado_usd": cargo, **gasto([ejecucion])}
