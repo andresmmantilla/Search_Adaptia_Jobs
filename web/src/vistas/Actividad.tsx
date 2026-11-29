@@ -298,6 +298,7 @@ type FilaCobertura = {
   idiomas: string[];
   estado: "cubierto" | "pendiente" | "sin_datos";
   hoy: number;
+  umbral: number; // P-11.3b: su umbral de aviso, min(meta, aviso_bajo)
   dias_con_minimo: number;
   dias_medidos: number;
   dias_seguidos_bajo: number;
@@ -489,9 +490,9 @@ export function CoberturaPersonas({
           Cobertura por persona{" "}
           <Ayuda etiqueta="cobertura por persona">
             Para cada persona: cuántas vacantes recibió hoy, en cuántos de sus
-            últimos días llegó a {datos?.minimo ?? "la meta"} y cuántas hay
-            listas para ella (con enlace comprobado y que nunca recibió). «Aún
-            sin datos»: menos de 3 búsquedas con ese perfil.
+            últimos días llegó a su meta (como mucho {datos?.minimo ?? 10}) y
+            cuántas hay listas para ella (con enlace comprobado y que nunca
+            recibió). «Aún sin datos»: menos de 3 búsquedas con ese perfil.
           </Ayuda>
         </h2>
       </div>
@@ -572,7 +573,7 @@ export function CoberturaPersonas({
                               {ESTADO_COBERTURA[f.estado][0]}
                             </span>
                           </dd>
-                          <dt>Días con {datos.minimo}</dt>
+                          <dt>Días con {f.umbral}</dt>
                           <dd>
                             {f.dias_medidos
                               ? `${f.dias_con_minimo} de ${f.dias_medidos}`
@@ -591,10 +592,10 @@ export function CoberturaPersonas({
                     <td className="num">
                       <span
                         className={
-                          "pill " + (f.hoy >= datos.minimo ? "green" : "amber")
+                          "pill " + (f.hoy >= f.umbral ? "green" : "amber")
                         }
                       >
-                        {f.hoy} / {datos.minimo}
+                        {f.hoy} / {f.umbral}
                       </span>
                     </td>
                     <td className="causa">

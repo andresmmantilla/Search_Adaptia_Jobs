@@ -1,6 +1,6 @@
 // 8.1 (decisiones del cliente, 27 nov): huecos por país, solo para el operador. «Riesgo»: un país de algún perfil sin
 // fuente local (solo LinkedIn, portales de empresas y Get on Board). «Hueco»: medido tras la búsqueda, un perfil quedó
-// bajo el umbral de aviso (`minimo` = `cobertura.aviso_bajo`; P-11.3) porque faltan vacantes en las fuentes. El pedido copiado
+// bajo su umbral de aviso (min(meta, `cobertura.aviso_bajo`); P-11.3b) porque faltan vacantes en las fuentes. El pedido copiado
 // lleva solo país, idiomas, familias y modalidades.
 import { useState } from "react";
 import { Copy } from "lucide-react";
@@ -49,10 +49,10 @@ export function HuecosPorPais({
         <Ayuda etiqueta="huecos por país">
           «Riesgo»: en ese país solo buscan LinkedIn, los portales de empresas y
           Get on Board. «Hueco»: tras la última búsqueda, alguien de ese país
-          quedó bajo {minimo} porque faltan vacantes en las fuentes (no por su
-          cargo, ni por enlaces por comprobar). El pedido sirve para añadir una
-          fuente nueva hoy; ver «Fuente nueva el mismo día» en la guía del
-          panel.
+          quedó bajo su meta (o bajo {minimo}, si su meta es mayor) porque
+          faltan vacantes en las fuentes (no por su cargo, ni por enlaces por
+          comprobar). El pedido sirve para añadir una fuente nueva hoy; ver
+          «Fuente nueva el mismo día» en la guía del panel.
         </Ayuda>
       </h3>
       <div className="tabla-huecos">
@@ -61,7 +61,7 @@ export function HuecosPorPais({
             <tr>
               <th scope="col">País</th>
               <th scope="col">Perfiles</th>
-              <th scope="col">Bajo {minimo} hoy</th>
+              <th scope="col">Bajo su meta (máx. {minimo}) hoy</th>
               <th scope="col">Fuentes que lo buscan</th>
               <th scope="col">Estado</th>
             </tr>

@@ -344,7 +344,7 @@ export function PorConfirmar({
           </strong>
           {cliente ? " de este cliente" : ""}
           {datos.ayudan_faltantes
-            ? ` · ${datos.ayudan_faltantes} ayudan a clientes con menos de 5 vacantes`
+            ? ` · ${datos.ayudan_faltantes} ayudan a clientes que hoy no llegan a su meta`
             : ""}{" "}
           <Ayuda etiqueta="cómo decidir">
             <strong>Una sola pregunta:</strong> ¿puede postularse alguien que

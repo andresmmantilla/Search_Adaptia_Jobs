@@ -67,7 +67,7 @@ def _rescate(cfg, ofertas):
                                lambda c: apify.append(c) or ([], {}), lambda a, b: a + b, max_busquedas=4)
         refuerzo.rescate_posts(ofertas, {}, hoy(), entrega.config(), familias.mapa(),
                                lambda c, f, e: posts.append(c) or ([], [], {}), lambda a, b: a + b)
-    return sum(r.get("perfiles_bajo_minimo", 0) for r in resumen["roles"].values()), apify, posts
+    return sum(r.get("perfiles_bajo_rescate", 0) for r in resumen["roles"].values()), apify, posts
 
 
 def test_con_7_de_10_no_se_gasta_rescate_pero_se_avisa(cfg):
@@ -91,7 +91,7 @@ def test_con_menos_de_5_el_rescate_sigue_igual(cfg):
 
 def test_el_rescate_lo_decide_rescate_bajo_y_no_aviso_bajo(cfg, monkeypatch):
     ofertas = _ofertas(cfg, 7)
-    for modulo in (afinidad, servicio, huecos, ejecutor):  # cada módulo que lee la cifra del aviso
+    for modulo in (afinidad, servicio, huecos):  # cada módulo que lee la cifra del aviso (ejecutor: `umbral_aviso`)
         monkeypatch.setattr(modulo, "AVISO_BAJO", 20)
     assert _rescate(cfg, ofertas) == (0, [], [])  # subir el aviso no gasta refuerzo, Apify ni posts
     monkeypatch.setattr(afinidad, "RESCATE_BAJO", 10)  # lo que hará la 8.2b al comprar Starter

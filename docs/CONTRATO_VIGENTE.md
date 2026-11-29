@@ -16,11 +16,14 @@ PR que el código, y se actualiza la fecha de arriba. Un campo nuevo se escribe 
 
 **Palabras que se usan aquí:** *perfil* = un cliente + un cargo con sus condiciones · *meta* = vacantes al día de un
 perfil · *techo* = máximo de vacantes nuevas del día · *lote* = las vacantes elegidas del día · *bodega* = todo lo
-guardado de los últimos 30 días · *va corto* = está bajo su meta · *umbral de aviso* = `cobertura.aviso_bajo` de
-`datos/config.yaml` (**10**, la meta): bajo él el operador ve avisos de cobertura · *umbral del rescate pagado* =
+guardado de los últimos 30 días · *va corto* = está bajo su umbral de aviso · *umbral de aviso* = `cobertura.aviso_bajo` de
+`datos/config.yaml` (**10**, la meta) o la meta del perfil si es menor (min(meta, 10), `afinidad.umbral_aviso`; P-11.3b);
+para la **Comunidad**, min(su meta, umbral del rescate `cobertura.rescate_bajo`, **5**; opción A de Oscar, 29 nov):
+bajo él el operador ve avisos de cobertura y la persona va primero en las prioridades (orden de comprobación de
+enlaces y de relectura, doble turno y lugares primero, «Por confirmar») · *umbral del rescate pagado* =
 `cobertura.rescate_bajo` (**5**): solo bajo él se gastan el refuerzo por perfil, Apify y los posts (las dos cifras son
 independientes; P-11.3, decisión de Oscar del 28 nov) · *mínimo de 5* = el de la selección (ampliadas, Comunidad,
-posts asignados), fijo en el código · *rescate* = completar con vacantes de
+posts asignados, reparto del lote), fijo en el código · *rescate* = completar con vacantes de
 la bodega · *ampliación* = último recurso que relaja algo · *exacto / similar / cercano* = qué tan parecido es el
 título al cargo · *Comunidad* = el cliente que es el grupo de WhatsApp.
 
@@ -245,7 +248,9 @@ título al cargo · *Comunidad* = el cliente que es el grupo de WhatsApp.
 - Las rescatadas no cuentan en el cupo ni van a `ofertas` (marca `rescatada`) (v36).
 - Turnos de búsqueda por persona: peso = meta, ×2 si va corta o es nueva, ×2 si su país no tiene fuentes propias, ×2
   si solo acepta español; una búsqueda compartida cuenta para todas; sus lugares principales y los de quien va corto
-  van primero (v37, v40, v49). Una búsqueda repetida pide solo lo nuevo desde la vez anterior, salvo que esa vez no
+  van primero (v37, v40, v49). «Va corta» aquí = en la última búsqueda recibió menos que min(su meta, 10) (la Comunidad, menos que min(su meta, 5))
+  (`ejecutor.perfiles_cortos`; antes, menos de 5): una persona con 6 de 10 tiene el mismo doble turno que una con 3
+  (P-11.3b). Solo cambia el orden: ampliadas, posts, Apify y refuerzo siguen bajo 5. Una búsqueda repetida pide solo lo nuevo desde la vez anterior, salvo que esa vez no
   dejara nada útil: entonces pide los 30 días; una combinación con 3 búsquedas seguidas sin nada útil pasa al final de
   los turnos de su persona hasta que vuelva a traer algo (`estado["rendimiento"]`) (v40). Los lugares salen de todas las filas del perfil y de las regiones de
   `datos/regiones_busqueda.yaml`; «remoto LATAM» solo para quien vive en LATAM (v40).
@@ -306,6 +311,8 @@ título al cargo · *Comunidad* = el cliente que es el grupo de WhatsApp.
   caracteres (v50). No cuentan así Computrabajo, Get on Board ni Bumeran y portales hermanos (v42, v50).
 - LinkedIn se comprueba con su ficha pública, de una en una, con pausa, en su propia fila; tras 3 bloqueos descansa la
   ronda. Los demás sitios van en paralelo. Primero lo de quien va corto (`cola_por_necesidad`) (v39, v41, v49, v50).
+  En la selección del día, la relectura y la cola sin descripción, «va corto» es `cobertura.sirve_a_corta` /
+  `por_necesidad`: bajo min(su meta, 10) en la última búsqueda; la Comunidad, bajo min(su meta, 5) (P-11.3b; antes 5 para todos).
   «Quien va corto» = quien tiene menos candidatas con el enlace ya comprobado; el tope de 2 por plaza de su meta cuenta
   las ya comprobadas, salta las rechazadas y las que solo valen por verse hoy (Indeed), y detrás va el resto de sus
   candidatas por abrir en la misma fase: así los demás sitios avanzan en paralelo mientras LinkedIn va de una en una
@@ -440,7 +447,7 @@ puede comprobar (v50). Presupuestos en `datos/config.yaml`.
 
 - Entra lo que le serviría a alguien pero tiene una duda que el código no resuelve: el país, «coincide por funciones» u
   «otro oficio». La cola guarda hasta 300; el panel muestra todas por páginas y marca las 10 más útiles; prioridad para
-  quien va corto (v16, v17, v29, v49).
+  quien va corto: hoy bajo min(su meta, 10), la Comunidad bajo min(su meta, 5) (v16, v17, v29, v49; P-11.3b, antes 5). Asignar sigue con los topes de §7.
 - «Sirve» asigna hasta la meta y aprende el título o la ubicación; «No sirve» en una duda de cargo retira solo para ese
   cargo; «Aplicar a las iguales» nunca con ubicaciones genéricas (v16, v25, v49).
 - Antes, el sistema intenta confirmar solo con el `JobPosting` de la ficha (300 fichas en 480 s por noche) (v16, v29).
@@ -626,12 +633,17 @@ puede comprobar (v50). Presupuestos en `datos/config.yaml`.
   sesión» (v31).
 - «Cobertura por persona» solo con lo medido, con «Qué hacer» por persona; nada se aplica solo (v37, v44). Un día
   cuenta como logrado con al menos el umbral de aviso (`cobertura.aviso_bajo`, **10**; antes 5): «cubierto», «Días
-  con 10», «3 o más días seguidos con menos de 10», la causa y «Cobertura limitada» usan esa cifra (P-11.3). El
-  conteo `perfiles_bajo_minimo` del resumen del panel también; el del reporte de la Bodega (`entrega.roles`, público
-  solo como total) sigue con el umbral del rescate pagado, porque decide el refuerzo.
+  con 10», «3 o más días seguidos…», la causa y «Cobertura limitada» usan esa cifra (P-11.3). **Con la meta del perfil
+  si es menor** (min(meta, 10), P-11.3b): quien tiene meta propia baja sale «cubierto» al cumplirla. La Comunidad
+  usa min(su meta, 5) (`cobertura.rescate_bajo`; opción A de Oscar, 29 nov), aquí y en todas las prioridades (doble turno,
+  orden de comprobación, cola por necesidad, «Por confirmar»): recibe lo que sobra y no compite con los clientes que
+  van cortos; cada fila trae su `umbral` y el panel muestra «hoy / su umbral». El conteo `perfiles_bajo_minimo` del
+  resumen del panel también. El del reporte de la Bodega (`entrega.roles`, público solo como total) se llama
+  **`perfiles_bajo_rescate`** (P-11.3b; antes `perfiles_bajo_minimo`, que los lectores siguen aceptando en reportes
+  guardados) y sigue con el umbral del rescate pagado, porque decide el refuerzo.
 - **Huecos por país** (decisiones del cliente, 27 nov; sección 8.1), bajo «Cobertura por persona»: (1) puede haber
   clientes en cualquier país, sin lista de países prioritarios; (2) hueco = un perfil que recibe menos del umbral de aviso (**10**, la meta; decisión de Oscar del 28 nov,
-  antes 5), sin
+  antes 5; o su meta si es menor, y min(su meta, 5) para la Comunidad, P-11.3b), sin
   porcentajes ni días de gracia; (3) la fuente nueva se añade el mismo día, semiautomática (skill `nueva-fuente` + PR
   revisado, nunca se activa sola); (4) el cliente no ve avisos de cobertura, solo el operador. Al guardar, un país
   nuevo de un perfil (donde vive, o donde acepta híbrido/presencial; la remota no crea país) sin fuente local —solo

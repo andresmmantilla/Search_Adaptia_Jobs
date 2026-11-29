@@ -148,13 +148,15 @@ def resumen(reporte, fallos, faltas):
     roles = e.get("roles") or {}
     if roles:
         metas = [m for m in (e.get("metas_por_rol") or {}).values() if m is not None]
-        perfiles = any("perfiles_bajo_minimo" in r for r in roles.values())
-        lineas += ["| Cargos | Meta total | Logradas | Faltan |" + (" Perfiles bajo el mínimo |" if perfiles else ""),
+        # P-11.3b: bajo el umbral del rescate (5); antes `perfiles_bajo_minimo` (los reportes guardados lo traen así).
+        from buscador import entrega
+        perfiles = any(entrega.bajo_rescate(r, None) is not None for r in roles.values())
+        lineas += ["| Cargos | Meta total | Logradas | Faltan |" + (" Perfiles bajo el rescate |" if perfiles else ""),
                    "|---|---|---|---|" + ("---|" if perfiles else "")]
         fila = (f"| {len(roles)} | {sum(metas) if metas else '—'} | "
                 f"{sum(r.get('unicas', r.get('entregadas', 0)) for r in roles.values())} | "
                 f"{sum(r.get('faltan', 0) for r in roles.values())} |")
-        lineas.append(fila + (f" {sum(r.get('perfiles_bajo_minimo', 0) for r in roles.values())} |" if perfiles else ""))
+        lineas.append(fila + (f" {sum(entrega.bajo_rescate(r) for r in roles.values())} |" if perfiles else ""))
         lineas += ["", "El detalle por cargo está en el panel (este resumen es público).", ""]
     revision = (reporte.get("verificacion_enlaces") or {}).get("seleccion_del_dia") or {}
     if revision.get("vacantes"):

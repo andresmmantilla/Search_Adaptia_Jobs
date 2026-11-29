@@ -15,7 +15,7 @@ from buscador.normalizar import titulo_base
 from panel.afinidad import (AMPLIACIONES, AVISO_BAJO, ETIQUETAS_AMPLIACION, MINIMO_POR_PERFIL, MOTIVO_OTRO_PAIS,
                             encaja_asignada, enlace_utilizable,
                             evaluar, evaluar_ampliada, evaluar_asignada, post_ubicacion,
-                            titulo_del_cargo)
+                            titulo_del_cargo, umbrales_aviso)
 from panel.modelos import Perfil
 from panel.repositorio import ErrorRepositorio, hoy, numeros
 from panel.terminos import grado, sugerir
@@ -822,7 +822,9 @@ CAUSA_POCAS_EN_FUENTES = "pocas_en_fuentes"        # pocas vacantes nuevas en la
 
 def cobertura(repo, fecha=None):
     """Por cada perfil activo: si hoy llegó al umbral de aviso (`AVISO_BAJO`, `cobertura.aviso_bajo` = 10, la meta;
-    P-11.3), cuántos de sus últimos días lo logró (con su denominador), cuántas
+    P-11.3; P-11.3b: su meta si es menor y min(meta, 5) para la Comunidad, `umbral_aviso`, en `umbral` de cada fila), cuántos de
+    sus últimos días lo
+    logró (con su denominador), cuántas
     vacantes tiene listas para mañana (comprobadas y que nunca recibió) y cuántas esperan comprobación, por qué le
     faltan y totales por cargo, país e idioma. Solo cuenta lo medido: nunca reparte el inventario en días."""
     from panel.ejecutor import validar_version
@@ -845,12 +847,14 @@ def cobertura(repo, fecha=None):
     recibidas = repo.recibidas([str(p.id) for _, p in perfiles]) if perfiles else {}
     nombres = {x["codigo"]: x["nombre"] for x in paises.mundo()["lista"]}
     ampliaciones = {}  # por cargo: se calculan una vez
+    umbrales = umbrales_aviso(cfg)
     candidatos_ampliar, titulos_ampliar = {}, None  # P-19.2: por cargo, y los títulos una sola vez
     filas = []
     for cargo, p in perfiles:
         pid = str(p.id)
         dias = [e for e in ejecuciones if pid in presentes.get(e.get("revision"), set())]
-        con_minimo = sum(1 for e in dias if conteo.get((str(e["id"]), pid), 0) >= AVISO_BAJO)
+        umbral = umbrales[p.id]  # P-11.3b: min(meta, aviso_bajo); la Comunidad, min(meta, 5) (opción A, 29 nov)
+        con_minimo = sum(1 for e in dias if conteo.get((str(e["id"]), pid), 0) >= umbral)
         hoy_n = conteo.get((str(ejecuciones[0]["id"]), pid), 0) if ejecuciones else 0
         raw = cargo.model_dump(mode="json")
         if not raw["terminos_exactos"]:
@@ -874,7 +878,7 @@ def cobertura(repo, fecha=None):
                 listas += 1
             else:
                 pendientes += 1
-        if hoy_n >= AVISO_BAJO:
+        if hoy_n >= umbral:
             estado = "cubierto"
         elif len(dias) < DIAS_PARA_MEDIR:
             estado = "sin_datos"
@@ -884,7 +888,7 @@ def cobertura(repo, fecha=None):
         from panel.ejecutor import fuentes_locales, lugares_perfil, paises_de_lugares
         # 8.1b: «Cobertura limitada» con la misma definición de fuente local que la tabla de huecos (Indeed cuenta).
         pocas_fuentes = not any(fuentes_locales(c) for c in (paises_de_lugares(lugares_perfil(p)) or [p.vive_en]))
-        if estado != "cubierto" and hoy_n < AVISO_BAJO:
+        if estado != "cubierto" and hoy_n < umbral:
             if not del_cargo:
                 codigo = CAUSA_SIN_VACANTES_CARGO
                 causa = "Aún no hay vacantes de este cargo en lo buscado: la próxima búsqueda lo incluye."
@@ -909,7 +913,7 @@ def cobertura(repo, fecha=None):
                           "todo remotas abiertas a su país. Tiene el doble de turnos en la búsqueda.")
         seguidos = 0
         for e in dias:
-            if conteo.get((str(e["id"]), pid), 0) >= AVISO_BAJO:
+            if conteo.get((str(e["id"]), pid), 0) >= umbral:
                 break
             seguidos += 1
         # Contrato v44: qué hacer, con cifras, para quien no llega a su meta.
@@ -940,7 +944,8 @@ def cobertura(repo, fecha=None):
                       "dias_seguidos_bajo": seguidos if len(dias) >= DIAS_PARA_MEDIR else 0,
                       "listas": listas, "por_comprobar": pendientes, "causa": causa, "causa_codigo": codigo,
                       # Contrato v40: páginas buscadas para esta persona en la última búsqueda, por fuente.
-                      "busquedas_hoy": busquedas_ultima.get(pid, {}), "pocas_fuentes": pocas_fuentes})
+                      "busquedas_hoy": busquedas_ultima.get(pid, {}), "pocas_fuentes": pocas_fuentes,
+                      "umbral": umbral})  # P-11.3b: su umbral de aviso (lo usan la tabla de huecos y el panel)
     orden = {"pendiente": 0, "sin_datos": 1, "cubierto": 2}
     filas.sort(key=lambda f: (orden[f["estado"]], f["hoy"], f["cliente"]))
 
@@ -958,7 +963,8 @@ def cobertura(repo, fecha=None):
     largos = [f for f in filas if f["dias_seguidos_bajo"] >= 3]
     if largos:
         alertas.append(f"{len(largos)} {'persona lleva' if len(largos) == 1 else 'personas llevan'} 3 o más días "
-                       f"seguidos con menos de {AVISO_BAJO}: revisa su cargo y su ubicación.")
+                       f"seguidos sin llegar a su umbral (ver «hoy / umbral»): revisa su cargo y su "
+                       "ubicación.")
     return {"fecha": fecha, "minimo": AVISO_BAJO, "dias_ventana": DIAS_COBERTURA, "perfiles": filas,
             "grupos": {"cargo": agrupar("cargo"), "pais": agrupar("vive_en"), "idioma": agrupar("idiomas")},
             "alertas": alertas,

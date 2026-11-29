@@ -52,8 +52,9 @@ def test_perfiles_cortos_con_la_ultima_busqueda():
 
         def conteo_asignaciones(self, ejecucion, perfiles):
             assert ejecucion == "e2"
-            return Counter({ids[0]: 7, ids[1]: 2})
+            return Counter({ids[0]: 10, ids[1]: 7})
     cortos = ejecutor.perfiles_cortos(Repo(), {"revision": 1, "configuracion": cfg}, hoy())
+    # P-11.3b: corto = bajo min(meta, 10) (las metas de la demo pasan de 10): con 7 ya va corta.
     assert ids[0] not in cortos and ids[1] in cortos and set(ids[2:]) <= cortos  # sin nada = corto (nuevo)
 
     class Roto:

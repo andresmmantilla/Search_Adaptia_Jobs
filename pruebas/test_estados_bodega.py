@@ -46,7 +46,7 @@ def test_completa_termina_bien(tmp_path, monkeypatch, capsys):
 def test_meta_corta_termina_bien_con_aviso_y_resumen(tmp_path, monkeypatch, capsys):
     r = _reporte()
     r["entrega"].update(meta_cumplida=False)
-    r["entrega"]["roles"]["qa"].update(entregadas=12, unicas=12, faltan=8, perfiles_bajo_minimo=2)
+    r["entrega"]["roles"]["qa"].update(entregadas=12, unicas=12, faltan=8, perfiles_bajo_rescate=2)
     r["verificacion_enlaces"] = {"seleccion_del_dia": {"vacantes": 12, "estados": {"verificada": 10, "pendiente": 2}}}
     codigo, resumen = _correr(tmp_path, monkeypatch, r)
     salida = capsys.readouterr().out

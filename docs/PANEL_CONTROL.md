@@ -125,7 +125,7 @@ El historial puede seguir sumando 120 mientras algunas oportunidades ya no está
 ## 3b. Fuente nueva el mismo día (sección 8.1)
 
 Puede haber clientes en cualquier país. Un perfil que recibe **menos de 10** (la meta: `cobertura.aviso_bajo` en
-`datos/config.yaml`, decisión de Oscar del 28 nov) es un hueco, y la fuente nueva debe quedar
+`datos/config.yaml`, decisión de Oscar del 28 nov; o menos que su propia meta si es menor, P-11.3b) es un hueco, y la fuente nueva debe quedar
 añadida **el mismo día**, para que la siguiente búsqueda ya la use. Todo esto lo ve solo el operador: el cliente no
 recibe avisos de cobertura, y nada de esto va a los mensajes, a los registros de Actions, a `publicado` ni a `reportes/`.
 
@@ -139,7 +139,7 @@ recibe avisos de cobertura, y nada de esto va a los mensajes, a los registros de
 | 6. Buscar ahora | En el detalle del cliente, **Buscar ahora**: busca solo para sus perfiles bajo la meta, sin esperar a la Bodega de mañana | unos 30 min |
 
 **Riesgo o hueco.** «Riesgo» es el aviso temprano: el país no tiene fuente local, aunque aún no se haya medido nada.
-«Hueco» es lo medido: tras la última búsqueda, alguien de ese país quedó bajo 10 y la causa es la falta de vacantes en
+«Hueco» es lo medido: tras la última búsqueda, alguien de ese país quedó bajo 10 (o bajo su meta, si es menor) y la causa es la falta de vacantes en
 las fuentes. No cuenta como hueco si le faltan por su cargo (no hay vacantes del cargo en ningún sitio: revisar el
 cargo), si tiene vacantes listas que aún no recibió o enlaces por comprobar, ni si lo frena un ajuste de su perfil
 (modalidad, plazo, idioma, ciudad): para eso está «Qué hacer». Sí cuenta cuando todas las vacantes del cargo son de
