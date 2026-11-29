@@ -23,6 +23,13 @@ def credito_agotado(detalle):
     return detalle.get("http") == 402 or str(detalle.get("tipo") or "") in ERRORES_CREDITO
 
 
+def build_ausente(detalle):
+    """El inicio falló porque el build pedido no existe (404 o el tipo de error de «no encontrado» de Apify)."""
+    detalle = detalle if isinstance(detalle, dict) else {}
+    tipo, mensaje = str(detalle.get("tipo") or "").lower(), str(detalle.get("mensaje") or "").lower()
+    return detalle.get("http") == 404 or tipo in ("record-not-found", "build-not-found") or         ("build" in mensaje and "not found" in mensaje)
+
+
 def ritmo(mensual, diario, hoy):
     """Lo que se puede reservar por día: `diario` (P-16.2: 0,16 = 5/31 con la cuenta gratis; 0,61 con Starter) o, sin
     él, el tope del mes repartido entre sus días (lo de antes). Nunca más que el tope del mes."""
@@ -43,6 +50,14 @@ def gasto(ejecuciones):
     """8.2: lo reservado por estas ejecuciones y lo que Apify informó que costaron (`usageTotalUsd`), en USD."""
     return {"usd_reservado": round(sum(e.get("tope_reservado_usd") or 0 for e in ejecuciones), 6),
             "usd_reportado": round(sum(e.get("costo_uso_reportado_usd") or 0 for e in ejecuciones), 6)}
+
+
+def eventos_posts(items_dataset, sin_resultados, precio_post, precio_vacia):
+    """P-20.4: lo que costarian los eventos del actor de posts (posts del dataset + consultas vacias), para compararlo
+    con `usd_reportado`. None si no se sabe cuantos posts trajo el dataset."""
+    if items_dataset is None:
+        return None
+    return round(items_dataset * precio_post + (sin_resultados or 0) * precio_vacia, 6)
 
 
 def detener_por_credito(control):
@@ -106,7 +121,7 @@ class Presupuesto(Control):
 
 
 def ejecutar(cliente, actor, entrada, token, max_usd, max_items=20, build=None, limite_segundos=180,
-             reloj=time.monotonic, esperar=time.sleep):
+             reloj=time.monotonic, esperar=time.sleep, contar=False):
     inicio = reloj()
     cabeceras = {"Authorization": f"Bearer {token}"}
     params = {"maxTotalChargeUsd": max_usd, "waitForFinish": 30, "timeout": max(1, int(limite_segundos))}
@@ -116,6 +131,16 @@ def ejecutar(cliente, actor, entrada, token, max_usd, max_items=20, build=None, 
     respuesta = cliente.post_json(url, entrada, headers=cabeceras, timeout=45)
     run = (respuesta or {}).get("data") if isinstance(respuesta, dict) else None
     stats = {"tope_reservado_usd": max_usd}
+    if build and not (isinstance(run, dict) and run.get("id")) and build_ausente(getattr(cliente, "ultimo_error", None)):
+        # P-20.4: Apify retiró el build fijado. Un solo reintento con el build por defecto (el inicio fallido no cobró);
+        # nunca por otros errores. Queda una línea en el registro y la marca `build_respaldo` en la medición 8.2.
+        from buscador import registro
+        registro.aviso("apify:build", RuntimeError(f"build {build} de {actor} no existe; se reintenta con el de Apify"))
+        params.pop("build")
+        url = f"{API}/acts/{actor.replace('/', '~')}/runs?{urlencode(params)}"
+        respuesta = cliente.post_json(url, entrada, headers=cabeceras, timeout=45)
+        run = (respuesta or {}).get("data") if isinstance(respuesta, dict) else None
+        stats["build_respaldo"] = True
     if not isinstance(run, dict) or not run.get("id"):
         detalle = getattr(cliente, "ultimo_error", None)
         if detalle:
@@ -147,6 +172,12 @@ def ejecutar(cliente, actor, entrada, token, max_usd, max_items=20, build=None, 
         return [], dict(stats, error="Apify terminó sin dataset")
     items = cliente.json(f"{API}/datasets/{dataset}/items?clean=true&format=json&limit={max_items}",
                          headers=cabeceras, pausar=False)
+    # P-20.4: lo que el dataset trae de verdad (se cobra todo, no solo lo leido con `limit`); si no se sabe, se omite.
+    info = cliente.json(f"{API}/datasets/{dataset}", headers=cabeceras, pausar=False) if contar else None
+    datos = info.get("data") if isinstance(info, dict) else None
+    cuenta = datos.get("itemCount") if isinstance(datos, dict) else None
+    if isinstance(cuenta, int) and not isinstance(cuenta, bool):
+        stats["items_dataset"] = max(cuenta, len(items)) if isinstance(items, list) else cuenta
     if not isinstance(items, list):
         return [], dict(stats, error="No se pudo leer el dataset; se conserva la reserva")
     return items, stats
