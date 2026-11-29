@@ -485,9 +485,9 @@ puede comprobar (v50). Presupuestos en `datos/config.yaml`.
   falló); el horario de las 8:30 que llega por la tarde ya no.
 - **Borradores y copia semanal por el Reloj** (P-18.1, `toca_flujo`, la misma regla del Vigía de avisos): el respaldo
   de borradores (`mensajes.yml`) una vez al día desde las 10:15 a. m. si hoy no corrió y no hay una Bodega en marcha
-  (`toca_mensajes`); la copia semanal (`respaldo.yml`) el domingo desde las 6:00 p. m. si en 7 días no corrió y su cola
-  `publicar` está libre (`toca_respaldo`): su horario de las 5:41 llega 8 a 12 h tarde pero el mismo domingo, y el
-  Reloj solo cubre el domingo en que no llega. Si sus listas no se pueden leer, no se piden. Sin permisos nuevos.
+  (`toca_mensajes`); la copia semanal (`respaldo.yml`) el **lunes** desde las 6:00 a. m. si en 7 días no corrió ni está en
+  marcha o en cola, y su cola `publicar` está libre (`toca_respaldo`): su horario del domingo a las 5:41 llega hasta
+  ~12 h tarde (17:41) pero nunca el lunes, así que no sale doble (se guardan solo las 2 últimas). Si sus listas no se pueden leer, no se piden. Sin permisos nuevos.
 - Seguros: sin temporizador (espera < 20 min) no sigue; de los relevos vivos solo sigue el de número más alto; una
   búsqueda que falló o se cortó **no** se repite sola; una que GitHub quitó de la cola se pide como mucho 3 veces al
   día; no usa el grupo `publicar`; solo lee fechas y estados, sin datos de clientes ni claves (v51).

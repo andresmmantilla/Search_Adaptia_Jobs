@@ -10,8 +10,8 @@ name: Reloj
 # Activarlo una vez: Settings → Environments → New environment «reloj» → Wait timer 30 (docs/ACTIVAR_RELOJ.md), y
 # después Actions → Reloj → Run workflow. Sin el temporizador el relevo no sigue (no gira sin pausa).
 # Una vez al día pide también el «Vigía de avisos» (vigia.yml, P-13.1). P-18.1 (29 nov): pide además la SEGUNDA pasada
-# (8:30 a 12:00, si la primera quedó corta), el respaldo de borradores (mensajes.yml, desde las 10:15) y, el domingo que
-# su horario no llegó, la copia semanal (respaldo.yml): sus horarios también llegan 8 a 12 h tarde.
+# (8:30 a 12:00, si la primera quedó corta), el respaldo de borradores (mensajes.yml, desde las 10:15) y, el lunes si
+# su horario del domingo no llegó, la copia semanal (respaldo.yml): sus horarios también llegan 8 a 12 h tarde.
 # Si la cadena se corta la reanudan el horario de abajo (cuando GitHub lo dispare) y cualquier búsqueda real, incluida
 # «Buscar ahora» (trabajo «reloj» de bodega.yml). Para detenerlo: Actions → Reloj → «Disable workflow».
 

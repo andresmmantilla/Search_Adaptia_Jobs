@@ -320,28 +320,29 @@ def test_los_borradores_se_piden_una_vez_al_dia_desde_las_10_15(mensajes, diaria
     assert arranque.toca_mensajes(mensajes, diarias, "main", ahora)[0] is esperado
 
 
-DOMINGO_18 = datetime(2026, 11, 29, 23, 0, tzinfo=timezone.utc)  # domingo 29 nov, 18:00 de Bogotá
+LUNES_6 = datetime(2026, 11, 30, 11, 0, tzinfo=timezone.utc)  # lunes 30 nov, 6:00 de Bogotá
 
 
 @pytest.mark.parametrize("respaldos,otras,ahora,esperado", [
-    ([], [], DOMINGO_18, True),                                               # el horario no llegó en todo el domingo
-    ([], [], DOMINGO_18 - timedelta(minutes=1), False),                       # antes se le deja llegar tarde
-    ([], [], DOMINGO_18 + timedelta(days=1), False),                          # solo el domingo
-    ([_corrida(60 * 5, evento="schedule", ahora=DOMINGO_18)], [], DOMINGO_18, False),       # corrió hoy (tarde)
-    ([_corrida(60 * 24 * 3, ahora=DOMINGO_18)], [], DOMINGO_18, False),       # corrió a mano esta semana
-    ([_corrida(60 * 24 * 7, ahora=DOMINGO_18)], [], DOMINGO_18, True),        # la del domingo pasado no cuenta
-    ([_corrida(1, "queued", ahora=DOMINGO_18)], [], DOMINGO_18, False),       # en cola
-    ([], [_corrida(5, "in_progress", ahora=DOMINGO_18)], DOMINGO_18, False),  # su cola está ocupada: espera
-    (None, [], DOMINGO_18, False),
+    ([], [], LUNES_6, True),                                                  # el horario del domingo no llegó
+    ([], [], LUNES_6 - timedelta(minutes=1), False),                          # 5:59: aún no
+    ([], [], LUNES_6 - timedelta(hours=12), False),                           # domingo: nunca (su horario llega tarde)
+    ([], [], LUNES_6 + timedelta(days=1), False),                             # solo el lunes
+    ([_corrida(60 * 18, evento="schedule", ahora=LUNES_6)], [], LUNES_6, False),  # llegó ayer a las 17:41: no doble
+    ([_corrida(60 * 24 * 3, ahora=LUNES_6)], [], LUNES_6, False),             # corrió a mano esta semana
+    ([_corrida(60 * 24 * 7, ahora=LUNES_6)], [], LUNES_6, True),              # la del lunes pasado no cuenta
+    ([_corrida(1, "queued", ahora=LUNES_6)], [], LUNES_6, False),       # en cola
+    ([], [_corrida(5, "in_progress", ahora=LUNES_6)], LUNES_6, False),  # su cola está ocupada: espera
+    (None, [], LUNES_6, False),
 ])
-def test_la_copia_semanal_se_pide_el_domingo_que_su_horario_no_llego(respaldos, otras, ahora, esperado):
+def test_la_copia_semanal_se_pide_el_lunes_si_su_horario_del_domingo_no_llego(respaldos, otras, ahora, esperado):
     assert arranque.toca_respaldo(respaldos, otras, [], "main", ahora)[0] is esperado
     assert arranque.toca_respaldo(respaldos, [], otras, "main", ahora)[0] is esperado  # la captura también ocupa
 
 
 def test_linea_de_comandos_del_reloj_con_borradores_y_copia(tmp_path, capsys):
-    ahora = DOMINGO_18
-    (tmp_path / "metricas_entrega.json").write_text(json.dumps({"2026-11-29": dict(HECHA, pasadas=2)}),
+    ahora = LUNES_6 + timedelta(hours=5)  # 11:00: también tocan los borradores
+    (tmp_path / "metricas_entrega.json").write_text(json.dumps({"2026-11-30": dict(HECHA, pasadas=2)}),
                                                     encoding="utf-8")
 
     def correr(captura_hace, listas="[]"):

@@ -38,8 +38,10 @@ CADA_CAPTURA = 55        # minutos entre capturas horarias (el relevo llega cada
 AVISOS_DESDE = (10, 30)  # Vigía de avisos (P-13.1): la Bodega de las 6:30 y su segunda pasada ya terminaron
 MAX_PEDIDAS = 3          # veces que el Reloj pide la búsqueda diaria en un día si GitHub la cancela en la cola
 MENSAJES_DESDE = (10, 15)  # respaldo de borradores (mensajes.yml), su hora de siempre
-DOMINGO = 6                # copia semanal (respaldo.yml): su horario es el domingo a las 5:41 de Bogotá
-RESPALDO_DESDE = (18, 0)   # el Reloj solo la pide si el horario (que llega 8 a 12 h tarde) no corrió en todo el día
+# Copia semanal (respaldo.yml): su horario es el domingo a las 5:41 de Bogotá y llega hasta ~12 h tarde (17:41), así
+# que nunca el lunes: el Reloj solo la pide el lunes, cuando ese horario ya no puede llegar y salir doble.
+LUNES = 0
+RESPALDO_DESDE = (6, 0)
 FALLO_CORTO = 15           # minutos: un horario que falla antes no llegó a buscar (p. ej. un tropiezo instalando)
 
 # Horario de bodega.yml → pasada. Un horario que no esté aquí es un error (no trabaja a ciegas).
@@ -320,10 +322,11 @@ def toca_mensajes(mensajes, diarias, rama, ahora=None):
 
 
 def toca_respaldo(respaldos, diarias, capturas, rama, ahora=None):
-    """Copia semanal (respaldo.yml): el domingo desde las 6:00 p. m. de Bogotá, si en los últimos 7 días no corrió. Su
-    horario de las 5:41 llega 8 a 12 h tarde pero el mismo domingo: el Reloj solo cubre el domingo que no llega.
+    """Copia semanal (respaldo.yml): el lunes desde las 6:00 a. m. de Bogotá, si en los últimos 7 días no corrió (ni
+    está en marcha o en cola). Su horario del domingo a las 5:41 llega hasta ~12 h tarde, pero nunca el lunes: así no
+    sale doble (se guardan solo las 2 últimas: una doble borraría la de la semana anterior).
     Comparte la cola `publicar` con la Bodega y la captura."""
-    return toca_flujo(respaldos, rama, ahora, desde=RESPALDO_DESDE, nombre="la copia semanal", dia_semana=DOMINGO,
+    return toca_flujo(respaldos, rama, ahora, desde=RESPALDO_DESDE, nombre="la copia semanal", dia_semana=LUNES,
                       dias=7, ocupado=(diarias, capturas))
 
 
