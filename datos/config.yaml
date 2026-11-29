@@ -32,6 +32,7 @@ verificacion_enlaces:
   segundos_corrida: 600
   vacantes_por_captura: 120
   segundos_captura: 180
+  reserva_sin_descripcion: 0.33  # P-19.9: parte de las fichas de LinkedIn de la cola por persona para las sin descripción
 
 # Captura horaria gratuita, independiente de la entrega. Activación tras migración del catálogo v2.
 incremental:
