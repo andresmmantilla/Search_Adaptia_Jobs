@@ -11,7 +11,7 @@ blanca: nunca títulos, empresas, lugares, ids ni nombres; solo cifras, fechas y
 from collections import Counter, defaultdict
 from datetime import date, datetime, timezone
 
-from buscador import entrega, normalizar
+from buscador import entrega
 from panel import contenido, revision
 from panel.afinidad import evaluar
 from panel.repositorio import paginar
@@ -58,12 +58,7 @@ def tipo_duda(motivo):
 
 def tipo_duda_decidida(fila):
     """En una fila ya decidida el motivo es la etiqueta de la decisión: la duda se deduce de la pista guardada."""
-    pista = str(fila.get("pista") or "")
-    if fila.get("motivo") == revision.NO_SIRVE_AL_CARGO or pista.startswith("Funciones encontradas"):
-        return "funciones"
-    if pista.startswith("No nombra las funciones"):
-        return "otro_oficio"
-    return "ubicacion"
+    return "ubicacion" if revision.duda_de_decidida(fila) == "lugar" else "cargo"
 
 
 def lugar_de(datos, catalogo):
@@ -77,7 +72,7 @@ def lugar_de(datos, catalogo):
     return "oficina_ambigua" if modo in ("hibrido", "presencial") else "sin_modalidad"
 
 
-def enlace_de(datos, ahora):
+def enlace_de(datos):
     ver = datos.get("verificacion") or {}
     if ver.get("estado") == "verificada":
         return "abierta_24h" if revision._comprobada_hace_poco(datos) else "abierta_vieja"
@@ -89,7 +84,7 @@ def enlace_de(datos, ahora):
     return "sin_comprobar"
 
 
-def reevaluar(datos, perfiles, cfg, operativos, recibidas, fecha, enlace):
+def reevaluar(datos, perfiles, cfg, operativos, recibidas, fecha):
     """Lo mejor que le pasaría hoy a la vacante con las reglas duras de cada persona a la que ayudaba."""
     activos = {str(p.id): p for p in cfg.perfiles_activos()}
     orden = {r: i for i, r in enumerate(RESULTADOS)}
@@ -166,13 +161,13 @@ def consistencia(decididas, clave):
 
 
 def _clave_cargo_titulo(f):
-    titulo = normalizar.titulo_base(f.get("_titulo") or "")
-    cargos = sorted({str(p.get("cargo_id")) for p in f.get("perfiles") or [] if isinstance(p, dict)})
-    return (tuple(cargos), normalizar.texto(titulo)) if titulo and cargos else None
+    titulo = revision.clave_titulo(f.get("_titulo") or "")
+    cargos = sorted(revision.cargos_de(f.get("perfiles")))
+    return (tuple(cargos), titulo) if titulo and cargos else None
 
 
 def _clave_lugar(f):
-    cargos = sorted({str(p.get("cargo_id")) for p in f.get("perfiles") or [] if isinstance(p, dict)})
+    cargos = sorted(revision.cargos_de(f.get("perfiles")))
     lugar = revision.clave_ubicacion(f.get("ubicacion") or "")
     return (tuple(cargos), f.get("_modalidad") or "", lugar) if cargos and lugar else None
 
@@ -197,16 +192,16 @@ def calcular(fecha, cfg, operativos, recibidas, pendientes, historial, decididas
         cont["por_edad_publicacion"][_edad(datos.get("fecha_publicacion"), fecha)] += 1
         if duda in ("ubicacion", "depuracion"):
             cont["por_lugar"][lugar_de(datos, cat)] += 1
-        enlace = enlace_de(datos, ahora)
+        enlace = enlace_de(datos)
         cont["por_enlace"][enlace] += 1
         cont["texto"]["con_descripcion" if len(datos.get("_descripcion") or "") >= 200 else "sin_descripcion"] += 1
         if datos.get("idioma") not in ("es", "en"):
             cont["texto"]["idioma_desconocido"] += 1
-        r = reevaluar(datos, fila.get("perfiles"), cfg, operativos, recibidas, fecha, enlace)
+        r = reevaluar(datos, fila.get("perfiles"), cfg, operativos, recibidas, fecha)
         cont["por_resultado"][r] += 1
         por_duda_resultado[duda][r] += 1
         # P-15.1, después: lo que harían las reglas nuevas con esta pendiente (en el orden de `preparar_cola`).
-        cargos = {str(i.get("cargo_id")) for i in fila.get("perfiles") or [] if isinstance(i, dict)}
+        cargos = revision.cargos_de(fila.get("perfiles"))
         if enlace == "cerrada":
             despues["descartadas_por_enlace"] += 1
         elif _edad(fila.get("creada_en"), fecha) in ("mas_30",):

@@ -1,9 +1,10 @@
 """Contrato v16: bandeja «Por confirmar». Vacantes cuya ubicación no se pudo confirmar sola (ni por el texto ni por la
 ficha) y que le servirían a algún cliente si se confirma su país. Se priorizan las que ayudan a perfiles con menos de 5
 y se muestran como mucho `tope` (10) a la vez. Sin IA: la persona decide con un clic y el código aplica la decisión.
+P-15.1: la bandeja se vacía sola (`aceptar_solas`, `comprobar_pendientes`, `rechazos_aprendidos`; contrato §11).
 
-- «Sirve para…» (con países cubiertos): se asigna a los perfiles a los que ayuda, solo hasta 5 y sin repetir a nadie,
-  y se regeneran sus borradores de WhatsApp pendientes.
+- «Sirve para…» (con países cubiertos): se asigna a los perfiles a los que ayuda, hasta su meta diaria y sin repetir a
+  nadie, y se regeneran sus borradores de WhatsApp pendientes.
 - «Solo para otro país» / «No sirve»: se descarta y no vuelve a la bandeja. «Saltar»: se aparta por ahora.
 - «Aplicar a las iguales»: guarda una regla con esa ubicación exacta (nunca con ubicaciones genéricas como «Remote») y
   decide igual las demás pendientes que la tienen; desde la noche siguiente, las nuevas con esa ubicación se resuelven
@@ -268,6 +269,11 @@ def enlace_cerrado(datos):
     return (datos.get("verificacion") or {}).get("estado") == "rechazada"
 
 
+def cargos_de(perfiles):
+    """Los cargos de la lista de personas de una fila de la bandeja."""
+    return {str(p["cargo_id"]) for p in perfiles or [] if isinstance(p, dict) and p.get("cargo_id")}
+
+
 def duda_de_decidida(fila):
     """La duda de una fila ya decidida («cargo» o «lugar»): su motivo ya es la etiqueta de la decisión, así que se
     deduce de la pista que se guardó al ponerla en la bandeja."""
@@ -282,6 +288,7 @@ def rechazos_aprendidos(repo, decisiones=None):
     una duda de cargo, ninguna «Sirve» y sin ser un título aprobado de ese cargo. Para ese cargo, una vacante nueva con
     ese título ya no se pregunta (solo deja de llegar a la bandeja: nunca entrega nada). Un «Sirve» posterior la
     desactiva sola (el título pasa a aprobado, v25)."""
+    from panel.aprender import ETIQUETAS
     if decisiones is None:
         if not hasattr(repo, "decisiones_cargo"):
             return set()
@@ -294,11 +301,14 @@ def rechazos_aprendidos(repo, decisiones=None):
     for f in decisiones:
         if duda_de_decidida(f) != "cargo":
             continue
-        voto = "no" if f.get("motivo") == NO_SIRVE_AL_CARGO else             "si" if f.get("estado") == "confirmada" and f.get("motivo") == "confirmada por operador" else ""
-        titulo = clave_titulo(((f.get("catalogo_vacantes") or {}).get("titulo")) or "")
-        if not voto or not titulo:
+        if f.get("motivo") == NO_SIRVE_AL_CARGO:
+            voto = "no"
+        elif f.get("estado") == "confirmada" and f.get("motivo") == ETIQUETAS["sirve"]:
+            voto = "si"
+        else:
             continue
-        for cargo in {str(p.get("cargo_id")) for p in f.get("perfiles") or [] if isinstance(p, dict) and p.get("cargo_id")}:
+        titulo = clave_titulo(((f.get("catalogo_vacantes") or {}).get("titulo")) or "")
+        for cargo in cargos_de(f.get("perfiles")) if titulo else ():
             votos[(cargo, titulo)][voto] += 1
     aprendidos = (repo.ajuste("titulos_aprendidos", {}) or {}) if hasattr(repo, "ajuste") else {}
     return {(cargo, titulo) for (cargo, titulo), c in votos.items()
@@ -309,7 +319,7 @@ def rechazos_aprendidos(repo, decisiones=None):
 def _rechazada_para_todos(rev, rechazos):
     """Si el operador ya rechazó de forma consistente este título para todos los cargos de la lista de la pendiente."""
     titulo = clave_titulo((((rev.get("catalogo_vacantes") or {}).get("datos")) or {}).get("titulo"))
-    cargos = {str(i.get("cargo_id")) for i in rev.get("perfiles") or [] if isinstance(i, dict) and i.get("cargo_id")}
+    cargos = cargos_de(rev.get("perfiles"))
     return bool(titulo and cargos) and all((c, titulo) in rechazos for c in cargos)
 
 

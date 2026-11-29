@@ -258,3 +258,38 @@ def test_medicion_cuenta_motivos_y_pasa_la_lista_blanca():
     assert d["despues"] == {"aceptadas_solas": 1, "descartadas_por_enlace": 1, "no_sirve_aprendido": 0,
                             "tope_antiguedad": 0, "quedan": 2}
     assert d["por_dia"][hoy()]["vencida_sin_candidata_o_7d"] == 1
+
+
+def test_con_la_regla_aprendida_la_candidata_nueva_no_entra_a_la_bandeja():
+    from panel.modelos import Configuracion
+    c = configuracion_demo()
+    c["cargos"][0]["funciones"] = ["user research", "wireframes", "figma", "design system"]
+    cfg = Configuracion.model_validate(c)
+    cargo = c["cargos"][0]["id"]
+    texto = "Tareas: user research, wireframes, Figma y design system. " * 6
+
+    def fila(vid):
+        return {"id": vid, "description_full": texto,
+                "datos": {"id": vid, "titulo": "Experience Lead", "empresa": "Nexo", "ubicacion": "Remote",
+                          "paises": ["CO"], "paises_mundo": ["CO"], "confianza_pais": "alta", "modalidad": "remoto",
+                          "idioma": "en", "fecha_publicacion": hoy(), "anos_min": 2, "ingles": "intermedio",
+                          "familias": [{"familia": "cargo:" + cargo, "coincidencia": "funciones"}]}}
+
+    class R(Repo):
+        def candidatas_por_funciones(self, desde=None):
+            return [fila("nueva")]
+    no = revision.NO_SIRVE_AL_CARGO
+    sin_regla = R([])
+    revision.preparar_cola(sin_regla, cfg, hoy(), {})
+    assert any(x["vacante_id"] == "nueva" for x in sin_regla._revisiones())  # sin regla, se pregunta
+    con_regla = R([], decisiones=[_decision(cargo, "Experience Lead", no), _decision(cargo, "Experience Lead", no)])
+    revision.preparar_cola(con_regla, cfg, hoy(), {})
+    assert not any(x["vacante_id"] == "nueva" for x in con_regla._revisiones())
+
+
+def test_decisiones_cargo_de_la_demostracion():
+    r = RepositorioDemo()
+    revision.decidir(r, "rev-demo-funciones", "no_sirve")
+    [f] = [x for x in r.decisiones_cargo() if x["vacante_id"] == "rev-demo-funciones"]
+    assert f["motivo"] == revision.NO_SIRVE_AL_CARGO and f["catalogo_vacantes"]["titulo"] == "Experience Lead"
+    assert revision.duda_de_decidida(f) == "cargo"
