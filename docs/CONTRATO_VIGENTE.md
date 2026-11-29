@@ -366,6 +366,15 @@ puede comprobar (v50). Presupuestos en `datos/config.yaml`.
 | Apify | Ver §10: solo posts para quien va corto | v11, v28, P-16.2 |
 | Descartadas | OCC (bloquea); Brave y avisos por correo retirados el 16 nov | v27, v50 |
 
+- **Excepción documentada: LinkedIn público (Oscar, 29 nov 2026, D-19 a).** La regla de las fuentes nuevas es leerlas
+  respetando `robots.txt`. El `robots.txt` de LinkedIn prohíbe todo (`Disallow: /`, incluido `/jobs-guest/`, lo que usa
+  esta fuente), y aun así se sigue usando porque trae cerca del 80 % de lo que se entrega hoy y no hay reemplazo
+  gratis (FUENTES.md §1.1: unas 21 de las ~29 remotas en español al día). **Es un riesgo conocido, no una autorización
+  de LinkedIn:** puede bloquearnos o cambiar su página sin aviso. Lo que se mantiene: sin sesión ni cookie de nadie
+  (§18), el mismo ritmo y las mismas pausas de hoy, y **no se acortan las esperas tras un 429** ni se sube el ritmo.
+  Si LinkedIn deja de traer vacantes, la guía es [SI_ALGO_FALLA.md](SI_ALGO_FALLA.md#linkedin-sin-vacantes); el respaldo
+  automático con Apify es una tarea aparte, después del traspaso. Esta excepción es solo para LinkedIn: las demás
+  fuentes siguen respetando su `robots.txt` (Personio y OCC siguen fuera).
 - Cualquier país del mundo se busca, como mínimo, con LinkedIn, portales de empresas y remotas de Get on Board (v44).
 - Quien acepta español (solo o con inglés) recibe búsquedas con nombres en español; el peso doble es solo para quien
   solo acepta español (v50).

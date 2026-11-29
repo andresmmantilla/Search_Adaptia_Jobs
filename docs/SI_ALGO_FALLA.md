@@ -402,6 +402,31 @@ abajo.
   país de ese portal.
 - **El paso:** [llama a un desarrollador](#llamar-desarrollador) esta semana y dile el nombre de la fuente. Él usa
   las herramientas `diagnostico` o `nueva-fuente`. Si el portal vuelve a traer vacantes, el aviso se va solo.
+- **Si la fuente es LinkedIn:** lee antes [LinkedIn deja de traer vacantes](#linkedin-sin-vacantes): hay cosas que no
+  se deben hacer.
+
+<a id="linkedin-sin-vacantes"></a>
+### LinkedIn deja de traer vacantes
+
+LinkedIn público es la fuente que más vacantes trae (cerca del 80 % de lo que se entrega). Es la que más pesa y la que
+más puede fallar.
+
+- **Cómo se reconoce:**
+  - Te llega el aviso del Vigía [«La fuente … no trajo ninguna vacante»](#fuente-en-cero) con el nombre **LinkedIn**.
+  - O en el panel los clientes reciben **muchas menos vacantes** que de costumbre, varios días seguidos, sin ningún
+    aviso rojo.
+- **Qué significa:** LinkedIn nos bloqueó o cambió su página. Su `robots.txt` no permite este uso; Oscar decidió
+  seguir usándola igual, sabiendo que podía pasar (riesgo conocido). Los demás portales siguen funcionando, pero traen
+  menos, sobre todo para quien solo acepta español.
+- **Qué NO hacer:**
+  - **No inicies sesión** en LinkedIn con ninguna cuenta para «arreglarlo».
+  - **No pongas cookies** ni claves de LinkedIn en ningún sitio (GitHub, Render, Supabase).
+  - **No subas el ritmo** ni acortes las esperas del sistema: eso empeora el bloqueo.
+  - No lances la Bodega una y otra vez esperando que vuelva.
+- **El paso:** [llama a un desarrollador](#llamar-desarrollador) y dale **la fecha en que empezó** y **el enlace de la
+  corrida** de la Bodega (Actions → Bodega nocturna → la última). Con eso decide.
+- **Opciones que tendrá el desarrollador:** un respaldo automático con Apify (de pago, pensado para después del
+  traspaso), sumar más fuentes en español, o esperar si el bloqueo es pasajero.
 
 <a id="vigia-callado"></a>
 ### Si el Vigía deja de funcionar (correo «Run failed: Vigía de avisos»)

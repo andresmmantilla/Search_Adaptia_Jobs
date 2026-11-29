@@ -267,6 +267,10 @@ fecha.
 - [ ] **Andrés (1 min):** Actions → **Repo vivo** → **Run workflow** con **«prueba»** marcada → verde (no cambia nada: es
   el flujo que evita que GitHub apague los horarios a los 60 días; si sale desactivado, **Enable workflow**. Si el
   cliente protege la rama `main`, la regla debe permitir a `github-actions[bot]`).
+- [ ] **Oscar (2 min, a viva voz):** explicarle a Andrés que LinkedIn público trae cerca del 80 % de las vacantes, que
+  su `robots.txt` no lo permite y que se usa como riesgo conocido; si deja de traer, que lea la sección «LinkedIn deja
+  de traer vacantes» de [SI_ALGO_FALLA.md](SI_ALGO_FALLA.md#linkedin-sin-vacantes) (no iniciar sesión, no poner cookies, no
+  subir el ritmo) y llame a un desarrollador.
 - [ ] **Al día siguiente (Andrés, 2 min):** en Actions, la **Bodega nocturna** corrió entre las 6:30 y las 7:00 a. m. y
   hay **Capturas horarias** en verde.
 
