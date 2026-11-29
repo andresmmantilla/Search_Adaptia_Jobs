@@ -137,6 +137,12 @@ def test_jazzhr_solo_abiertos_y_fecha_del_id():
     assert v["fecha_origen"] == "id del aviso" and v["remoto"] is None
 
 
+def test_doctype_dentro_de_una_descripcion_no_rechaza_el_tablero():
+    con_html = JAZZHR.replace("<p>Soporte a clientes</p>", "<!DOCTYPE html><p>Soporte a clientes</p>")
+    assert len(ats.leer_xml("jazzhr", con_html)["jobs"]) == 1
+    assert ats.leer_xml("jazzhr", JAZZHR.encode("utf-16")) is None
+
+
 def test_xml_raro_o_de_otro_sistema_no_es_tablero():
     bomba = '<?xml version="1.0"?><!DOCTYPE r [<!ENTITY a "aaaa">]><rss><channel><item/></channel></rss>'
     assert ats.leer_xml("teamtailor", bomba) is None
@@ -155,7 +161,8 @@ def test_buscar_lee_xml_primero_y_marca_leidas():
              {"empresa": "Acme Jazz", "sistema": "jazzhr", "slug": "acmejazz"},
              {"empresa": "Rota", "sistema": "teamtailor", "slug": "rota"}]
     crudas, leidas, stats = ats.buscar(cliente, filas)
-    assert len(crudas) == 6 and leidas == {"Acme", "Paradigma", "Acme Jazz"}
+    # Personio no se usa para cerrar avisos (su enlace .de no coincide con el .com de otras fuentes).
+    assert len(crudas) == 6 and leidas == {"Acme", "Acme Jazz"}
     assert stats["fallidos"] == 1 and stats["xml_omitidos"] == 0
     assert "https://acme.teamtailor.com/jobs.rss?per_page=500" in cliente.urls
 
@@ -167,6 +174,30 @@ def test_tope_xml_no_lee_mas_ni_da_por_cerrado(monkeypatch):
     filas = [{"empresa": f"E{i}", "sistema": "teamtailor", "slug": f"e{i}"} for i in range(5)]
     _, leidas, stats = ats.buscar(cliente, filas, tope_xml=150)
     assert stats["xml_omitidos"] > 0 and len(leidas) == 5 - stats["xml_omitidos"]
+
+
+def test_tope_xml_es_una_parte_del_limite_de_la_fuente(monkeypatch):
+    reloj = iter(range(0, 10_000, 10))
+    monkeypatch.setattr(ats.time, "monotonic", lambda: next(reloj))
+    cliente = _Cliente({"teamtailor.com": TEAMTAILOR})
+    filas = [{"empresa": f"E{i}", "sistema": "teamtailor", "slug": f"e{i}"} for i in range(20)]
+    # Captura horaria: 120 s de límite → como mucho 18 s para los XML, aunque el tope general sea 240.
+    _, _, stats = ats.buscar(cliente, filas, limite_segundos=120)
+    assert stats["segundos_xml"] <= 18 + 10 and stats["xml_omitidos"] > 0
+
+
+def test_orden_estable_xml_primero_sin_mezclar_el_resto():
+    class Registro(_Cliente):
+        def json(self, url, **op):
+            self.urls.append(url)
+            return {"jobs": []}
+    cliente = Registro({"teamtailor.com": TEAMTAILOR})
+    filas = [{"empresa": "G1", "sistema": "greenhouse", "slug": "g1"},
+             {"empresa": "T1", "sistema": "teamtailor", "slug": "t1"},
+             {"empresa": "G2", "sistema": "greenhouse", "slug": "g2"},
+             {"empresa": "T2", "sistema": "teamtailor", "slug": "t2"}]
+    ats.buscar(cliente, filas)
+    assert [u.split("/")[2].split(".")[0] if "teamtailor" in u else u.split("/")[-2] for u in cliente.urls] ==         ["t1", "t2", "g1", "g2"]
 
 
 def test_teamtailor_pagina_llena_pide_la_siguiente(monkeypatch):

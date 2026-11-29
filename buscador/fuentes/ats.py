@@ -30,7 +30,12 @@ SISTEMAS = ["greenhouse", "lever", "ashby", "workable", "smartrecruiters", "recr
 # pequeños de empresas hispanas): así no los deja fuera el límite de la fuente ni le quitan más que ese tope.
 XML = ("teamtailor", "personio", "jazzhr")
 TOPE_SEGUNDOS_XML = 240
+PARTE_XML = 0.15           # y nunca más de esta parte del límite de la fuente (captura horaria: 18 de 120 s)
 TT_POR_PAGINA = 500        # Teamtailor da 100 por defecto; con per_page acepta más y pagina con offset
+TT_PAGINA_MINIMA = 100     # una página con 100 o más puede venir recortada: se pide la siguiente para confirmarlo
+# Personio no da por cerrado nada: su tablero se lee en .de, pero otras fuentes enlazan el mismo aviso en .com y
+# `bodega.limpiar` compara enlaces exactos. Lo que se cierre en Personio lo detecta la comprobación de enlaces.
+SIN_CIERRES = {"personio"}
 TT_MAX_PAGINAS = 10
 # El identificador va como etiqueta DNS en estos sistemas (Teamtailor admite además una región: «alegra.na»).
 _ETIQUETA = r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?"
@@ -53,11 +58,17 @@ def url_api(sistema, slug):
     }[sistema]
 
 
+_PROLOGO_PELIGROSO = re.compile(rb"^(?:\xef\xbb\xbf)?\s*(?:<\?[^>]*\?>\s*|<!--.*?-->\s*)*<!(?:DOCTYPE|ENTITY)",
+                                re.I | re.S)
+
+
 def _xml(contenido):
     """Raíz de un documento XML, o None. Sin DOCTYPE ni entidades: un feed de empleo no los necesita."""
     if isinstance(contenido, str):
         contenido = contenido.encode("utf-8")
-    if not contenido or re.search(rb"<!(?:DOCTYPE|ENTITY)", contenido, re.I):
+    # El prólogo (antes del primer elemento) no puede declarar nada: ni DOCTYPE ni ENTITY. Un «<!DOCTYPE html>» dentro
+    # de una descripción en CDATA no cuenta. UTF-16 (marca BOM) se rechaza: estos feeds son UTF-8.
+    if not contenido or contenido.startswith((b"\xff\xfe", b"\xfe\xff")) or _PROLOGO_PELIGROSO.match(contenido):
         return None
     try:
         return ET.fromstring(contenido)  # nosec B314
@@ -371,19 +382,21 @@ def _teamtailor_completo(cliente, slug, datos, plazo):
     """Páginas siguientes del RSS (offset) si la primera vino llena. Lectura parcial → None (no es evidencia de cierre)."""
     trabajos = list(datos["jobs"])
     ultima = len(trabajos)
+    vistos = {j["id"] or j["enlace"] for j in trabajos}
     for _ in range(TT_MAX_PAGINAS - 1):
-        if ultima < TT_POR_PAGINA:
+        if ultima < min(TT_PAGINA_MINIMA, TT_POR_PAGINA):
             return {"jobs": trabajos}
         if plazo and time.monotonic() >= plazo:
             return None
         pagina = _pedir(cliente, "teamtailor", url_api("teamtailor", slug) + f"&offset={len(trabajos)}")
         nuevos = (pagina or {}).get("jobs") or []
-        vistos = {j["id"] or j["enlace"] for j in trabajos}
-        if pagina is None or (nuevos and {j["id"] or j["enlace"] for j in nuevos} <= vistos):
+        claves = {j["id"] or j["enlace"] for j in nuevos}
+        if pagina is None or (nuevos and claves <= vistos):
             return None
         trabajos.extend(nuevos)
+        vistos |= claves
         ultima = len(nuevos)
-    return {"jobs": trabajos} if ultima < TT_POR_PAGINA else None
+    return {"jobs": trabajos} if ultima < min(TT_PAGINA_MINIMA, TT_POR_PAGINA) else None
 
 
 def _completar(cliente, sistema, slug, v):
@@ -410,12 +423,15 @@ def _completar(cliente, sistema, slug, v):
 def buscar(cliente, filas, max_tableros=None, limite_segundos=None, max_detalles=450, prioritarias=(),
            tope_xml=TOPE_SEGUNDOS_XML):
     """Lee todos los tableros conocidos. Devuelve (vacantes crudas, tableros leídos {(sistema, slug)}, estadísticas).
-    Los tableros XML (Teamtailor, Personio, JazzHR) van primero y, juntos, no pasan de `tope_xml` segundos."""
+    Los tableros XML (Teamtailor, Personio, JazzHR) van primero (orden estable: conservan el turno que traen, y
+    `max_tableros` se cuenta ya con ese orden) y, juntos, no pasan de `tope_xml` segundos ni de `PARTE_XML` del límite."""
     crudas, fallidos, leidos = [], 0, set()
     inicio = time.monotonic()
     detalles = completadas = 0
     segundos_xml, xml_omitidos = 0.0, 0
     filas = sorted(filas, key=lambda f: f["sistema"] not in XML)   # estable: el resto conserva su orden
+    if tope_xml is not None and limite_segundos is not None:
+        tope_xml = min(tope_xml, limite_segundos * PARTE_XML)
     prioritarias = set(prioritarias)
     pendientes_por_empresa = {}
     for fila in filas:
@@ -437,6 +453,8 @@ def buscar(cliente, filas, max_tableros=None, limite_segundos=None, max_detalles
                 continue
             nuevas = vacantes_de(fila["sistema"], datos, fila["empresa"], fila["slug"])
             crudas.extend(nuevas)
+            if fila["sistema"] in SIN_CIERRES:
+                continue   # la empresa queda pendiente: nunca entra en `leidos`
             pendientes_por_empresa[fila["empresa"]] -= 1
             if pendientes_por_empresa[fila["empresa"]] == 0:
                 leidos.add(fila["empresa"])
