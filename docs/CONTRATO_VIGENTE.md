@@ -417,7 +417,8 @@ puede comprobar (v50). Presupuestos en `datos/config.yaml`.
   ese país), el post se descarta («ficha formal ya en el catálogo»): manda la ficha; (4) si no, se prueba el portal público de la empresa (Greenhouse, Lever, Ashby, Recruitee con `ats.probar`;
   hasta `apify.posts_empresas_portal` empresas nuevas por corrida, solo posts en español o inglés) y entran hasta 3
   fichas del mismo cargo. Lo aprendido de cada empresa se recuerda 30 días en `trabajo/posts_empresas.json` (portal y
-  su identificador público; de las que no tienen, solo una huella). Una lista de vacantes (más de 3 enlaces) nunca se
+  su identificador público; de las que no tienen, solo una huella), que es estado **privado**: va a Supabase
+  con el resto (`estado_privado.PRIVADOS`) y nunca a la rama pública; sin él, la caché arranca vacía. Una lista de vacantes (más de 3 enlaces) nunca se
   entrega como post, pero sus enlaces pueden aportar fichas formales de cargos buscados. El enriquecimiento pagado
   (actores de perfil o empresa) queda **apagado**: lo que falta casi siempre es a quién contrata una remota, y la sede de
   la empresa no lo dice.

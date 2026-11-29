@@ -11,7 +11,8 @@ De cada post que ya nombra un cargo del mapa se busca, sin Apify y sin IA, la fi
    menos): el post sobra. La ficha formal ya está en la selección con sus datos (lugar, modalidad, enlace).
 4. El portal de empleo público de la empresa (Greenhouse, Lever, Ashby, Recruitee; lo que prueba
    `buscador.fuentes.ats`) con una vacante del mismo cargo: entra esa ficha formal. Lo aprendido de cada empresa
-   (su portal, o que no tiene) se recuerda 30 días en `trabajo/posts_empresas.json` para no repetir la prueba.
+   (su portal, o que no tiene) se recuerda 30 días en `trabajo/posts_empresas.json` para no repetir la prueba. Es estado PRIVADO
+   (`estado_privado.PRIVADOS`: va a Supabase, nunca a la rama pública); sin él, la caché arranca vacía.
 
 Solo cifras en los registros: nunca el autor, su perfil ni su correo.
 """
