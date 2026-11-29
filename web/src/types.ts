@@ -15,6 +15,13 @@ export type Cargo = {
   terminos_cercanos?: string[];
   funciones?: string[];
 };
+// P-19.2: dónde «Añadir al cargo» escribe un término del mapa, y la función que lo hace.
+export type CampoCargo = "terminos_similares" | "terminos_cercanos";
+export type AnadirAlCargo = (
+  cargoId: string,
+  termino: string,
+  campo: CampoCargo,
+) => Promise<boolean>;
 export type Perfil = {
   id: string;
   cliente_id: string;

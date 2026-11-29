@@ -2,14 +2,9 @@
 // aprendidas, y el aviso de una búsqueda que falló o quedó corta.
 import { Clock3, RefreshCw } from "lucide-react";
 import { api } from "../api";
-import type { Ejecucion, Sesion } from "../types";
+import type { AnadirAlCargo, Ejecucion, Sesion } from "../types";
 import { Empty, estadosEjecucion, fecha, nombrePais } from "../comunes";
-import {
-  type AnadirAlCargo,
-  CoberturaPersonas,
-  EmbudoDelDia,
-  ReglasAprendidas,
-} from "./Actividad";
+import { CoberturaPersonas, EmbudoDelDia, ReglasAprendidas } from "./Actividad";
 
 export function Historial({
   runs,

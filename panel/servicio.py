@@ -720,23 +720,27 @@ DIAS_BAJO_PARA_AMPLIAR = 3  # …y se propone con 3 o más bajo su meta
 MAX_AMPLIAR = 8           # como mucho 8 términos por persona
 
 
-def _candidatos_ampliar(raw, base, del_cargo):
+def _titulos_ampliar(vacantes):
+    """P-19.2: (vacante, título base, título base en singular) de las que pueden sumar (con título y sin enlace
+    rechazado). No depende del cargo: se prepara una vez por llamada a `cobertura`."""
+    from panel.terminos import _base, _singular
+    return [(v, _base(v["titulo"]), _singular(_base(v["titulo"]))) for v in vacantes
+            if v.get("titulo") and v.get("_verificacion") != "rechazada"]
+
+
+def _candidatos_ampliar(raw, titulos, del_cargo):
     """P-19.2: por cargo (una vez), cada término del mapa que aún no tiene (`terminos.propuestas_del_mapa`) con las
-    vacantes de `base` que le sumaría: las que reconoce el cargo con ese término añadido (misma regla `grado` de la
-    selección; con «cercanos» solo las de grado cercano) y que hoy no reconoce. No evalúa a nadie todavía."""
-    from panel.terminos import propuestas_del_mapa
+    vacantes que le sumaría: las que reconoce el cargo con ese término añadido (misma regla `grado` de la selección;
+    con «cercanos» solo las de grado cercano) y que hoy no reconoce. `titulos` sale de `_titulos_ampliar`. Solo se
+    miran las que traen el término en el título (tal cual o en singular): la similitud textual de `grado` (90 de 100)
+    no se busca aquí, así que la cifra puede quedar algo corta, nunca inflada. No evalúa a nadie todavía."""
+    from panel.terminos import _base, _singular, propuestas_del_mapa
     actuales = {v["id"] for v in del_cargo}
-    resto = []
-    for v in base["vacantes"]:
-        if v["id"] in actuales or not v.get("titulo") or v.get("_verificacion") == "rechazada":
-            continue
-        b = titulo_base(v["titulo"])
-        resto.append((v, b, normalizar.singular(b)))
+    resto = [t for t in titulos if t[0]["id"] not in actuales]
     salida = []
     for termino, campo, origen in propuestas_del_mapa(raw):
-        canon = titulo_base(termino)
-        canon_s = normalizar.singular(canon)
-        # Filtro rápido (el término tiene que estar en el título); decide `grado`, igual que en la selección.
+        canon = _base(termino)
+        canon_s = _singular(canon)
         posibles = [v for v, b, s in resto if canon in b or canon_s in s]
         if not posibles:
             continue
@@ -813,7 +817,7 @@ def cobertura(repo, fecha=None):
     recibidas = repo.recibidas([str(p.id) for _, p in perfiles]) if perfiles else {}
     nombres = {x["codigo"]: x["nombre"] for x in paises.mundo()["lista"]}
     ampliaciones = {}  # por cargo: se calculan una vez
-    candidatos_ampliar = {}  # P-19.2: también por cargo
+    candidatos_ampliar, titulos_ampliar = {}, None  # P-19.2: por cargo, y los títulos una sola vez
     filas = []
     for cargo, p in perfiles:
         pid = str(p.id)
@@ -882,18 +886,21 @@ def cobertura(repo, fecha=None):
             seguidos += 1
         # Contrato v44: qué hacer, con cifras, para quien no llega a su meta.
         ajustes = []
-        if hoy_n < max(MINIMO_POR_PERFIL, int(p.meta_diaria or 0)):
+        objetivo = max(MINIMO_POR_PERFIL, int(p.meta_diaria or 0))
+        recibidas_dias = [conteo.get((str(e["id"]), pid), 0) for e in dias]
+        if hoy_n < objetivo:
             if cargo.id not in ampliaciones:
                 ampliaciones[cargo.id] = _ampliaciones_del_cargo(cargo, raw, base)
-            ajustes = que_hacer(p, ampliaciones[cargo.id], del_cargo, compatibles, ya, fecha, nombres,
-                                [conteo.get((str(e["id"]), pid), 0) for e in dias])
+            ajustes = que_hacer(p, ampliaciones[cargo.id], del_cargo, compatibles, ya, fecha, nombres, recibidas_dias)
         # P-19.2: «Para que le lleguen más»: términos del mapa que el operador puede añadir al cargo (nunca solos).
         ampliar = []
-        if estado == "pendiente" and debe_ampliar(codigo, [conteo.get((str(e["id"]), pid), 0) for e in dias],
-                                                  max(MINIMO_POR_PERFIL, int(p.meta_diaria or 0))):
+        if estado == "pendiente" and debe_ampliar(codigo, recibidas_dias, objetivo):
             try:
+                if titulos_ampliar is None:
+                    titulos_ampliar = _titulos_ampliar(todas)
                 if cargo.id not in candidatos_ampliar:
-                    candidatos_ampliar[cargo.id] = _candidatos_ampliar(raw, base, del_cargo)
+                    candidatos_ampliar[cargo.id] = []  # si falla, no se reintenta (ni se avisa) por cada persona
+                    candidatos_ampliar[cargo.id] = _candidatos_ampliar(raw, titulos_ampliar, del_cargo)
                 ampliar = ampliar_perfil(p, candidatos_ampliar[cargo.id], ya, fecha)
             except Exception as e:  # noqa: BLE001 - una propuesta que falla no tumba la cobertura
                 registro.aviso("servicio:ampliar-cargo", e)
