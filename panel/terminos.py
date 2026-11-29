@@ -173,6 +173,47 @@ def hermanos_del_cargo(cargo):
             if _base(x) not in propios and not any(normalizar.contiene_frase(_texto(x), e) for e in excluidos)]
 
 
+def propuestas_del_mapa(cargo):
+    """P-19.2 (decisión de Oscar, 29 nov): términos del mapa de cargos que el cargo aún no tiene, para PROPONER al
+    operador cuando a una persona no le llegan bastantes vacantes nuevas. Solo lee el mapa; nunca se añaden solos.
+    - los «similares» de su familia → `terminos_similares`;
+    - los «cercanos» de su familia → `terminos_cercanos`;
+    - los títulos exactos de las familias vecinas que ya listan a su familia como cercana → `terminos_cercanos`.
+    Su familia: donde el nombre del cargo es id, exacto o similar (el grado más fuerte, como `sugerir`) o, si no
+    está, donde lo son sus términos o su oficio base (`_contexto_propio`). Sin lo que ya tiene (sus términos y los
+    nombres que usa solos), sin portugués, sin lo que choca con un excluido y sin títulos de una sola palabra (dicen
+    demasiado poco). Devuelve ((término, campo, origen), …) con origen «similar», «cercano» o «vecina»."""
+    nombre = cargo.get("nombre") or ""
+    coincidencias = _familias_de(_base(nombre)) if _base(nombre) else []
+    mejor = min((n for n, _, _ in coincidencias), default=None)
+    suyas = [f for n, _, f in sorted(coincidencias, key=lambda x: x[:2]) if n == mejor]
+    if not suyas:
+        ids = _contexto_propio(_clave_cargo(cargo))[0]
+        suyas = [f for f in familias.mapa_base() if f["id"] in ids]
+    if not suyas:
+        return ()
+    propios = {_base(x) for x in [nombre, *(cargo.get("terminos_exactos") or []),
+                                  *(cargo.get("terminos_similares") or []), *(cargo.get("terminos_cercanos") or [])]}
+    propios |= {_base(x) for x, _ in hermanos_es(nombre)}
+    excluidos = [_texto(x) for x in cargo.get("terminos_excluidos") or [] if _texto(x)]
+    candidatos = [(x, "terminos_similares", "similar") for f in suyas for x in f.get("similares") or []]
+    candidatos += [(x, "terminos_cercanos", "cercano") for f in suyas for x in f.get("cercanos") or []]
+    ids_suyas = {f["id"] for f in suyas}
+    claves = {_base(nombre)} | {x for f in suyas for x in f["_titulos"]["exacto"]}
+    for g in familias.mapa_base():
+        if g["id"] not in ids_suyas and claves & set(g["_titulos"]["cercano"]):
+            candidatos += [(x, "terminos_cercanos", "vecina") for x in g.get("exactos") or []]
+    salida, vistos = [], set(propios)
+    for termino, campo, origen in candidatos:
+        clave = _base(termino) if isinstance(termino, str) else ""
+        if (not clave or clave in vistos or " " not in clave or en_portugues(termino)
+                or any(normalizar.contiene_frase(_texto(termino), e) for e in excluidos)):
+            continue
+        vistos.add(clave)
+        salida.append((termino, campo, origen))  # tal como está en el mapa (mayúsculas y tildes dan igual al comparar)
+    return tuple(salida)
+
+
 def sugerir(cargo, sesion=None, consultar_esco=True, definicion=None):
     """Nombres sugeridos para un cargo. `definicion` (contrato v50): sus términos y excluidos tal como están en el
     borrador, para decir qué nombres en español usa solos (`hermanos_es`) con la misma regla del motor."""

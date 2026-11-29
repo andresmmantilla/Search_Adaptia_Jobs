@@ -152,6 +152,25 @@ genéricas (LinkedIn, portales de empresas y remotas de Get on Board), con el do
 para perfiles con déficit (sección 8.2). Anotar el país y el motivo en el PR o en el informe, y revisar en «Qué hacer»
 si ampliar sus ubicaciones o modalidades le daría más.
 
+## 3c. «Para que le lleguen más»: ampliar el cargo (P-19.2)
+
+A veces una persona va corta porque, simplemente, no se publican bastantes vacantes nuevas de su cargo. Entonces, en
+**Historial → Cobertura por persona**, en su fila, aparece el bloque **«Para que le lleguen más»**.
+
+- **Cuándo aparece:** quedó bajo su meta en 3 o más de sus últimos 7 días y el motivo es el mercado («Pocas vacantes
+  nuevas en las fuentes» o «Aún no hay vacantes de este cargo»). Si el motivo es otro (tiene listas que aún no recibió,
+  enlaces por comprobar o un ajuste de su perfil), no aparece: para eso está «Qué hacer».
+- **Qué propone:** hasta 8 nombres de cargo que ya están en el mapa de cargos y que su cargo todavía no usa (oficios
+  muy parecidos y oficios vecinos). No inventa nada ni usa IA.
+- **Qué significan las cifras:** «+6» = 6 vacantes que ya están guardadas, le servirían (su lugar, su idioma, publicadas
+  hace menos de 30 días, enlace no cerrado) y nunca recibió. «Unas 0,2 al día» = cuántas le llegarían de media cada día.
+  Van de la que más suma a la que menos.
+- **El botón «Añadir al cargo»:** escribe ese nombre en el cargo (en «similares» si es casi el mismo oficio, en
+  «cercanos» si es un oficio vecino) y aplica los cambios: la próxima búsqueda ya lo usa. **Ojo:** vale para **todas**
+  las personas de ese cargo, no solo para esta. Si no convence, se quita editando el cargo en «Cargos y metas». Si
+  tienes otros cambios sin aplicar, el panel te pide aplicarlos o deshacerlos antes.
+- Nada de esto lo ve el cliente.
+
 ## 4. Qué hace cada componente
 
 | Componente | Función |

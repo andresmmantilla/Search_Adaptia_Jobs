@@ -84,6 +84,7 @@ function App() {
     aplicarPendientes,
     cambiar,
     aplicar,
+    anadirTermino,
   } = useConfiguracion(notify);
   const {
     results,
@@ -457,6 +458,7 @@ function App() {
               setRuns={setRuns}
               sesion={sesion}
               notify={notify}
+              onAnadirAlCargo={anadirTermino}
             />
           )}
         </main>
