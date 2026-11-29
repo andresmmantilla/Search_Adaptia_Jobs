@@ -17,7 +17,8 @@ PR que el código, y se actualiza la fecha de arriba. Un campo nuevo se escribe 
 **Palabras que se usan aquí:** *perfil* = un cliente + un cargo con sus condiciones · *meta* = vacantes al día de un
 perfil · *techo* = máximo de vacantes nuevas del día · *lote* = las vacantes elegidas del día · *bodega* = todo lo
 guardado de los últimos 30 días · *va corto* = está bajo su umbral de aviso · *umbral de aviso* = `cobertura.aviso_bajo` de
-`datos/config.yaml` (**10**, la meta) o la meta del perfil si es menor (min(meta, 10), `afinidad.umbral_aviso`; P-11.3b):
+`datos/config.yaml` (**10**, la meta) o la meta del perfil si es menor (min(meta, 10), `afinidad.umbral_aviso`; P-11.3b);
+para la **Comunidad**, siempre el umbral del rescate (`cobertura.rescate_bajo`, **5**; opción A de Oscar, 29 nov):
 bajo él el operador ve avisos de cobertura y la persona va primero en las prioridades (orden de comprobación de
 enlaces y de relectura, doble turno y lugares primero, «Por confirmar») · *umbral del rescate pagado* =
 `cobertura.rescate_bajo` (**5**): solo bajo él se gastan el refuerzo por perfil, Apify y los posts (las dos cifras son
@@ -633,8 +634,10 @@ puede comprobar (v50). Presupuestos en `datos/config.yaml`.
 - «Cobertura por persona» solo con lo medido, con «Qué hacer» por persona; nada se aplica solo (v37, v44). Un día
   cuenta como logrado con al menos el umbral de aviso (`cobertura.aviso_bajo`, **10**; antes 5): «cubierto», «Días
   con 10», «3 o más días seguidos…», la causa y «Cobertura limitada» usan esa cifra (P-11.3). **Con la meta del perfil
-  si es menor** (min(meta, 10), P-11.3b): quien tiene meta propia baja y la Comunidad (con su meta) salen «cubierto»
-  al cumplirla; cada fila trae su `umbral` y el panel muestra «hoy / su umbral». El conteo `perfiles_bajo_minimo` del
+  si es menor** (min(meta, 10), P-11.3b): quien tiene meta propia baja sale «cubierto» al cumplirla. La Comunidad
+  usa siempre 5 (`cobertura.rescate_bajo`; opción A de Oscar, 29 nov), aquí y en todas las prioridades (doble turno,
+  orden de comprobación, cola por necesidad, «Por confirmar»): recibe lo que sobra y no compite con los clientes que
+  van cortos; cada fila trae su `umbral` y el panel muestra «hoy / su umbral». El conteo `perfiles_bajo_minimo` del
   resumen del panel también. El del reporte de la Bodega (`entrega.roles`, público solo como total) se llama
   **`perfiles_bajo_rescate`** (P-11.3b; antes `perfiles_bajo_minimo`, que los lectores siguen aceptando en reportes
   guardados) y sigue con el umbral del rescate pagado, porque decide el refuerzo.
