@@ -586,6 +586,34 @@ puede comprobar (v50). Presupuestos en `datos/config.yaml`.
   `AVISO_GITHUB_USUARIO` (sin ella, sin mención), y lo cierra cuando todo vuelve a estar en orden. Si GitHub no deja
   abrir o comentar, la corrida queda en rojo. El texto es de lista blanca: frases fijas de 1 paso, cifras y fechas, nunca datos
   de clientes ni claves. No reintenta ni arregla nada: una Bodega en rojo sigue sin repetirse sola.
+- **Vigía según el plan y huecos sin aviso** (P-18.6, 29 nov):
+  - Los límites siguen la variable de repositorio `SUPABASE_PLAN` (`free` por defecto o si falta o es desconocida:
+    los más bajos; `pro`), en `inventario.PLANES`, que usan el Vigía y el inventario. **Free:** base 500 MB y Storage
+    1 GB. **Pro:** disco de 8 GB por proyecto (crece solo; se cobra lo que pase de 8 GB, USD 0,125/GB al mes) y
+    100 GB de Storage (se cobra el exceso, USD 0,0213/GB); con el tope de gasto («Spend Cap») activado, en vez de
+    cobrar se avisa y se limita. Fuentes, consultadas el 29 nov 2026:
+    https://supabase.com/docs/guides/platform/database-size,
+    https://supabase.com/docs/guides/platform/manage-your-usage/disk-size,
+    https://supabase.com/docs/guides/platform/manage-your-usage/storage-size y
+    https://supabase.com/docs/guides/platform/cost-control. Los avisos de Pro (`base_pro`, `storage_pro`) dicen el
+    límite real y «empieza a cobrar el exceso»; los umbrales siguen en 80 % y 95 %.
+  - El Reloj pide el Vigía a cualquier hora si en 48 h no terminó bien ninguno en la rama principal
+    (`arranque.vigia_atrasado`, hasta 3 veces al día, nunca con uno en marcha) y deja un aviso en su registro; si no
+    puede leer la lista o pedirlo, también lo anota. Si el Vigía no logra abrir ni comentar el issue termina en rojo:
+    GitHub manda el correo «Run failed» de sus horarios a quien activó el flujo por última vez (en el traspaso, Andrés).
+  - Fuente en cero (`de_fuentes`): una fuente del reporte público `datos/salud_bodega.json` que informa `avisos` y da
+    0, sin `error`, en 3 búsquedas completas seguidas (cada una cuenta una vez por `ejecucion_id`; no cuentan capturas,
+    búsquedas profundas, «Buscar ahora» para quien falta ni AVERÍAs; `omitida`, `busquedas` 0, `error`, `bloqueada` o
+    todas las búsquedas fallidas dejan la cuenta igual; más de 0 la vuelve a cero). El Vigía lee una vez al día el
+    último reporte, así que el aviso llega hacia el tercer día. La cuenta vive en la caché de Actions (`vigia-fuentes.json`: nombres y cifras). El nombre solo sale si es un
+    texto escrito entre comillas en `buscador/` (`fuentes_fijas`) y encaja en un patrón corto; el aviso no es urgente.
+  - Caducidades nuevas: la clave antigua `service_role` de Supabase (retiro «a principios de 2027», sin día exacto,
+    https://supabase.com/docs/guides/api/api-keys: se toma el 2027-01-01) solo avisa si `SUPABASE_SECRET_KEY` no es
+    una `sb_secret_…` (`si: clave_supabase_antigua`; se mira el principio, nunca se imprime), y
+    `GITHUB_ACCIONES_TOKEN` el 2027-12-01 (Andrés la crea el 1 dic 2026 con caducidad de un año; GitHub además revoca
+    un token sin uso en un año). Una línea con un valor que su plantilla no usa sale como la genérica.
+  - El egress de Supabase no se mide (haría falta una clave nueva de la cuenta): `docs/SI_ALGO_FALLA.md#egress` dice
+    dónde mirarlo (Free 5 GB, Pro 250 GB al mes).
 
 ## 15. Panel
 

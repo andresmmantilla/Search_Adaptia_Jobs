@@ -26,8 +26,8 @@ es su respaldo) mira, sin buscar nada ni escribir en la base:
 | Qué mira | Cuándo avisa |
 |---|---|
 | Bodega nocturna, Captura horaria, Reloj y Copia semanal en `main` | La última terminó en rojo (Captura: 2 seguidas; Reloj: 3), lleva demasiado sin terminar bien (Bodega 30 h, Captura 6 h, Reloj 3 h, Copia 8 días) o el flujo está desactivado (p. ej. por los 60 días sin actividad) |
-| Tamaño de la base (`pg_database_size`) | 80 % de 500 MB (aviso) y 95 % (urgente) |
-| Copias en el bucket `respaldos` | 80 % y 95 % de 1 GB |
+| Tamaño de la base (`pg_database_size`) | 80 % de 500 MB (aviso) y 95 % (urgente). Con Pro, el límite es el de `SUPABASE_PLAN` (`pro`: 8 GB; P-18.6) |
+| Copias en el bucket `respaldos` | 80 % y 95 % de 1 GB. Con Pro, el límite es el de `SUPABASE_PLAN` (`pro`: 100 GB; P-18.6) |
 | Archivo más grande de la rama `publicado` | 80 % y 95 % de los 100 MB por archivo de GitHub |
 | Días sin commits en `main` | 30 días (urgente a los 50): GitHub apaga los horarios de un repo público a los 60 |
 | `datos/caducidades.yaml` | Fin de soporte 180 días antes; claves 30 días antes; urgente si ya caducó |
@@ -342,7 +342,8 @@ Para `traspaso`, usar la URL y la Secret key del **destino** (después del trasp
 `traspaso.yml` NO sirve: hace un corte nuevo de la base actual) en un destino aislado vacío con el esquema ya preparado
 y `SUPABASE_BACKUP_KEY`, siguiendo el ensayo de abajo. Si el resumen de la copia semanal avisa de que la
 próxima copia podría no caber (el bucket más una copia nueva pasa de 800 MB), decidir esa misma semana entre pasar a
-Pro o guardar menos copias (`CONSERVAR` en `buscador/almacen_respaldos.py`). Si se llega al 1 GB, la subida falla y
+Pro o guardar menos copias (`CONSERVAR` en `buscador/almacen_respaldos.py`); con Pro, el límite del Vigía es el de
+`SUPABASE_PLAN` (100 GB, P-18.6). Si se llega al 1 GB del plan gratuito, la subida falla y
 la poda no corre: borrar a mano en Storage la carpeta semanal más vieja con manifiesto (nunca la más nueva de cada
 tipo) y relanzar. Si la que falla es la de «Preparar Supabase», la migración no se aplica y la captura queda en rojo
 hasta liberar espacio y relanzar.

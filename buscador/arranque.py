@@ -9,7 +9,8 @@ hoy?», leyendo el registro de entregas (trabajo/metricas_entrega.json: solo fec
   espera con el temporizador del entorno `reloj`, pide el siguiente y lanza lo que toque. `--reloj` imprime
   actuar/seguir/captura/diaria; `--reloj-vivo` imprime revivir=true/false para quien deba reanudar la cadena;
 - el «Vigía de avisos» (P-13.1, vigia.yml; no es el vigía de la captura horaria): `--avisos` imprime avisos=true/false
-  para que el Reloj lo pida una vez al día;
+  para que el Reloj lo pida una vez al día, y atrasado=true/false (P-18.6): si lleva más de 2 días sin terminar bien,
+  el Reloj lo pide a cualquier hora y deja un aviso en su registro, para que el silencio nunca parezca «todo bien»;
 - P-18.1 (29 nov): el Reloj pide también la SEGUNDA pasada (bodega.yml con `pasada=segunda`, que `--horario`/`--pasada`
   decide con la misma regla que el horario de las 8:30), el respaldo de borradores (mensajes.yml) y la copia semanal
   (respaldo.yml): sus horarios también llegan con horas de retraso. Un horario tardío ya no trabaja fuera de su ventana;
@@ -40,6 +41,7 @@ SEGUNDA_HASTA = (12, 0)
 ESPERA_MINIMA = 20       # minutos; un relevo que esperó menos corre en un entorno sin temporizador: no sigue
 CADA_CAPTURA = 55        # minutos entre capturas horarias (el relevo llega cada 30)
 AVISOS_DESDE = (10, 30)  # Vigía de avisos (P-13.1): la Bodega de las 6:30 y su segunda pasada ya terminaron
+VIGIA_ATRASO = 48        # horas (P-18.6): un Vigía de avisos que no termina bien en 2 días se pide a cualquier hora
 MAX_PEDIDAS = 3          # veces que el Reloj pide la búsqueda diaria en un día si GitHub la cancela en la cola
 MENSAJES_DESDE = (10, 15)  # respaldo de borradores (mensajes.yml), su hora de siempre
 # Copia semanal (respaldo.yml): su horario es el domingo a las 5:41 de Bogotá y llega hasta ~12 h tarde (17:41), así
@@ -460,6 +462,26 @@ def toca_vigia(vigias, rama, ahora=None):
     return toca_flujo(vigias, rama, ahora, desde=AVISOS_DESDE, nombre="el Vigía de avisos")
 
 
+def vigia_atrasado(vigias, rama, ahora=None):
+    """P-18.6: ¿lleva el Vigía de avisos más de `VIGIA_ATRASO` horas sin terminar bien en la rama principal? Sin Vigía
+    nadie se entera de nada y el silencio parece «todo bien». Devuelve (pedir, atrasado, motivo): `pedir` si está
+    atrasado, no hay uno en marcha y hoy no se pidió ya `MAX_PEDIDAS` veces (si falla siempre, no se insiste sin fin).
+    Una lista que no se puede leer no se da por buena: atrasado=None (no se sabe) y no se pide a ciegas."""
+    ahora = ahora or datetime.now(timezone.utc)
+    lista = _de_la_rama(vigias, rama)
+    if lista is None:
+        return False, None, "No se pudo leer la lista del Vigía de avisos: no se sabe si está corriendo."
+    desde = ahora - timedelta(hours=VIGIA_ATRASO)
+    if any(c.get("conclusion") == "success" and (_instante(c.get("createdAt")) or desde) > desde for c in lista):
+        return False, False, "El Vigía de avisos terminó bien en los últimos 2 días."
+    if any(_activa(c) for c in lista):
+        return False, True, "El Vigía de avisos lleva más de 2 días sin terminar bien; hay uno en marcha."
+    if sum(c.get("event") == "workflow_dispatch" for c in _de_hoy(lista, ahora)) >= MAX_PEDIDAS:
+        return (False, True, "El Vigía de avisos lleva más de 2 días sin terminar bien y hoy ya se pidió varias "
+                "veces: hay que mirar sus corridas en rojo (docs/SI_ALGO_FALLA.md#vigia-callado).")
+    return True, True, "El Vigía de avisos lleva más de 2 días sin terminar bien: se pide ahora."
+
+
 def toca_mensajes(mensajes, diarias, rama, ahora=None):
     """Respaldo de borradores (mensajes.yml): una vez al día desde las 10:15 de Bogotá y sin una Bodega en marcha (la
     segunda pasada prepara los suyos; este va después)."""
@@ -575,7 +597,8 @@ def main(argv=None, ahora=None):
                       "diaria, segunda, reintento, anterior, captura_sin_diaria, mensajes, respaldo y "
                       "falta_temporizador")
     modo.add_argument("--reloj-vivo", metavar="RELOJES", help="JSON de gh run list de reloj.yml; imprime revivir=…")
-    modo.add_argument("--avisos", metavar="VIGIAS", help="JSON de gh run list de vigia.yml (Vigía de avisos); imprime avisos=true/false")
+    modo.add_argument("--avisos", metavar="VIGIAS", help="JSON de gh run list de vigia.yml (Vigía de avisos); imprime "
+                      "avisos=true/false y atrasado=true/false (P-18.6: más de 2 días sin terminar bien, o no se sabe)")
     ap.add_argument("--rama", default="", help="Rama principal (con --vigia, --avisos y el reloj; vacía = no lanza)")
     ap.add_argument("--corridas", default="", help="Con --horario: JSON de gh run list de bodega.yml (P-18.2: un "
                     "horario no trabaja si hoy ya terminó una en rojo; sin el archivo, como antes)")
@@ -588,9 +611,13 @@ def main(argv=None, ahora=None):
         print(f"revivir={_si(revivir)}")
         return
     if args.avisos is not None:
-        lanzar, motivo = toca_vigia(_leer_json(args.avisos), args.rama, ahora)
+        vigias = _leer_json(args.avisos)
+        lanzar, motivo = toca_vigia(vigias, args.rama, ahora)
         print(f"::notice::{motivo}", file=sys.stderr)
-        print(f"avisos={_si(lanzar)}")
+        pedir, atrasado, motivo_atraso = vigia_atrasado(vigias, args.rama, ahora)  # P-18.6
+        print(f"::{'warning' if atrasado is not False else 'notice'}::{motivo_atraso}", file=sys.stderr)
+        print(f"avisos={_si(lanzar or pedir)}")
+        print(f"atrasado={_si(atrasado is not False)}")
         return
     dia = leer_dia(args.trabajo, hoy_bogota(ahora))
     if args.reloj is not None:

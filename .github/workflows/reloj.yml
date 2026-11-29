@@ -134,15 +134,27 @@ jobs:
       - name: Pedir el Vigía de avisos
         # P-13.1: una vez al día desde las 10:30 de Bogotá (buscador/arranque.py, toca_vigia). Va al final y no pone
         # el relevo en rojo: la cadena ya siguió y un tropiezo aquí lo cubre el horario propio de vigia.yml.
+        # P-18.6: si el Vigía lleva más de 2 días sin terminar bien (vigia_atrasado) se pide a cualquier hora, y si no
+        # se puede comprobar o pedir queda un aviso en este registro: el silencio del Vigía nunca pasa por «todo bien».
         if: steps.decidir.outputs.actuar == 'true'
         continue-on-error: true
         env:
           RAMA: ${{ steps.decidir.outputs.rama }}
         run: |
           lista="$RUNNER_TEMP/vigias.json"
-          gh run list --workflow vigia.yml --limit 20 --json databaseId,status,conclusion,createdAt,event,headBranch > "$lista" || exit 0
-          if python3 -m buscador.arranque --avisos "$lista" --rama "$RAMA" | grep -qx 'avisos=true'; then
-            gh workflow run vigia.yml --ref "$RAMA" || echo "::warning::No se pudo pedir el Vigía de avisos."
+          if ! gh run list --workflow vigia.yml --limit 20 --json databaseId,status,conclusion,createdAt,event,headBranch > "$lista"; then
+            echo "::warning::No se pudo leer la lista del Vigía de avisos: no se sabe si está corriendo."
+            exit 0
+          fi
+          salida=$(python3 -m buscador.arranque --avisos "$lista" --rama "$RAMA")
+          if printf '%s\n' "$salida" | grep -qx 'avisos=true'; then
+            if ! gh workflow run vigia.yml --ref "$RAMA"; then
+              if printf '%s\n' "$salida" | grep -qx 'atrasado=true'; then
+                echo "::error::El Vigía de avisos lleva más de 2 días sin terminar bien y no se pudo pedir (¿está desactivado?)."
+              else
+                echo "::warning::No se pudo pedir el Vigía de avisos."
+              fi
+            fi
           fi
       - name: Pedir los borradores y la copia semanal
         # P-18.1: como el Vigía, al final y sin poner el relevo en rojo; un tropiezo lo cubren sus horarios propios.
