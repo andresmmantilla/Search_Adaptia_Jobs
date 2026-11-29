@@ -208,8 +208,8 @@ def _noches(familia, personas, dias, presupuesto, cliente_clase=None):
     for d in range(dias):
         hoy = f"2026-11-{10 + d:02d}"
         cliente = (cliente_clase or ClienteVacio)()
-        _con_personas(personas, lambda: ct.buscar(cliente, [familia], [("CO", "Colombia"), ("MX", "México")], estado,
-                                                  presupuesto, hoy=hoy, max_fichas=0))
+        _con_personas(personas, lambda c=cliente, h=hoy: ct.buscar(c, [familia], [("CO", "Colombia"), ("MX", "México")],
+                                                                   estado, presupuesto, hoy=h, max_fichas=0))
         por_noche.append({k for k, v in estado.items() if "#" not in k and not k.startswith("~") and v == hoy})
     return por_noche
 
