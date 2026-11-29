@@ -151,3 +151,31 @@ def test_cargo_tras_la_palabra_que_anuncia():
 def test_gana_el_cargo_que_aparece_primero():
     texto = "Estamos contratando QA Analyst para trabajar junto al Product Designer. Remoto."
     assert pa.cargo_de(texto, VALIDAS).lower() == "qa analyst"
+
+
+def test_cargo_en_la_linea_siguiente_a_la_que_anuncia():
+    texto = "🚀 Novedades del equipo\n¡Estamos contratando!\nProduct Designer\nRemoto desde Colombia."
+    assert pa.cargo_de(texto, VALIDAS) == "Product Designer"
+
+
+@pytest.mark.parametrize("texto", [
+    "Oportunidad laboral 💼\nProduct Designer | Remoto | Colombia\nEnvía tu CV por DM.",
+    "¡Únete a nuestro equipo de diseño!\n\nProduct Designer\nRemoto desde Colombia.",
+])
+def test_cargo_que_abre_la_linea_tras_la_que_anuncia(texto):
+    assert pa.cargo_de(texto, VALIDAS) == "Product Designer"
+
+
+def test_explore_sin_hiring_no_es_lista():
+    v, motivo = _vacante("Ready to explore new opportunities? Join us as Product Designer, remote Colombia. Apply via DM.")
+    assert motivo == "" and v["titulo"] == "Product Designer"
+
+
+def test_expansion_de_la_empresa_a_latam_no_es_la_region_de_la_vacante():
+    v, motivo = _vacante("We are expanding to Latin America! We're hiring a Product Designer. Apply via DM." + RELLENO)
+    assert motivo == "" and v["ubicacion"] != pa.REGION_LATAM
+
+
+def test_a_cargo_de_no_anuncia_el_cargo():
+    texto = "Novedades del equipo\nLa persona estará a cargo del Product Designer junior.\nRemoto desde Colombia."
+    assert pa.cargo_de(texto, VALIDAS) == ""

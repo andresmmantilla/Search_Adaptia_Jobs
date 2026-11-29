@@ -472,8 +472,7 @@ puede comprobar (v50). Presupuestos en `datos/config.yaml`.
   (v28, v49). **Un post «remoto» sin región** también queda «ubicación sin confirmar» (antes se descartaba como
   «elegibilidad regional por confirmar»: 8 de 23 el 28 nov), pero solo si dice remoto sin negarlo y no nombra ningún
   país (de cualquier parte, también dicho sin nombrarlo: P-20.1), región, zona horaria, restricción de residencia,
-  oficina ni presencialidad: ante cualquier
-  duda, no. Si nombra un país, se evalúa con él como cualquier post. Las pistas de dónde está la empresa no se usan
+  oficina ni presencialidad: ante cualquier duda, no. Si nombra un país, se evalúa con él como cualquier post. Las pistas de dónde está la empresa no se usan
   para él (no dicen a quién contrata en remoto) y, si la ficha enlazada dice la región, manda eso. A un post «sin
   confirmar» la modalidad solo se le perdona si no la dice y la persona acepta remoto: **si el perfil no acepta
   remoto, no le llega** (y si el post dice remoto, presencial o híbrido, se compara como en cualquier vacante) (P-16.2).

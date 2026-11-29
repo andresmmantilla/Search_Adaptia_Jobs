@@ -172,8 +172,10 @@ _LATAM = r"(?:latam|latinoamerica|america latina|latin america)"
 _REGION_LATAM = re.compile(rf"\b(?:(?:remot[oa]|remote|en|para|todo|toda|desde|in|for|across|from|within|to)\s+"
                            rf"(?:el |la |toda |todo |all |the |de )?{_LATAM}|{_LATAM}\s+(?:100 )?(?:remot[oa]|remote))\b")
 _DE_LA_EMPRESA_LATAM = re.compile(r"\b(?:lider|lideres|presencia|clientes|operaciones|oficinas|mercados?|referente|"
-                                  r"expansion|empresas?|leader|leading|presence|clients|customers|operations|offices|"
-                                  r"markets?|companies)\b[a-z ]{0,12}$")
+                                  r"expansion|expandiendo|expandimos|crecimiento|creciendo|crecemos|llegamos|llegando|"
+                                  r"mayor|empresas?|leader|leading|presence|clients|customers|operations|offices|"
+                                  r"markets?|companies|expanding|expand|growing|growth|largest|biggest|launching)\b"
+                                  r"[a-z ]{0,12}$")
 REGION_LATAM = "Latinoamérica"
 
 
@@ -307,11 +309,20 @@ def texto_por_lineas(texto):
 
 def _zonas_del_cargo(t):
     """Tramos [inicio, fin) de `texto_por_lineas` donde un post nombra su cargo: la primera línea y, en cada línea,
-    lo que sigue a una palabra que anuncia la vacante."""
-    zonas = [(0, t.find("\n") if "\n" in t else len(t))]
+    lo que sigue a una palabra que anuncia la vacante. Si la palabra cierra su línea («¡Estamos contratando!» y el
+    cargo debajo), la zona sigue en la línea siguiente. Además, el comienzo de la línea que sigue a una que anuncia
+    («Oportunidad laboral 💼» / «Product Designer | Remoto») es un tramo de largo 0 (el cargo debe empezar ahí)."""
+    def fin_de_linea(desde):
+        fin = t.find("\n", desde)
+        return fin if fin >= 0 else len(t)
+    zonas = [(0, fin_de_linea(0))]
     for m in _ANUNCIA.finditer(t):
-        fin_linea = t.find("\n", m.end())
-        zonas.append((m.start(), min(m.end() + VENTANA_CARGO, fin_linea if fin_linea >= 0 else len(t))))
+        fin = fin_de_linea(m.end())
+        if fin < len(t):
+            zonas.append((fin + 1, fin + 2))  # solo un cargo que abre la línea siguiente
+            if not re.search(r"[a-z]", t[m.end():fin]):
+                fin = fin_de_linea(fin + 1)
+        zonas.append((m.start(), min(m.end() + VENTANA_CARGO, fin)))
     return zonas
 
 
@@ -351,7 +362,8 @@ def cargo_de(texto, familias_validas):
 
 
 # P-20.1: «Acme is hiring! Explore career opportunities…» sin un cargo concreto antes es una lista de vacantes.
-_EXPLORA = re.compile(r"\bexplore (?:\w+ ){0,3}(?:opportunities|openings|roles|positions|jobs|vacancies)\b")
+_EXPLORA = re.compile(r"\bhiring (?:\w+ ){0,3}(explore) (?:\w+ ){0,3}(?:opportunities|openings|roles|positions|jobs|"
+                      r"vacancies)\b")
 
 
 def contacto_de(item, texto):
@@ -387,7 +399,7 @@ def a_vacante(item, familias_validas, hoy=None, max_dias=30, empresas_pais=None)
         return None, "lista de vacantes de terceros"
     titulo, donde = _cargo_y_posicion(texto, familias_validas)
     explora = _EXPLORA.search(texto_por_lineas(texto))
-    if explora and not (titulo and donde < explora.start()):
+    if explora and not (titulo and donde < explora.start(1)):
         return None, "lista de vacantes de terceros"
     if not titulo:
         return None, "sin cargo del mapa"
@@ -424,7 +436,7 @@ def a_vacante(item, familias_validas, hoy=None, max_dias=30, empresas_pais=None)
     return {
         # P-20.1: todos los países que nombra («Open to: Argentina, …, México»), no solo los 3 primeros.
         "titulo": titulo, "empresa": empresa, "ubicacion": region or ", ".join(nombres.get(c, c) for c in nombrados),
-        "ubicacion_deducida": deducida, "ubicacion_sin_confirmar": sin_confirmar, "ubicacion_region": bool(region),
+        "ubicacion_deducida": deducida, "ubicacion_sin_confirmar": sin_confirmar, "ubicacion_region": region,
         "descripcion": texto[:15000], "fecha": fecha,
         "enlace": enlace.split("?")[0], "enlace_directo": "", "remoto": True if remoto else None, "fuente": NOMBRE,
         "contacto": contacto_de(item, texto),  # sin contacto puede servir si enlaza una ficha; un post solo no
@@ -445,10 +457,11 @@ def resolver_oferta(cliente, item, familias_validas, extra=(), maximo=1):
     fichas distintas (la lista de vacantes de un post, P-16.6)."""
     texto = str(_campo(item, "content", "text", "postText"))
     urls = re.findall(r"https?://[^\s<>\"']+", texto)
-    adjunta = [u for u in (oferta_adjunta_de(item),) if u]
-    urls = [*adjunta, *extra, *urls, str(_campo(item, "externalUrl", "article.url", "link.url"))]
+    adjunta = oferta_adjunta_de(item)
+    primeras = [adjunta, *extra] if adjunta else list(extra)
+    urls = [*primeras, *urls, str(_campo(item, "externalUrl", "article.url", "link.url"))]
     halladas, vistas = [], set()
-    for url in urls[:10 + len(extra) + len(adjunta)]:
+    for url in urls[:10 + len(primeras)]:
         url = url.rstrip(".,;:!?)")
         if not enlaces.es_linkedin(url):
             continue
@@ -672,7 +685,7 @@ def buscar_posts(cliente, actor, consultas, familias_validas, hoy, maximo=30, to
         if post:
             post.update(ubicacion_deducida=cruda["ubicacion_deducida"],
                         ubicacion_sin_confirmar=cruda["ubicacion_sin_confirmar"])
-            if (cruda["ubicacion_sin_confirmar"] or cruda.get("ubicacion_region")) and cruda["remoto"] is None:
+            if (cruda["ubicacion_sin_confirmar"] or cruda["ubicacion_region"]) and cruda["remoto"] is None:
                 post["modalidad"] = ""  # el post no dice la modalidad: no se supone presencial (ni remoto, P-20.1)
         from buscador import contrato
         motivo = "sin cargo del mapa" if not post else contrato.entregable_post(post)
