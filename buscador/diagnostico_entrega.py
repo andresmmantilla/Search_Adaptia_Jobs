@@ -71,16 +71,17 @@ LUGARES = {"modalidad diferente": "modalidad", "país sin elegibilidad confirmad
 LUGAR_OTRO = "otro"
 
 # P-19.1: por qué no pasa el idioma (el de la vacante, no el del perfil). «desconocido» es el idioma vacío de
-# `buscador.etiquetas.idioma`: casi siempre un aviso sin descripción leída (LinkedIn sin ficha). «otro» es cualquier
+# `buscador.etiquetas.idioma`: sin descripción leída (casi siempre: LinkedIn sin ficha), otra escritura o un texto en
+# el que ningún idioma gana con claridad. «otro» es cualquier
 # otro idioma que el perfil no acepta (portugués, alemán… y el español para quien solo acepta inglés).
 IDIOMA_INGLES, IDIOMA_DESCONOCIDO, IDIOMA_OTRO = "idioma_ingles", "idioma_desconocido", "idioma_otro"
 IDIOMAS = (IDIOMA_INGLES, IDIOMA_DESCONOCIDO, IDIOMA_OTRO)
 
 
 def categoria_idioma(idioma):
-    """El grupo fijo del idioma de una vacante que el perfil no acepta."""
-    idioma = str(idioma or "").strip().lower()
+    """El grupo fijo del idioma de una vacante que el perfil no acepta (el mismo valor crudo que compara el filtro)."""
     return IDIOMA_DESCONOCIDO if not idioma else IDIOMA_INGLES if idioma == "en" else IDIOMA_OTRO
+
 
 # Familias de fuente (texto fijo; el nombre de cada portal se reduce a una de estas). El orden importa: Apify antes
 # que LinkedIn.
@@ -193,13 +194,12 @@ def leer_catalogo(pedir):
             if not d.get("duplicada_de") and d.get("tipo") != "post"]
 
 
-def embudo(del_cargo, p, fecha, recibidas_antes, asignadas_hoy, por_fuente=None, ahora=None, dia_busqueda="",
-           idioma_por_fuente=None):
+def embudo(del_cargo, p, fecha, recibidas_antes, asignadas_hoy, por_fuente=None, ahora=None, dia_busqueda=""):
     """Cuántas vacantes del cargo pasan cada paso para el perfil `p`. `por_fuente` (opcional) acumula lo mismo por
     familia de fuente y para las que trajo Apify. El cuarto valor son las «nuevas de hoy»: llegan hasta «no recibida»
     y se vieron por primera vez el `dia_busqueda` (la fecha de la última búsqueda): el flujo diario del perfil.
-    El quinto (P-19.1), las que pasan el lugar y no el idioma, por grupo de `categoria_idioma`; `idioma_por_fuente`
-    (opcional) acumula lo mismo por familia de fuente."""
+    El quinto (P-19.1), las que pasan el lugar y no el idioma, por grupo de `categoria_idioma` (también en
+    `por_fuente`, con las claves de IDIOMAS)."""
     n, enlace, motivos_lugar, motivos_idioma = Counter(), Counter(), Counter(), Counter()
     nuevas = 0
 
@@ -220,8 +220,8 @@ def embudo(del_cargo, p, fecha, recibidas_antes, asignadas_hoy, por_fuente=None,
         if v.get("idioma") not in p.idiomas:
             motivo = categoria_idioma(v.get("idioma"))
             motivos_idioma[motivo] += 1
-            if idioma_por_fuente is not None:
-                idioma_por_fuente[v["_fuente"]][motivo] += 1
+            if por_fuente is not None:
+                por_fuente[v["_fuente"]][motivo] += 1
             continue
         paso(v, "idioma")
         if not evaluar(v, p, fecha)["compatible"]:
@@ -295,7 +295,7 @@ def calcular(fecha, cfg, cargos, catalogo, ejecuciones, conteo, metas, recibidas
         for info in r.get("perfiles") or []:
             if isinstance(info, dict) and info.get("perfil_id"):
                 dudas[str(info["perfil_id"])][tipo_duda(r.get("motivo"))] += 1
-    por_fuente, idioma_fuente = defaultdict(Counter), defaultdict(Counter)
+    por_fuente = defaultdict(Counter)
     enlace_total, lugar_total, idioma_total = Counter(), Counter(), Counter()
     filas = []  # (fila pública, datos solo para los totales: dirían la meta del perfil)
     for c in cfg.cargos:
@@ -318,8 +318,7 @@ def calcular(fecha, cfg, cargos, catalogo, ejecuciones, conteo, metas, recibidas
             antes = {str(x) for x in recibidas.get(pid, ())} - hoy_ids
             cliente = tipo == "cliente"
             pasos, enlace, lugares, nuevas, idiomas = embudo(
-                del_cargo, p, fecha, antes, hoy_ids, por_fuente if cliente else None, ahora, dia_busqueda,
-                idioma_fuente if cliente else None)
+                del_cargo, p, fecha, antes, hoy_ids, por_fuente if cliente else None, ahora, dia_busqueda)
             if cliente:
                 enlace_total.update(enlace)
                 lugar_total.update(lugares)
@@ -390,8 +389,8 @@ def calcular(fecha, cfg, cargos, catalogo, ejecuciones, conteo, metas, recibidas
         "enlace_sin_comprobar": {k: enlace_total.get(k, 0) for k in ENLACES},
         "lugar_motivos": dict(sorted(lugar_total.items(), key=lambda x: -x[1])),
         "idioma_motivos": {k: idioma_total.get(k, 0) for k in IDIOMAS},
-        "idioma_por_fuente": {k: {i: idioma_fuente[k].get(i, 0) for i in IDIOMAS}
-                              for k in FUENTES if k in idioma_fuente},
+        "idioma_por_fuente": {k: {i: por_fuente[k].get(i, 0) for i in IDIOMAS}
+                              for k in FUENTES if any(por_fuente.get(k, {}).get(i) for i in IDIOMAS)},
         "por_confirmar": {"pendientes": len(revisiones), "por_antiguedad_dias": {k: edades.get(k, 0)
                                                                                for k in ("0_2", "3_7", "8_o_mas")},
                           **{k: sum(d.get(k, 0) for d in dudas.values()) for k in DUDAS}},

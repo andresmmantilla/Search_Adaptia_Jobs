@@ -66,9 +66,8 @@ def test_embudo_cuenta_cada_paso_con_las_reglas_de_la_seleccion():
     cargo = _cargos(cfg)[str(p.cargo_id)]
     catalogo = [de._vacante(f) for f in CATALOGO]
     del_cargo = [v for v in catalogo if grado(v["titulo"], cargo, cercanos=True)[0]]
-    por_fuente, idioma_fuente = defaultdict(Counter), defaultdict(Counter)
-    pasos, enlace, lugares, nuevas, idiomas = de.embudo(del_cargo, p, FECHA, {"v2"}, {"v1"}, por_fuente, AHORA, FECHA,
-                                                        idioma_fuente)
+    por_fuente = defaultdict(Counter)
+    pasos, enlace, lugares, nuevas, idiomas = de.embudo(del_cargo, p, FECHA, {"v2"}, {"v1"}, por_fuente, AHORA, FECHA)
     assert pasos == {"cargo": 12, "lugar": 11, "idioma": 8, "requisitos": 7, "enlace": 2, "no_recibida": 1,
                      "asignada": 1}
     assert enlace == {"sin_turno": 1, "bloqueo": 1, "rechazada": 1, "vencida": 1, "solo_vista": 1}
@@ -76,8 +75,8 @@ def test_embudo_cuenta_cada_paso_con_las_reglas_de_la_seleccion():
     # P-19.1: lo que pasa el lugar y no el idioma, partido (suma lugar - idioma)
     assert idiomas == {"idioma_ingles": 1, "idioma_desconocido": 1, "idioma_otro": 1}
     assert sum(idiomas.values()) == pasos["lugar"] - pasos["idioma"]
-    assert idioma_fuente["LinkedIn"] == {"idioma_desconocido": 1}
-    assert idioma_fuente["Computrabajo"] == {"idioma_ingles": 1, "idioma_otro": 1}
+    assert por_fuente["LinkedIn"]["idioma_desconocido"] == 1 and por_fuente["LinkedIn"]["idioma"] == 0
+    assert por_fuente["Computrabajo"]["idioma_ingles"] == por_fuente["Computrabajo"]["idioma_otro"] == 1
     assert nuevas == 1  # v1: vista por primera vez el día de la búsqueda y no recibida antes
     assert de.embudo(del_cargo, p, FECHA, {"v2"}, {"v1"}, None, AHORA)[3] == 0  # sin fecha de búsqueda no se cuenta
     assert por_fuente["_apify"]["cargo"] == 1 and por_fuente["_apify"]["enlace"] == 0
@@ -85,7 +84,7 @@ def test_embudo_cuenta_cada_paso_con_las_reglas_de_la_seleccion():
 
 
 def test_categoria_idioma():
-    assert de.categoria_idioma("en") == "idioma_ingles" and de.categoria_idioma(" EN ") == "idioma_ingles"
+    assert de.categoria_idioma("en") == "idioma_ingles"
     assert de.categoria_idioma("") == de.categoria_idioma(None) == "idioma_desconocido"
     assert de.categoria_idioma("pt") == de.categoria_idioma("es") == "idioma_otro"  # «es» para quien solo acepta inglés
     perfil_en = _cfg().perfiles[0].model_copy(update={"idiomas": ["en"]})
