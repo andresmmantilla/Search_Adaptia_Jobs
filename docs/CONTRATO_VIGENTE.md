@@ -451,6 +451,16 @@ puede comprobar (v50). Presupuestos en `datos/config.yaml`.
   Apify, las que llegaron a un cliente («útiles»), perfiles que llegan a 5 gracias a ellas y USD por vacante útil. En
   los registros públicos, solo esos totales. Regla para decidir: **comprar Starter si los USD 5 llevaron a 5 a perfiles
   que si no se quedaban cortos, a un costo por vacante útil que Oscar acepte.**
+- **Reserva y medición de posts (P-20.4, 29 nov):** el actor de posts corre con el build fijado
+  `apify.build_publicaciones` (hoy `0.0.117`, la última del 27 nov, con la que se hicieron las pruebas en vivo del 29 nov;
+  vacío = la que Apify tenga por defecto; se cambia solo tras probar otra). Medido en vivo, Apify cobra USD 0,002 por
+  post, **USD 0,001 por cada consulta sin resultados** y USD 0,00005 de arranque, así que la reserva es 0,002 × posts +
+  0,001 × consultas + 0,01 por corrida (`costo_posts(n, consultas)`; con 12 consultas y 0,16 al día caben 69 posts, no
+  75). La medición 8.2 guarda además, por corrida y acumulado en el mes, `posts_dataset` (todos los posts del dataset,
+  que son los que se cobran, no solo los leídos), `consultas_sin_resultados` (solo si se leyó todo el dataset) y
+  `usd_eventos` (lo que costarían esos eventos) para compararlos con `usd_reportado`. Solo cifras. Si Apify dice
+  que el build fijado no existe (404), se repite una sola vez con el build por defecto, con una línea en el registro y
+  `build_respaldo: true` en la medición del día; ningún otro error se reintenta.
 - `Central.rpc` abre conexión nueva tras 120 s sin uso; una reserva ambigua no se reintenta sola (v51).
 - **Posts** de LinkedIn: solo como último recurso para perfiles bajo el umbral del rescate pagado (hoy 5), etiquetados
   «Post», después de las vacantes formales (al asignarlos, solo completan hasta el mínimo de 5 de la selección); filtro estricto contra basura; nunca van a `ofertas`, al cupo ni a `trabajo/`. Si enlazan una ficha formal

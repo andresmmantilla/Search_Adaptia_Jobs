@@ -28,7 +28,8 @@ SALUD_RESCATE, SALUD_POSTS = linkedin_apify.NOMBRE + " rescate", linkedin_apify.
 SALUD_APIFY = (SALUD_FUENTE, SALUD_PUBLICACIONES, SALUD_RESCATE, SALUD_POSTS)
 # Una vacante cuenta como «de Apify» si todas sus fuentes son de Apify (formales, ofertas desde el feed o posts).
 FUENTES_APIFY = {linkedin_apify.NOMBRE, publicaciones_apify.NOMBRE, publicaciones_apify.NOMBRE_FEED, vacante.FUENTE_POST}
-DE_CORRIDA = ("usd_reservado", "usd_reportado", "avisos", "corridas")
+DE_CORRIDA = ("usd_reservado", "usd_reportado", "avisos", "corridas", "posts_dataset", "consultas_sin_resultados",
+              "usd_eventos")
 DE_ASIGNACION = ("seleccion", "utiles", "perfiles_a_5")
 
 
@@ -39,17 +40,24 @@ def solo_apify(v):
 
 def de_corrida(salud):
     """Gasto y avisos de Apify de una corrida, desde su salud por fuente."""
-    total = dict.fromkeys(("usd_reservado", "usd_reportado", "avisos"), 0)
-    agotado = False
+    total = dict.fromkeys(("usd_reservado", "usd_reportado", "avisos", "posts_dataset", "consultas_sin_resultados",
+                           "usd_eventos"), 0)
+    agotado = respaldo = False
     for nombre in SALUD_APIFY:
         s = (salud or {}).get(nombre) or {}
         total["usd_reservado"] += float(s.get("usd_reservado") or 0)
         total["usd_reportado"] += float(s.get("usd_reportado") or 0)
         total["avisos"] += sum(int(s.get(k) or 0) for k in ("avisos", "vacantes", "fichas_formales", "posts"))
+        for k in ("posts_dataset", "consultas_sin_resultados", "usd_eventos"):  # P-20.4
+            total[k] += float(s.get(k) or 0)
+        respaldo = respaldo or bool(s.get("build_respaldo"))  # P-20.4
         agotado = agotado or bool(s.get("credito_agotado"))
     total["usd_reservado"] = round(total["usd_reservado"], 6)
     total["usd_reportado"] = round(total["usd_reportado"], 6)
-    return dict(total, credito_agotado=agotado)
+    total["usd_eventos"] = round(total["usd_eventos"], 6)
+    total["posts_dataset"] = int(total["posts_dataset"])
+    total["consultas_sin_resultados"] = int(total["consultas_sin_resultados"])
+    return dict(total, credito_agotado=agotado, **({"build_respaldo": True} if respaldo else {}))
 
 
 def leer(trabajo, hoy):
@@ -72,9 +80,11 @@ def anotar_corrida(trabajo, hoy, corrida):
     """Suma el gasto y los avisos de esta corrida al día (varias corridas al día se suman)."""
     datos = leer(trabajo, hoy)
     dia = datos["por_dia"].setdefault(hoy, {})
-    for k in ("usd_reservado", "usd_reportado", "avisos"):
+    for k in ("usd_reservado", "usd_reportado", "avisos", "posts_dataset", "consultas_sin_resultados", "usd_eventos"):
         dia[k] = round(dia.get(k, 0) + corrida.get(k, 0), 6)
     dia["corridas"] = dia.get("corridas", 0) + 1
+    if corrida.get("build_respaldo"):  # P-20.4: el build fijado no existía; se usó el de Apify por defecto
+        dia["build_respaldo"] = True
     _guardar(trabajo, datos)
     return datos
 
@@ -92,7 +102,7 @@ def anotar_asignacion(trabajo, hoy, conteos):
 def del_mes(datos):
     dias = (datos or {}).get("por_dia") or {}
     total = {k: round(sum(float(d.get(k, 0)) for d in dias.values()), 6) for k in DE_CORRIDA + DE_ASIGNACION}
-    for k in ("avisos", "corridas") + DE_ASIGNACION:
+    for k in ("avisos", "corridas", "posts_dataset", "consultas_sin_resultados") + DE_ASIGNACION:
         total[k] = int(total[k])
     gasto = total["usd_reportado"] or total["usd_reservado"]
     total["usd_por_vacante_util"] = round(gasto / total["utiles"], 4) if total["utiles"] else None

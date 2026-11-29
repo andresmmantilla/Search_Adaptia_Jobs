@@ -798,7 +798,8 @@ def _correr(salida, modo, consulta, pais, hoy, prueba):
                         return publicaciones_apify.buscar_posts(Cliente(), cfg["apify"].get("actor_publicaciones", ""),
                                                                 consultas, validas, hoy, maximo=maximo_posts,
                                                                 control_gasto=control, max_dias=cfg["dias_maximos"],
-                                                                empresas_pais=empresas_pais, completador=completador)
+                                                                empresas_pais=empresas_pais, completador=completador,
+                                                                build=cfg["apify"].get("build_publicaciones") or None)
                 try:  # los posts traen el perfil o correo de quien publicó: solo van a Supabase, nunca a `trabajo/`
                     fase["motivo"] = "posts"
                     with tramo("Posts de LinkedIn"):
