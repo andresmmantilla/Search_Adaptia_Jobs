@@ -788,25 +788,33 @@ def _correr(salida, modo, consulta, pais, hoy, prueba):
             # Contrato v11 y P-16.2: posts de LinkedIn para quien sigue bajo el mínimo, con el crédito del día de Apify.
             maximo_posts = cfg["apify"].get("posts_rescate", 0)
             if maximo_posts > 0 and not prueba:
-                def buscar_posts(consultas, validas, empresas_pais=None):
-                    with tramo("Posts de LinkedIn: buscar", consultas=len(consultas)):
-                        return _buscar_posts(consultas, validas, empresas_pais)
+                def buscar_posts(consultas, validas, empresas_pais=None, region=False):
+                    with tramo("Posts de LinkedIn: buscar" + (" por región" if region else ""), consultas=len(consultas)):
+                        return _buscar_posts(consultas, validas, empresas_pais, region)
 
-                def _buscar_posts(consultas, validas, empresas_pais=None):
+                def _buscar_posts(consultas, validas, empresas_pais=None, region=False):
+                    # P-20.2: las consultas por región toman su parte fija del día (`posts_region_posts`, con
+                    # `posts_region_por_consulta` cada una); las de cargo, lo que quede, sin correr por migajas.
+                    opciones = ({"maximo": cfg["apify"].get("posts_region_posts", 70),
+                                 "por_consulta": cfg["apify"].get("posts_region_por_consulta", 20)} if region else
+                                {"maximo": maximo_posts,
+                                 "minimo_por_consulta": cfg["apify"].get("posts_minimo_por_consulta", 5)})
                     # P-16.6: completar gratis cada post con su ficha formal (enlace, catálogo o portal de la empresa).
                     with posts_completar.de_corrida(vacantes, hoy, trabajo, cfg["apify"]) as completador:
                         return publicaciones_apify.buscar_posts(Cliente(), cfg["apify"].get("actor_publicaciones", ""),
-                                                                consultas, validas, hoy, maximo=maximo_posts,
-                                                                control_gasto=control, max_dias=cfg["dias_maximos"],
+                                                                consultas, validas, hoy, control_gasto=control,
+                                                                max_dias=cfg["dias_maximos"],
                                                                 empresas_pais=empresas_pais, completador=completador,
-                                                                build=cfg["apify"].get("build_publicaciones") or None)
+                                                                build=cfg["apify"].get("build_publicaciones") or None,
+                                                                **opciones)
                 try:  # los posts traen el perfil o correo de quien publicó: solo van a Supabase, nunca a `trabajo/`
                     fase["motivo"] = "posts"
                     with tramo("Posts de LinkedIn"):
                         vacantes, salud[medicion_apify.SALUD_POSTS], posts_nuevos = refuerzo.rescate_posts(
                             vacantes, entregadas, hoy, entrega.config(), familias.mapa(), buscar_posts, incorporar,
                             iniciales=lote_previo.get("elegidas", {}) if lote_previo.get("fecha") == hoy else None,
-                            max_consultas=cfg["apify"].get("posts_consultas", 12))
+                            max_consultas=cfg["apify"].get("posts_consultas", 12),
+                            regiones=cfg["apify"].get("posts_region") or [])
                 except Exception as e:  # noqa: BLE001
                     salud[medicion_apify.SALUD_POSTS] = {"error": f"{type(e).__name__}: {e}"[:300]}
     if not prueba and not consulta and not vacantes and not retiradas:

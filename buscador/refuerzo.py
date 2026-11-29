@@ -192,17 +192,75 @@ def _intercalar(listas):
     return salida
 
 
+def consultas_region(regiones, perfiles):
+    """P-20.2 (decisión de Oscar, 29 nov): las consultas «por región» de `apify.posts_region` ([{idioma, region,
+    consulta}]) que hoy tocan: solo las de una región donde vive alguien de `perfiles` (los que van cortos) que acepta
+    remoto y habla ese idioma. `region` es una clave de datos/regiones_busqueda.yaml («latam», «europa»…) o un código
+    ISO («ES»). Son iguales para todos: la consulta es texto fijo de la configuración, nunca un dato de una persona."""
+    from panel.ejecutor import regiones_busqueda
+    zonas = regiones_busqueda()
+    salida = []
+    for r in regiones or []:
+        if not isinstance(r, dict):
+            continue
+        consulta, idioma = str(r.get("consulta") or "").strip(), r.get("idioma")
+        region = str(r.get("region") or "").strip()
+        miembros = set((zonas.get(region.lower()) or {}).get("miembros") or
+                       ([region.upper()] if len(region) == 2 and region.isalpha() else []))
+        if consulta and consulta not in salida and miembros and any(
+                p.get("vive_en") in miembros and "remoto" in (p.get("modalidades") or ())
+                and idioma in (p.get("idiomas") or ("es", "en")) for p in perfiles):
+            salida.append(consulta)
+    return salida
+
+
+# P-20.2: lo que se suma o se combina al juntar las estadísticas de la corrida por región y la de cargo.
+_CONTEOS = ("consultas", "publicaciones", "fichas_formales", "posts", "ubicacion_sin_confirmar", "usd_reservado",
+            "usd_reportado", "posts_dataset", "consultas_sin_resultados", "usd_eventos", "gasto_reservado_usd")
+_POR_MOTIVO = ("descartadas", "ubicacion_deducida", "detalle_elegibilidad", "completados")
+_MARCAS = ("credito_agotado", "clave_invalida", "build_respaldo")
+
+
+def _juntar(partes):
+    """Una sola estadística de varias corridas de posts: suma conteos y USD, suma los motivos y marca lo que pasó en
+    alguna. `omitida` solo queda si todas se omitieron."""
+    total = {}
+    for s in partes:
+        for k in _CONTEOS:
+            if isinstance(s.get(k), (int, float)) and not isinstance(s.get(k), bool):
+                total[k] = round(total.get(k, 0) + s[k], 6)
+        for k in _POR_MOTIVO:
+            for motivo, n in (s.get(k) or {}).items():
+                total.setdefault(k, {})[motivo] = total.get(k, {}).get(motivo, 0) + n
+        for k in _MARCAS:
+            if s.get(k):
+                total[k] = True
+        for k in ("error", "aviso"):
+            if s.get(k) and k not in total:
+                total[k] = s[k]
+    omitidas = [s.get("omitida") for s in partes]
+    if partes and all(omitidas):
+        total["omitida"] = " · ".join(dict.fromkeys(omitidas))
+    return total
+
+
 def rescate_posts(vacantes, entregadas, hoy, cfg_entrega, mapa, buscar_posts, incorporar, iniciales=None,
-                  max_consultas=12):
+                  max_consultas=12, regiones=None):
     """Contrato v11 (segunda parte) y P-16.2: el crédito de Apify va a los posts de LinkedIn (el mercado oculto) para
     los perfiles bajo el umbral del rescate. Primero quien hoy va en 0; después quien vive en un país sin fuente local;
     después el de más déficit. Cada persona aporta sus consultas (`consultas_de_perfil`) y se toman por turnos, una de
     cada una por vuelta, hasta `max_consultas`. Una ficha formal enlazada entra como vacante normal; un post sin ficha
     queda en la lista de posts (nunca en el inventario, el cupo ni `ofertas`). `buscar_posts(consultas, familias,
     empresas_pais)` devuelve (formales, posts, estadísticas). Devuelve (vacantes, estadísticas solo con conteos, posts
-    aptos)."""
+    aptos).
+    P-20.2: antes, las consultas «por región» que tocan (`consultas_region`), en su propia corrida
+    (`buscar_posts(..., region=True)`: toma su parte fija del ritmo del día); las de cargo van después con lo que
+    quede. Con consultas por región, las familias del filtro son las de todos los que van cortos para los posts (bajo
+    min(meta, 10), aunque ya pasen del umbral del rescate): un post pagado que sirve a otro cargo no se tira; el panel
+    lo asigna después con su regla de siempre (cargo, lugar, idioma, contacto). Quién hace gastar sigue siendo el
+    umbral del rescate."""
     from buscador import contrato, entrega
-    from panel.afinidad import RESCATE_BAJO
+    from panel.afinidad import RESCATE_BAJO, tope_posts
     elegidas, _ = entrega.elegir(vacantes, entregadas, hoy, cfg_entrega, iniciales=iniciales)
     deficit = entrega.deficit_por_perfil(elegidas, cfg_entrega["roles"], hoy)
     if not deficit:
@@ -220,11 +278,38 @@ def rescate_posts(vacantes, entregadas, hoy, cfg_entrega, mapa, buscar_posts, in
             validas.add(familia["id"])
             por_perfil.append(consultas_de_perfil(familia, p, hoy))
     consultas = _intercalar(por_perfil)[:max_consultas]
-    formales, posts, stats = buscar_posts(consultas, validas, publicaciones_apify.paises_por_empresa(vacantes))
+    region = consultas_region(regiones, [p for _, _, p in pedidos])
+    if region:
+        cortos = entrega.deficit_por_perfil(elegidas, cfg_entrega["roles"], hoy,
+                                            umbral=lambda p: max(RESCATE_BAJO, tope_posts(p.get("meta_diaria"))))
+        validas |= {f for rol in cfg_entrega["roles"] for p in rol.get("_perfiles") or [] if p["id"] in cortos
+                    for f in (rol.get("familias") or [])[:1] if f in por_id}
+    empresas_pais = publicaciones_apify.paises_por_empresa(vacantes)
+    formales, posts, partes, por_tipo = [], [], [], {}
+    for tipo, lista in (("region", region), ("cargo", consultas)):
+        if not lista:
+            continue
+        if tipo == "region":
+            f, p, stats = buscar_posts(lista, validas, empresas_pais, region=True)
+        elif partes and (partes[0].get("credito_agotado") or partes[0].get("clave_invalida")):
+            break  # sin crédito o con la clave rechazada, la de cargo tampoco correría
+        else:
+            f, p, stats = buscar_posts(lista, validas, empresas_pais)
+        vistos = {x.get("id") for x in posts}
+        # El mismo post en las dos corridas cuenta una vez.
+        p = [x for x in p if not contrato.entregable_post(x) and x.get("id") not in vistos]
+        formales += f
+        posts += p
+        partes.append(stats)
+        por_tipo[tipo] = {"consultas": 0 if stats.get("omitida") else int(stats.get("consultas") or len(lista)),
+                          "publicaciones": int(stats.get("publicaciones") or 0), "fichas_formales": len(f),
+                          "posts": len(p)}
     if formales:
         vacantes = incorporar(vacantes, formales)
-    posts = [p for p in posts if not contrato.entregable_post(p)]
-    return vacantes, {"perfiles_con_deficit": len(deficit), "perfiles_en_cero": len(en_cero), "consultas": len(consultas),
+    stats = _juntar(partes)
+    return vacantes, {"perfiles_con_deficit": len(deficit), "perfiles_en_cero": len(en_cero),
+                      "consultas": sum(t["consultas"] for t in por_tipo.values()) if region else len(consultas),
+                      **({"por_tipo": por_tipo} if region else {}),
                       **{k: v for k, v in stats.items() if k in ("publicaciones", "fichas_formales", "posts", "descartadas",
                                                                   "ubicacion_deducida", "ubicacion_sin_confirmar", "completados",
                                                                   "detalle_elegibilidad",

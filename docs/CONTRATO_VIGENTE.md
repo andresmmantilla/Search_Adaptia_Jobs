@@ -238,7 +238,9 @@ título al cargo · *Comunidad* = el cliente que es el grupo de WhatsApp.
   vacante que hoy aún no usa nadie solo entra mientras lote + añadidas no pasen del techo del día. Orden: lote → reutilización de vacantes de otros días que esa persona nunca recibió → rescate con toda
   la bodega (cargo, ubicación e idioma; 2 por empresa; enlace de 24 h) → ampliación como último recurso y **solo hasta 5**
   (`remota_cercana`, `empresa_4`; también al reutilizar y al rescatar: de 5 a la meta solo entra lo que cumple el
-  perfil, decisión de Oscar 27 nov) → posts. Comunidad y los posts se quedan en el mínimo de 5 (v11, v27, v36, v49).
+  perfil, decisión de Oscar 27 nov) → posts. La Comunidad se queda en el mínimo de 5; los posts completan hasta
+  min(su meta, `cobertura.posts_hasta` = 10), nunca menos de 5, y de 5 en adelante con el techo del día como lo demás
+  (P-20.2, Oscar 29 nov; antes, 5) (v11, v27, v36, v49).
 - **Las ampliadas van marcadas:** `remota_cercana` da a un perfil sin «remoto» (presencial o híbrido) las remotas que
   su primera fila (donde vive) aceptaría: abiertas a uno de sus países, mundiales o por su franja horaria; nunca una
   cerrada a otros países. El panel las marca «Ampliada: …» en la lista de Vacantes y en la ficha; el WhatsApp las
@@ -413,7 +415,7 @@ puede comprobar (v50). Presupuestos en `datos/config.yaml`.
   5/31: alcanza un mes de 31 días aunque el ciclo de Apify no empiece el día 1; con Starter, 0,61); `posts_rescate` =
   tope de posts por corrida (300): se piden los que caben en lo reservado del día (≈ USD 0,002 por post + 0,01 por
   corrida: **75 al día** con la cuenta gratis, 300 con Starter), sin tocar la cifra al cambiar de plan;
-  `posts_consultas` = consultas por corrida (12; cada una trae hasta posts ÷ consultas). Solo para perfiles bajo el
+  `posts_consultas` = consultas por cargo por corrida (12; cada una trae hasta posts ÷ consultas). Solo para perfiles bajo el
   umbral del rescate pagado (`cobertura.rescate_bajo`, hoy 5; sube a 10 al comprar Starter): **primero quien hoy va
   en 0**, después quien vive (o acepta oficina) en un país sin fuente local (la regla de la 8.1; Indeed cuenta como
   local), después el de más déficit. Una clave rechazada detiene la fuente y avisa. **Si Apify dice que el plan no
@@ -431,10 +433,29 @@ puede comprobar (v50). Presupuestos en `datos/config.yaml`.
   se lee después en el texto del post. Medido en vivo el 29 nov (diseño UX/producto, 12 corridas): con «remoto» la
   misma consulta trajo 6 posts en 7 días y sin él 10 en 2 días; los títulos con «ñ» entre comillas, 0 en 7 días; la
   forma anterior trajo 0 posts en 24 h; la nueva encontró 4 de los 6 posts de ejemplo de Oscar de esos 7 días.
-  **Nunca un país ni una ciudad:** remoto = de todo el mundo con los demás requisitos (decisión de Oscar, 28 nov), y así
-  la consulta no lleva datos de nadie (solo cargo, idioma y modalidad). Solo posts de las últimas 24 h (cada noche,
+  **Nunca un país ni una ciudad de una persona:** remoto = de todo el mundo con los demás requisitos (decisión de
+  Oscar, 28 nov), y así la consulta por cargo no lleva datos de nadie (solo cargo, idioma y modalidad). Solo posts de las últimas 24 h (cada noche,
   posts nuevos): el actor cobra cada post que devuelve, también los ya vistos, así que una ventana de 3 a 7 días
   pagaría los mismos posts varias veces sin sumar posts nuevos al día.
+- **Consultas por región (P-20.2, decisión de Oscar del 29 nov):** la consulta de posts **sí puede llevar una región**
+  («LATAM», «España»…) si eso trae más posts que sirven; nunca un país ni una ciudad de una persona, ni datos de nadie.
+  Medido el 29 nov: «(busca OR buscamos OR vacante OR oportunidad) "100% remoto" latam» dio 32 entregables de 98 posts
+  en 7 días; sin «latam», 5 de 50. Son pocas consultas **iguales para todos**, en `apify.posts_region`
+  (`[{idioma, region, consulta}]`; `region` = una clave de `datos/regiones_busqueda.yaml` o un código ISO como `ES`),
+  y cada corrida las pide **antes** de las de cargo, solo las de una región donde vive alguien que va corto (bajo el
+  umbral del rescate), acepta remoto y habla ese idioma. Hoy, LATAM: 4 en español («"100% remoto" latam», «"100%
+  remota" latam», «remoto latam», «remota latam USD», con las palabras de contratación) y 2 en inglés («remote LATAM»,
+  «remote "Latin America"»; la medida con «open to Colombia Mexico» no se usa porque nombra países). **Presupuesto:**
+  corren en su propia corrida con su parte fija del ritmo del día (`posts_region_posts` = 70 posts, `maxPosts`
+  `posts_region_por_consulta` = 20 cada una, alternando idiomas); las de cargo van después con lo que queda, por
+  turnos como siempre, y solo las que ese resto paga con al menos `posts_minimo_por_consulta` (5) posts cada una (si no
+  cabe ninguna, no corren ni reservan). Con la cuenta gratis (0,16 al día) las de región usan casi todo el día (0,156)
+  y las de cargo no corren; con Starter (0,61) el mismo código deja ≈ 0,45 para las de cargo. Con consultas por región,
+  las familias del filtro son las de **todos** los que van cortos para los posts (bajo min(meta, 10), aunque ya pasen
+  de 5): cada post se asigna después con la regla normal del panel (cargo, lugar, idioma, contacto); quién hace gastar
+  sigue siendo el umbral del rescate. Un mismo post traído por las dos corridas cuenta una vez. La medición 8.2 suma,
+  por corrida, por día y en el mes, `posts_por_tipo` (`region` / `cargo`: consultas, posts traídos, fichas formales y
+  posts aptos), solo cifras.
 - **Filtro de posts en español (P-19.6):** anuncian una contratación también «X busca un…», «X está buscando», «me
   encuentro en búsqueda de un…», «nueva vacante» y «oportunidad remota»; no ofrece un empleo quien busca empleo,
   trabajo, una oportunidad o un rol (en primera o tercera persona: «estoy en búsqueda activa de una nueva
@@ -475,11 +496,13 @@ puede comprobar (v50). Presupuestos en `datos/config.yaml`.
   `build_respaldo: true` en la medición del día; ningún otro error se reintenta.
 - `Central.rpc` abre conexión nueva tras 120 s sin uso; una reserva ambigua no se reintenta sola (v51).
 - **Posts** de LinkedIn: solo como último recurso para perfiles bajo el umbral del rescate pagado (hoy 5), etiquetados
-  «Post», después de las vacantes formales (al asignarlos, solo completan hasta el mínimo de 5 de la selección); filtro estricto contra basura; nunca van a `ofertas`, al cupo ni a `trabajo/`. Si enlazan una ficha formal
+  «Post», después de las vacantes formales (al asignarlos, completan hasta min(meta, `cobertura.posts_hasta` = 10),
+  nunca menos de 5, la Comunidad hasta 5; si no se pudo leer lo de hoy, hasta 5; P-20.2, antes 5); filtro estricto contra basura; nunca van a `ofertas`, al cupo ni a `trabajo/`. Si enlazan una ficha formal
   legible, se entrega esa ficha (v11).
 - Ubicación de posts por pistas (autor, prefijo, moneda, dominio, empresa, ficha enlazada). Un post sin pistas puede
-  completar el mínimo con «ubicación sin confirmar»; máximo 2 posts con país o modalidad perdonados por perfil al día
-  (v28, v49). **Un post «remoto» sin región** también queda «ubicación sin confirmar» (antes se descartaba como
+  completar con «ubicación sin confirmar»; máximo `cobertura.posts_sin_confirmar` = 4 posts con país o modalidad
+  perdonados por perfil al día (v28, v49; P-20.2, antes 2). Las reglas de cargo, lugar, idioma, contacto y fecha no se
+  relajan. **Un post «remoto» sin región** también queda «ubicación sin confirmar» (antes se descartaba como
   «elegibilidad regional por confirmar»: 8 de 23 el 28 nov), pero solo si dice remoto sin negarlo y no nombra ningún
   país (de cualquier parte, también dicho sin nombrarlo: P-20.1), región, zona horaria, restricción de residencia,
   oficina ni presencialidad: ante cualquier duda, no. Si nombra un país, se evalúa con él como cualquier post. Las pistas de dónde está la empresa no se usan

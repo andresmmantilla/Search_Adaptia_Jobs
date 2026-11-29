@@ -11,7 +11,7 @@ import yaml
 from buscador import bodega, entrega, familias, paises, normalizar
 from buscador import registro
 from panel.afinidad import (AMPLIACIONES, MINIMO_POR_PERFIL, TOPE_POSTS_SIN_CONFIRMAR, evaluar, evaluar_ampliada,
-                            evaluar_post, post_ubicacion, umbrales_aviso, zonas_del_perfil)
+                            evaluar_post, post_ubicacion, tope_posts, umbrales_aviso, zonas_del_perfil)
 from panel.acciones import CLAVE_PEDIDA, ENFOQUE_COMPLETO, ENFOQUE_FALTANTES, ENFOQUE_PEDIDO
 from panel import contenido
 from panel.modelos import Configuracion
@@ -747,13 +747,21 @@ def _rescatar(repo, cfg, fecha, completar, filas, fila, vacantes, operativos, re
 DIAS_POSTS = 2  # un post se comparte el día en que se leyó o el siguiente (su comprobación vale 24 h)
 
 
-def _posts(repo, cfg, fecha, estrictas, filas, fila, operativos, recibidas):
-    """Contrato v11 (segunda parte): a cada perfil que sigue bajo el mínimo se le asignan posts de LinkedIn del cargo,
-    solo hasta completar el mínimo. Cumplen sus filtros (los datos que el post no dice se admiten como «sin dato»,
-    igual que una ampliación) y esa persona nunca los recibió. No cuentan en el cupo ni van a `ofertas`."""
+def _posts(repo, cfg, fecha, estrictas, filas, fila, operativos, recibidas, completar=None):
+    """Contrato v11 (segunda parte): a cada perfil que sigue corto se le asignan posts de LinkedIn del cargo. Cumplen
+    sus filtros (los datos que el post no dice se admiten como «sin dato», igual que una ampliación) y esa persona nunca
+    los recibió. No cuentan en el cupo ni van a `ofertas`. P-20.2 (Oscar, 29 nov): completan hasta min(su meta,
+    `POSTS_HASTA`) (antes, el mínimo de 5) con `completar`: la Comunidad, o si no se pudo leer lo de hoy, sigue en 5, y
+    de 5 en adelante un post que hoy no usa nadie solo entra si cabe en el techo del día (como al completar). Sin
+    `completar`, hasta el mínimo, como antes."""
     from buscador import contrato, vacante as vacante_mod
+
+    def tope(p):
+        if completar is None:
+            return MINIMO_POR_PERFIL
+        return min(completar.objetivo(p), tope_posts(p.meta_diaria))
     bajos = [(c, p) for c in cfg.cargos if c.activo for p in cfg.perfiles_activos(str(c.id))
-             if estrictas.get(p.id, 0) < MINIMO_POR_PERFIL]
+             if estrictas.get(p.id, 0) < tope(p)]
     if not bajos:
         return 0
     desde = (datetime.fromisoformat(fecha) - timedelta(days=DIAS_POSTS)).date().isoformat()
@@ -779,7 +787,7 @@ def _posts(repo, cfg, fecha, estrictas, filas, fila, operativos, recibidas):
         vistas = vistas_por_perfil.setdefault(str(p.id), set())
         toleradas = 0  # contrato v49: posts a los que se les perdonó el país o la modalidad (sin confirmar o deducidos)
         for row in candidatos:
-            if estrictas.get(p.id, 0) >= MINIMO_POR_PERFIL:
+            if estrictas.get(p.id, 0) >= tope(p):
                 break
             afinidad, _ = grado(row["snapshot"]["titulo"], raw, cercanos=True)
             if row["vacante_id"] in vistas or not afinidad:
@@ -788,11 +796,16 @@ def _posts(repo, cfg, fecha, estrictas, filas, fila, operativos, recibidas):
             match, extra = evaluar_post(row["snapshot"], p, fecha), [{"tipo": "post"}]
             if not match["compatible"] or (match["tolerada"] and toleradas >= TOPE_POSTS_SIN_CONFIRMAR):
                 continue
+            if completar is not None and not completar.cabe(p, row["vacante_id"]):
+                continue  # P-20.2: de 5 a su tope, un post que hoy no usa nadie solo si cabe en el techo del día
             if marca:
                 extra.append({"post_ubicacion": marca, "pista": row["snapshot"].get("ubicacion_deducida", "")})
             toleradas += match["tolerada"]
             vistas.add(row["vacante_id"])
-            estrictas[p.id] = estrictas.get(p.id, 0) + 1
+            if completar is not None:
+                completar.anotar(p, row["vacante_id"])  # suma a `estrictas` y descuenta del techo
+            else:
+                estrictas[p.id] = estrictas.get(p.id, 0) + 1
             filas.append(fila(dict(row, match_grade=entrega.GRADO_CONTRATO.get(afinidad, "close")), p, str(cargo.id),
                               match["pruebas"], extra))
             añadidos += 1
@@ -933,7 +946,7 @@ def registrar(repo, version, fecha, reporte=None, reglas_info=None, vacantes=Non
                 registro.aviso("ejecutor:rescate-general", e)
         bodega.etapa(f"Asignadas {len(filas)}; completar con posts a quien va corto")
         try:
-            posts = _posts(repo, cfg, fecha, estrictas, filas, fila, operativos, recibidas)
+            posts = _posts(repo, cfg, fecha, estrictas, filas, fila, operativos, recibidas, completar)
         except Exception as e:  # noqa: BLE001 — los posts son el último recurso; nunca impiden registrar lo del día
             registro.aviso("ejecutor:334", e)
     aporte_apify = None

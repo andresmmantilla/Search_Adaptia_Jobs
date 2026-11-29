@@ -639,12 +639,28 @@ def ubicacion_en_enlaces(texto, titulo, maximo=2, obtener=None):
     return None
 
 
+def consultas_que_caben(libre, consultas, minimo_por_consulta):
+    """P-20.2: cuántas de `consultas` (las primeras, que son las de quien va más corto) se pueden pagar con `libre` USD
+    trayendo al menos `minimo_por_consulta` posts cada una. 0 = no vale la pena correr."""
+    caben = 0
+    for k in range(1, len(consultas) + 1):
+        if costo_posts(k * minimo_por_consulta, k) > float(libre) + 1e-9:
+            break
+        caben = k
+    return caben
+
+
 def buscar_posts(cliente, actor, consultas, familias_validas, hoy, maximo=30, token=None, control_gasto=None,
-                 max_dias=30, reloj=time.monotonic, empresas_pais=None, completador=None, build=None):
+                 max_dias=30, reloj=time.monotonic, empresas_pais=None, completador=None, build=None,
+                 por_consulta=None, minimo_por_consulta=0):
     """Contrato v11: posts para perfiles con déficit. Devuelve (fichas formales, posts, estadísticas). Un post que enlaza
     a una ficha formal se entrega como esa ficha; sin ficha, queda como post etiquetado (nunca en el cupo ni en
     `ofertas`). `completador` (P-16.6, `buscador.posts_completar.Completador`) busca gratis la ficha formal de cada
-    post antes de dejarlo como post. Las estadísticas solo traen conteos."""
+    post antes de dejarlo como post. Las estadísticas solo traen conteos.
+    P-20.2: `por_consulta` fija el `maxPosts` de cada consulta (las consultas por región: ≈ 20, su rendimiento); sin él,
+    cada una pide su parte de `maximo`. `minimo_por_consulta`: antes de reservar, se quitan las últimas consultas hasta
+    que lo que queda del ritmo del día pague al menos esos posts por consulta (si no cabe ninguna, no se corre ni se
+    reserva: lo que sobra tras las consultas por región no se gasta en migajas)."""
     from buscador import vacante
     inicio = reloj()
     token = token or os.environ.get("APIFY_TOKEN", "")
@@ -653,13 +669,19 @@ def buscar_posts(cliente, actor, consultas, familias_validas, hoy, maximo=30, to
     if not consultas or maximo <= 0:
         return [], [], {"omitida": "sin consultas o sin posts en el presupuesto"}
     control_gasto = control_gasto or Presupuesto({}, hoy)
+    if minimo_por_consulta > 0:
+        caben = consultas_que_caben(control_gasto.libre_hoy(), consultas, minimo_por_consulta)
+        if not caben:
+            return [], [], {"omitida": "no queda ritmo del día para estas consultas", **_sin_reserva(control_gasto)}
+        consultas = consultas[:caben]
     cargo = control_gasto.reservar(costo_posts(maximo, len(consultas)))
     if not cargo:
         return [], [], {"omitida": "presupuesto de Apify agotado", **_sin_reserva(control_gasto)}
     # P-16.2: `maximo` es un tope; lo que se pide es lo que cabe en lo reservado (el ritmo del día). Así el mismo
     # `posts_rescate` sirve con la cuenta gratis y con Starter, sin tocarlo. Apify nunca cobra más que `cargo`.
     maximo = posts_que_caben(cargo, maximo, len(consultas))
-    items, ejecucion = ejecutar(cliente, actor, entrada(actor, consultas, max(1, maximo // len(consultas)), hoy), token,
+    cada_una = min(int(por_consulta), maximo) if por_consulta else max(1, maximo // len(consultas))
+    items, ejecucion = ejecutar(cliente, actor, entrada(actor, consultas, cada_una, hoy), token,
                                 cargo, max_items=maximo, build=build, limite_segundos=180, contar=True)
     if ejecucion.get("credito_agotado"):
         return [], [], _sin_credito(control_gasto, ejecucion)

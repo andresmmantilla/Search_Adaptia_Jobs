@@ -246,19 +246,21 @@ def completar_cupo_por_empresa(elegidas, candidatas, cuantas):
     return elegidas
 
 
-def deficit_por_perfil(elegidas, roles, hoy):
+def deficit_por_perfil(elegidas, roles, hoy, umbral=None):
     """{perfil_id: cuántas le faltan para el umbral del rescate} con lo elegido (estricto o ampliado). Uso interno:
     nunca se escribe en reportes públicos; ahí solo van conteos por cargo. P-11.3: decide el rescate (refuerzo, Apify y
-    posts), así que usa `cobertura.rescate_bajo` de datos/config.yaml, no la cifra de los avisos."""
+    posts), así que usa `cobertura.rescate_bajo` de datos/config.yaml, no la cifra de los avisos. `umbral(perfil)`
+    (P-20.2, opcional) cambia la cifra por persona: p. ej. hasta dónde la completan los posts."""
     from panel.afinidad import RESCATE_BAJO, evaluar, evaluar_ampliada
     salida = {}
     for rol in roles:
         lista = elegidas.get(rol["id"], [])
         for p in rol.get("_perfiles") or []:
+            tope = umbral(p) if umbral else RESCATE_BAJO
             n = sum(1 for v, _ in lista if evaluar(v, p, hoy)["compatible"] or
                     (v.get("_ampliacion") and evaluar_ampliada(v, p, hoy, v["_ampliacion"])["compatible"]))
-            if n < RESCATE_BAJO:
-                salida[p["id"]] = RESCATE_BAJO - n
+            if n < tope:
+                salida[p["id"]] = tope - n
     return salida
 
 

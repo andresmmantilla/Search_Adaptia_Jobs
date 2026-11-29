@@ -105,12 +105,12 @@ def test_whatsapp_avisa_la_ubicacion_del_post():
     assert "ubicación deducida" in borradores._linea(1, dict(v, post_ubicacion="deducida"))
 
 
-def test_registrar_da_posts_sin_confirmar_solo_hasta_dos_y_marcados(cfg):
+def test_registrar_da_posts_sin_confirmar_solo_hasta_su_tope_y_marcados(cfg):
     p = cfg["perfiles"][0]
     p["modalidades"] = ["remoto"]
     with ejecutor.activar({"configuracion": cfg}, hoy()):
         posts = []
-        for n in range(4):
+        for n in range(6):
             item = _post(SIN_LUGAR + f" Referencia {n}.",
                          linkedinUrl=f"https://www.linkedin.com/posts/r_hiring-activity-73912345678901234{n:02d}")
             item["author"] = dict(item["author"], info=f"Talent Acquisition at Empresa {n}")
@@ -144,5 +144,5 @@ def test_registrar_da_posts_sin_confirmar_solo_hasta_dos_y_marcados(cfg):
             return []
     ejecutor.registrar(Repo(), {"revision": 1, "configuracion": cfg}, hoy())
     mias = [a for a in asignaciones if a["perfil_id"] == p["id"]]
-    assert len(mias) == 2  # tope diario de «sin confirmar» aunque vaya bajo 5
+    assert len(mias) == 4  # P-20.2: tope diario de «sin confirmar» (antes 2), aunque vaya corta
     assert all({"post_ubicacion": "sin_confirmar", "pista": ""} in a["explicacion"] for a in mias)

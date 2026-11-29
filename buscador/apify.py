@@ -87,6 +87,18 @@ class Control:
     def bloqueado(self):
         return bloqueado(self.estado, self.mensual)
 
+    def libre_hoy(self):
+        """P-20.2: lo que aún se podría reservar hoy según el último estado conocido (el del mes, el del día y el de la
+        corrida). Solo sirve para decidir cuántas consultas pedir: la reserva sigue mandando (la central puede dar
+        menos si otra corrida reservó entretanto)."""
+        if self.bloqueado:
+            return 0.0
+        estado = self.estado or {}
+        reservas = (estado.get("reservas") or {}) if estado.get("mes") in (None, self.hoy[:7]) else {}
+        usado = sum(float(v or 0) for v in reservas.values())
+        return max(0.0, min(self.mensual - usado, self.corrida - self.reservado,
+                            self.diario - float(reservas.get(self.hoy) or 0)))
+
 
 class Presupuesto(Control):
     def __init__(self, estado, hoy, mensual=5, corrida=3, guardar=None, diario=None):
