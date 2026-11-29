@@ -167,8 +167,9 @@ def test_cada_horario_de_bodega_tiene_su_pasada():
     assert arranque.HORARIOS == {PRINCIPAL: "primera", RESPALDO: "primera", "50 12 * * *": "primera",
                                  SEGUNDA: "segunda", SEGUNDA_RESPALDO: "segunda-respaldo"}
     pasos = flujo["jobs"]["bodega"]["steps"]
-    decidir = next(p for p in pasos if p.get("id") == "decidir")["run"]
-    assert '--horario "${{ github.event.schedule }}"' in decidir
+    decidir = next(p for p in pasos if p.get("id") == "decidir")
+    # El cron llega por variable de entorno (P-18.2: nada de `${{ }}` dentro del guion).
+    assert decidir["env"]["HORARIO"] == "${{ github.event.schedule }}" and '--horario "$HORARIO"' in decidir["run"]
     avisar = next(p for p in pasos if p.get("name") == "Avisar")
     assert "steps.decidir.outputs.ejecutar != 'false'" in avisar["if"]  # un respaldo que no trabaja no avisa
 

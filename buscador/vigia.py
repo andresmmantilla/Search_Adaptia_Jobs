@@ -44,7 +44,7 @@ import requests
 import yaml
 
 from buscador import almacen_respaldos, inventario, migraciones, supabase
-from buscador.arranque import BOGOTA, _instante, _leer_json
+from buscador.arranque import BOGOTA, MARCA_BUENA, _instante, _leer_json
 
 RAIZ = Path(__file__).resolve().parent.parent
 CADUCIDADES = RAIZ / "datos" / "caducidades.yaml"
@@ -105,6 +105,12 @@ PLANTILLAS = {
     "caduca": ("«{nombre}» caduca el {fecha} (faltan {dias} días).", "{paso}"),
     "caducado": ("«{nombre}» caducó el {fecha}.", "{paso}"),
     "no_medido": ("No se pudo comprobar {que}.", SOPORTE),
+    # P-18.2: la Bodega corrió con la última versión buena (`de_version_anterior`).
+    "version_anterior": ("La Bodega volvió a la versión anterior porque la nueva falló; el cliente sigue recibiendo "
+                         "vacantes.", "Hace falta que un desarrollador revise el último cambio."),
+    # P-18.2: la marca `ultima-buena` no existe o no se mueve aunque la Bodega termina bien (`de_marca`).
+    "marca_parada": ("La Bodega no está guardando su última versión buena: si un cambio la rompe, no podrá volver "
+                     "atrás sola.", "Llama a un desarrollador con el enlace de este issue."),
 }
 TEXTO_LIBRE = r"[A-Za-zÁÉÍÓÚÜÑáéíóúüñ0-9 .,;:()«»→_\-]{1,160}"  # sin @ ni «/»: ni correos ni enlaces
 
@@ -116,6 +122,7 @@ ANCLAS = {
     "flujo_rojo": "rojo-{flujo}", "flujo_parado": "parado-{flujo}", "flujo_desactivado": "desactivado-{flujo}",
     "base": "base", "storage": "storage", "publicado": "publicado", "commit": "commit",
     "caduca": "caduca-{clave}", "caducado": "caduca-{clave}", "no_medido": "no-medido-{que}",
+    "version_anterior": "version-anterior", "marca_parada": "version-buena-sin-marca",  # P-18.2
 }
 OTRO_AVISO = "otro-aviso"
 GENERICO = ("AVISO: el Vigía encontró algo que no sabe describir. Paso: " + SOPORTE
@@ -167,6 +174,39 @@ def de_corridas(clave, corridas, rama, ahora):
     if not buenas or (ahora - max(buenas)).total_seconds() > f.horas * 3600:
         return [Aviso("flujo_parado", f.urgente, flujo=clave, n=f.horas)]
     return []
+
+
+def de_version_anterior(corridas, ahora):
+    """P-18.2: una Bodega que el Reloj pidió con la versión anterior (`--ref ultima-buena`, GitHub la muestra con esa
+    rama) y terminó bien en las últimas `VENTANA_ROJO` horas. `corridas`: las de la API de GitHub (`head_branch`…)."""
+    desde = ahora - timedelta(hours=VENTANA_ROJO)
+    for c in corridas or []:
+        if not isinstance(c, dict):
+            continue
+        creada = _instante(c.get("created_at"))
+        if c.get("head_branch") == MARCA_BUENA and c.get("conclusion") == "success" and creada and creada > desde:
+            return [Aviso("version_anterior")]
+    return []
+
+
+DIAS_MARCA = 7  # P-18.2: una marca que no coincide con ninguna Bodega en verde de 7 días no se está moviendo
+
+
+def de_marca(marca, corridas, rama, ahora):
+    """P-18.2: la etiqueta `ultima-buena` (su commit, o None si no existe) debe ser el commit de alguna Bodega que
+    terminó bien en los últimos `DIAS_MARCA` días, de la rama principal o de la versión anterior. Si hubo Bodegas en
+    verde y ninguna tiene ese commit, la marca no se está moviendo: si un cambio rompe la Bodega, no habrá a dónde
+    volver. Sin Bodegas en verde en esos días no se dice nada (ese problema ya lo avisa «parado» o «rojo»)."""
+    desde = ahora - timedelta(days=DIAS_MARCA)
+    verdes = []
+    for c in corridas or []:
+        if not isinstance(c, dict):
+            continue
+        creada = _instante(c.get("created_at"))
+        if (c.get("head_branch") in (rama, MARCA_BUENA) and c.get("conclusion") == "success"
+                and creada and creada > desde):
+            verdes.append(c.get("head_sha"))
+    return [Aviso("marca_parada")] if verdes and marca not in verdes else []
 
 
 def de_flujos(flujos):
@@ -422,6 +462,22 @@ class GitHub:
     def cerrar(self, numero):
         self.pedir("PATCH", f"/issues/{numero}", json={"state": "closed", "state_reason": "completed"})
 
+    def bodegas_recientes(self):
+        """P-18.2: las últimas Bodegas de cualquier rama, con su commit: vigia.yml solo reúne las de la rama principal y
+        sin commit, y las que corren con la versión anterior salen con la etiqueta `ultima-buena` como rama."""
+        return self.pedir("GET", "/actions/workflows/bodega.yml/runs",
+                          params={"per_page": 100}).json().get("workflow_runs") or []
+
+    def marca_buena(self):
+        """P-18.2: el commit de la etiqueta `ultima-buena`, o None si no existe (también si alguien la creó anotada)."""
+        r = self.pedir("GET", f"/git/ref/tags/{MARCA_BUENA}", aceptar=(404,))
+        if r.status_code == 404:
+            return None
+        objeto = r.json().get("object") or {}
+        if objeto.get("type") == "tag":
+            objeto = self.pedir("GET", f"/git/tags/{objeto.get('sha')}").json().get("object") or {}
+        return objeto.get("sha")
+
 
 def avisar(github, texto, hay_avisos, nuevos, arroba=""):
     """Un solo issue abierto. Devuelve lo que hizo: «abierto», «comentado», «cerrado» o «nada».
@@ -452,9 +508,12 @@ def _texto(ruta):
         return None
 
 
-def revisar(carpeta, ahora=None, base=medir_base, storage=medir_storage, caducidades=CADUCIDADES):
+def revisar(carpeta, ahora=None, base=medir_base, storage=medir_storage, caducidades=CADUCIDADES, pedir_bodegas=None,
+            pedir_marca=None):
     """Todos los avisos de hoy. `carpeta` trae lo que reúne vigia.yml con `gh` (ver el flujo); `base` y `storage`
-    miden en bytes (en las pruebas, funciones falsas)."""
+    miden en bytes (en las pruebas, funciones falsas); `pedir_bodegas` y `pedir_marca` (P-18.2) dan las Bodegas
+    recientes de cualquier rama y el commit de la marca `ultima-buena`
+    (None = no se mira; si falla, solo se dice en el registro: el rojo de la Bodega ya se avisa por su lado)."""
     ahora = ahora or datetime.now(timezone.utc)
     hoy = ahora.astimezone(BOGOTA).date()
     carpeta, avisos = Path(carpeta), []
@@ -480,7 +539,20 @@ def revisar(carpeta, ahora=None, base=medir_base, storage=medir_storage, caducid
     except (OSError, yaml.YAMLError):
         datos = None
     avisos += de_caducidades(datos, hoy) if isinstance(datos, dict) else [Aviso("no_medido", que="caducidades")]
+    if pedir_bodegas is not None:
+        try:
+            bodegas = pedir_bodegas()
+            avisos += de_version_anterior(bodegas, ahora)
+            if pedir_marca is not None:
+                avisos += de_marca(pedir_marca(), bodegas, rama, ahora)
+        except Exception as e:  # noqa: BLE001 — nunca se cae ni imprime el error: solo su tipo
+            print(f"::warning::No se pudo mirar si la Bodega volvió a la versión anterior ({type(e).__name__}).",
+                  file=sys.stderr)
     return avisos, hoy
+
+
+def _api(sesion=None):
+    return GitHub(os.environ.get("GH_REPO", ""), os.environ.get("GH_TOKEN", ""), sesion)
 
 
 def main(argv=None, ahora=None, sesion=None, base=medir_base, storage=medir_storage, caducidades=CADUCIDADES):
@@ -490,7 +562,9 @@ def main(argv=None, ahora=None, sesion=None, base=medir_base, storage=medir_stor
                     "hoy (vigia.yml lo guarda en la caché de Actions). Sin él, unos avisos con el issue abierto se "
                     "comentan siempre.")
     args = ap.parse_args(argv)
-    avisos, hoy = revisar(args.datos, ahora, base=base, storage=storage, caducidades=caducidades)
+    avisos, hoy = revisar(args.datos, ahora, base=base, storage=storage, caducidades=caducidades,
+                          pedir_bodegas=lambda: _api(sesion).bodegas_recientes(),
+                          pedir_marca=lambda: _api(sesion).marca_buena())
     texto = componer(avisos, hoy)
     print(texto)
     destino = os.environ.get("GITHUB_STEP_SUMMARY")

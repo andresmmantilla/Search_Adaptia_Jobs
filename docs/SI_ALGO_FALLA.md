@@ -3,6 +3,9 @@
 Esta guía es para la persona que recibe los avisos del Vigía. No hace falta saber programar. Cada aviso del Vigía
 termina con «Qué hacer: docs/SI_ALGO_FALLA.md#…»: ese enlace te trae directo a su sección.
 
+Si acabas de recibir el proyecto, los pasos del día de la entrega están en
+[TRASPASO_PASO_A_PASO.md](TRASPASO_PASO_A_PASO.md); esta guía es para lo que pase después.
+
 Los nombres de los menús de GitHub, Supabase, Apify y Render pueden cambiar un poco con el tiempo. Si un botón no está
 exactamente donde dice, busca uno con un nombre parecido.
 
@@ -314,11 +317,30 @@ abajo.
 <a id="version-anterior"></a>
 ### La Bodega volvió a la versión anterior porque la nueva falló
 
-- **Qué significa:** un cambio reciente del código rompió la búsqueda y el sistema, solo, volvió a correr la última
-  versión que funcionó.
-- **¿Afecta al cliente?** No: sigue recibiendo sus vacantes.
+- **Qué significa:** un cambio reciente del código rompió la búsqueda. El sistema, solo, la repitió **una vez** con la
+  última versión que funcionó, y esa vez terminó bien.
+- **¿Afecta al cliente?** Casi nada: sigue recibiendo sus vacantes, solo que unas horas más tarde ese día.
+- **Cómo funciona el reintento:** cuando la búsqueda del día termina en rojo, el sistema la repite **una sola vez**
+  ese día, nunca dos. Si el fallo vino de un cambio de código, la repite con la versión anterior. Si no se puede
+  volver atrás sin riesgo (porque el cambio tocó la base de datos), o si el fallo no vino del código (un portal caído,
+  un tropiezo de GitHub o de Supabase), la repite con la versión de hoy. Si ese reintento también sale en rojo, ese
+  día no hay más intentos: verás el aviso [«Bodega nocturna» terminó en rojo](#rojo-bodega).
 - **El paso:** [llama a un desarrollador](#llamar-desarrollador) esta semana para que revise el último cambio. Mientras
-  no se arregle, las mejoras nuevas no se usan y, si un día no se puede volver atrás, la búsqueda quedará en rojo.
+  no se arregle, cada mañana la búsqueda falla primero y se repite después con la versión anterior (las vacantes
+  llegan más tarde), y las mejoras nuevas no se usan.
+
+<a id="version-buena-sin-marca"></a>
+### La Bodega no está guardando su última versión buena
+
+- **Qué significa:** cada vez que la búsqueda termina bien, el sistema apunta cuál fue la versión que funcionó (una
+  marca llamada `ultima-buena`). Ese apunte no existe o lleva más de 7 días sin actualizarse aunque la búsqueda sí
+  termina bien.
+- **¿Afecta al cliente?** Hoy no: sigue recibiendo sus vacantes. El riesgo es para el futuro: si un cambio rompe la
+  búsqueda, el sistema no podrá volver solo a la versión anterior y el cliente se quedaría sin vacantes ese día.
+- **El paso:** [llama a un desarrollador](#llamar-desarrollador) (no es urgente: esta semana). Pásale también el
+  enlace de la última corrida verde de «Bodega nocturna»: en ella, el paso «Marcar la última versión buena» dice por
+  qué no se pudo apuntar.
+- **No** crees, borres ni cambies tú la marca `ultima-buena` en GitHub.
 
 <a id="otro-aviso"></a>
 ### Cualquier otro aviso

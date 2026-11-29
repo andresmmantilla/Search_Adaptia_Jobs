@@ -9,6 +9,11 @@ name: Bodega nocturna
 # trabajan si el anterior no lo hizo (buscador/arranque.py): 7:15 y 7:50 de Bogotá para la de la mañana, 9:30 para
 # la segunda. La de las 6:30 tampoco repite si un respaldo ya la hizo. Además, la «Captura horaria» la lanza una vez si
 # hoy no corrió (trabajo «vigia»). Un respaldo que no trabaja no manda aviso, para no tapar un fallo anterior.
+# P-18.2 (29 nov, degradación elegante): cada búsqueda completa que termina COMPLETA o CORTA en la rama principal mueve
+# la etiqueta `ultima-buena` a su commit. Si la de hoy termina en AVERÍA con otro código, el Reloj pide el siguiente
+# intento con `--ref ultima-buena` (flujo y código de esa versión) salvo que desde ella cambiaran las migraciones o el
+# formato del estado privado (buscador/arranque.py). Por eso las entradas `modo`, `prueba` y `pasada` (con sus
+# opciones) no se quitan ni se renombran: el Reloj de hoy las manda también a la versión anterior.
 # Aviso opcional: secreto AVISO_NOCTURNA_URL (ping de Healthchecks u otro servicio similar).
 #   modo "inicial": olvida la rotación y pide 30 días a cada combinación (para la primera vez o tras un cambio grande)
 #   prueba: presupuestos mínimos (unos 5 minutos), para comprobar que todo funciona
@@ -36,13 +41,14 @@ on:
         options: [completo, faltantes, pedido]
         default: completo
       pasada:
-        description: "manual: trabaja siempre; segunda: la pide el Reloj (P-18.1) y solo trabaja con la regla de la segunda pasada"
+        description: "manual: trabaja siempre; segunda: la pide el Reloj (P-18.1) y solo trabaja con la regla de la segunda pasada; reintento: la pide el Reloj tras una búsqueda en rojo (P-18.2) y sigue la regla de la primera"
         type: choice
-        options: [manual, segunda]
+        options: [manual, segunda, reintento]
         default: manual
 
 permissions:
   contents: write
+  actions: read # P-18.2: «Decidir» mira si hoy ya terminó una Bodega en rojo (solo lectura de corridas)
 
 concurrency:
   group: publicar
@@ -77,12 +83,31 @@ jobs:
         id: decidir
         env:
           PASADA: ${{ inputs.pasada }}
+          HORARIO: ${{ github.event.schedule }}
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
         run: |
           # Cada horario dice qué pasada es en buscador/arranque.py (HORARIOS); vacío = a mano, que siempre trabaja.
           # P-18.1: lo pedido con `pasada=segunda` (el Reloj) decide con la misma regla que el horario de las 8:30.
-          python -m buscador.arranque --trabajo salida/trabajo --horario "${{ github.event.schedule }}" \
-            --pasada "$PASADA" >> "$GITHUB_OUTPUT"
+          # P-18.2: un horario no trabaja si hoy ya terminó una Bodega en rojo (el Reloj decide el reintento). Si la
+          # lista no se puede leer, se decide como antes.
+          corridas=""
+          if [ -n "$HORARIO" ]; then
+            corridas="$RUNNER_TEMP/corridas.json"
+            gh run list --workflow bodega.yml --limit 40 \
+              --json databaseId,status,conclusion,createdAt,event,headBranch,headSha > "$corridas" || corridas=""
+          fi
+          python -m buscador.arranque --trabajo salida/trabajo --horario "$HORARIO" --pasada "$PASADA" \
+            --corridas "$corridas" --rama "$GITHUB_REF_NAME" >> "$GITHUB_OUTPUT"
           cat "$GITHUB_OUTPUT"
+      - name: Decir si corre con la versión anterior
+        # P-18.2: lo pidió el Reloj con `--ref ultima-buena` porque la búsqueda de hoy con la versión nueva terminó en
+        # AVERÍA. Solo texto fijo y el commit corto (el repo es público).
+        if: ${{ steps.decidir.outputs.ejecutar == 'true' && github.ref == 'refs/tags/ultima-buena' }}
+        run: |
+          texto="Corrió con la versión anterior ${GITHUB_SHA::7}: la búsqueda de hoy con la versión nueva terminó en avería. Hace falta que un desarrollador revise el último cambio."
+          echo "::warning::$texto"
+          echo "**$texto**" >> "$GITHUB_STEP_SUMMARY"
       - name: Reponer el detalle por cargo (privado, en Supabase)
         # Auditoría de exposición: la rama publicado solo trae cifras agregadas (lo que lee «Decidir» está ahí).
         # Solo si esta pasada trabaja: un horario de respaldo que no hace nada no consulta Supabase.
@@ -150,6 +175,33 @@ jobs:
         if: ${{ steps.decidir.outputs.ejecutar == 'true' && !inputs.prueba }}
         # Lee el reporte completo, que no se publica (buscador/estado_privado.py).
         run: python -m buscador.validacion --salida privado/estado_trabajo
+      - name: Marcar la última versión buena
+        # P-18.2: una búsqueda diaria completa que terminó COMPLETA o CORTA (no AVERÍA: `success()` exige que todos los
+        # pasos anteriores, incluida la comprobación, terminaran bien) en la rama principal mueve la etiqueta
+        # `ultima-buena` a su commit. Con el GITHUB_TOKEN de siempre (contents: write); no lanza ningún flujo. Si
+        # GitHub no deja moverla, se borra y se vuelve a crear; un tropiezo aquí no pone la búsqueda en rojo.
+        if: ${{ success() && steps.decidir.outputs.ejecutar == 'true' && !inputs.prueba && (inputs.modo || 'diario') == 'diario' && (inputs.enfoque || 'completo') == 'completo' }}
+        continue-on-error: true
+        run: |
+          rama=$(git ls-remote --symref origin HEAD | awk '$1 == "ref:" && $3 == "HEAD" { sub("^refs/heads/", "", $2); print $2 }')
+          if [ -z "$rama" ] || [ "$GITHUB_REF" != "refs/heads/$rama" ]; then
+            echo "::notice::No corrió en la rama principal: no se marca como versión buena."
+            exit 0
+          fi
+          marca=refs/tags/ultima-buena
+          if ! git push -q --force origin "$GITHUB_SHA:$marca"; then
+            # GitHub puede negarse a MOVER una etiqueta con este token si entre los dos commits cambió un flujo
+            # (.github/workflows); crearla sí la deja. Se borra y se crea de nuevo.
+            if ! git push -q origin ":$marca"; then
+              echo "::warning::No se pudo mover la etiqueta ultima-buena: sigue en la versión buena anterior."
+              exit 0
+            fi
+            if ! git push -q origin "$GITHUB_SHA:$marca"; then
+              echo "::warning::La etiqueta ultima-buena quedó BORRADA y no se pudo crear otra: hasta la próxima búsqueda buena no hay versión a la que volver."
+              exit 0
+            fi
+          fi
+          echo "::notice::Última versión buena: ${GITHUB_SHA::7}."
       - name: Resumen
         if: ${{ always() && steps.decidir.outputs.ejecutar == 'true' }}
         run: |
