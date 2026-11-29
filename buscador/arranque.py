@@ -106,13 +106,17 @@ def _hora(instante=None):
     return local.hour, local.minute
 
 
-def hace_falta_pasada(dia, horario, pasada="", ahora=None):
+def hace_falta_pasada(dia, horario, pasada="", ahora=None, corridas=None, rama=""):
     """`horario`: el cron que lanzó bodega.yml; `pasada`: el input del mismo nombre si la pidió alguien (el Reloj pide
-    «segunda»). Sin ninguno de los dos = a mano (o por el vigía o la primera del Reloj), que siempre trabaja.
-    - primera (6:30 y sus respaldos): solo si hoy no terminó ninguna búsqueda diaria (así una de las 6:30 que GitHub
-      lanza tarde no repite la que ya hizo un respaldo) y entre las 6:30 y las 7:00 p. m., como el Reloj;
+    «segunda» o «reintento»). Sin ninguno de los dos = a mano (o por el vigía o la primera del Reloj), que siempre trabaja.
+    - primera (6:30 y sus respaldos, o «reintento»): solo si hoy no terminó ninguna búsqueda diaria (así una de las 6:30
+      que GitHub lanza tarde no repite la que ya hizo un respaldo) y entre las 6:30 y las 7:00 p. m., como el Reloj;
     - segunda (8:30, su respaldo de las 9:30 o pedida): si falta completar, si hoy terminaron menos de dos (nunca una
-      tercera) y solo entre las 8:30 y las 12:00. Con 8 a 12 h de retraso el horario ya no trabaja por la tarde."""
+      tercera) y solo entre las 8:30 y las 12:00. Con 8 a 12 h de retraso el horario ya no trabaja por la tarde.
+    - P-18.2: un HORARIO no trabaja si hoy ya terminó en rojo una Bodega de la rama principal o de la versión anterior
+      (`corridas`, la lista de `gh run list`; sin lista, como antes): tras un rojo, el siguiente intento lo decide el
+      Reloj, con la última versión buena si se puede, y nunca hay un tercero. Así un respaldo que esperaba en la cola
+      no repite el código que acaba de fallar."""
     if horario:
         if horario not in HORARIOS:
             raise ValueError(f"Horario sin pasada en buscador/arranque.py: {horario!r}")
@@ -123,6 +127,10 @@ def hace_falta_pasada(dia, horario, pasada="", ahora=None):
         raise ValueError(f"Pasada desconocida en buscador/arranque.py: {pasada!r}")
     if not pasada:
         return True
+    if horario and hoy_en_rojo(corridas, rama, ahora):
+        print("::notice::Hoy ya terminó en rojo una búsqueda: el siguiente intento lo pide el Reloj (P-18.2).",
+              file=sys.stderr)
+        return False
     hechas, hora = busquedas_diarias(dia), _hora(ahora)
     if pasada == "primera":
         return hechas == 0 and DIARIA_DESDE <= hora < DIARIA_HASTA
@@ -300,14 +308,21 @@ def toca_segunda(dia, diarias, rama, ahora=None, capturas=()):
 # ---------------------------------------------------------------- P-18.2: volver a la última versión buena
 def con_version_anterior(diarias, rama, buena=""):
     """Las Bodegas pedidas con `--ref ultima-buena` salen en GitHub con la etiqueta como rama: son la búsqueda de hoy,
-    así que cuentan como de la rama principal (para no pedir otra encima) y llevan `anterior=True`. Si GitHub no
-    pusiera ninguna rama, se reconocen por el commit de la marca."""
+    así que cuentan como de la rama principal (para no pedir otra encima) y llevan `anterior=True`. Por si GitHub
+    mostrara la etiqueta de otra forma, también cuenta cualquiera de otra rama con el commit de la marca (lo prudente:
+    de más, nunca de menos, para que el reintento no se repita)."""
     if not isinstance(diarias, (list, tuple)) or not rama:
         return diarias
     return [dict(c, headBranch=rama, anterior=True)
-            if isinstance(c, dict) and (c.get("headBranch") == MARCA_BUENA
-                                        or (not c.get("headBranch") and buena and c.get("headSha") == buena))
+            if isinstance(c, dict) and c.get("headBranch") != rama
+            and (c.get("headBranch") == MARCA_BUENA or (buena and c.get("headSha") == buena))
             else c for c in diarias]
+
+
+def hoy_en_rojo(corridas, rama, ahora=None):
+    """¿Terminó hoy en rojo una Bodega de la rama principal o de la versión anterior? Sin lista o sin rama, no."""
+    lista = _de_la_rama(con_version_anterior(corridas, rama), rama)
+    return bool(lista) and bool(_fallidas(_de_hoy(lista, ahora or datetime.now(timezone.utc))))
 
 
 def _por_fecha(lista):
@@ -383,6 +398,7 @@ def toca_reintento(dia, diarias, rama, ahora=None, buena="", cambios=None):
     lista = _de_la_rama(diarias, rama)
     if lista is None:
         return False, "No se pudo leer la lista de corridas: no se reintenta a ciegas.", "actual"
+    lista = [c for c in lista if _instante(c.get("createdAt", ""))]
     if busquedas_diarias(dia) > 0:
         return False, "Hoy ya terminó una búsqueda diaria: no hace falta reintentar.", "actual"
     if any(_activa(c) for c in lista):
@@ -396,9 +412,10 @@ def toca_reintento(dia, diarias, rama, ahora=None, buena="", cambios=None):
         return False, "La versión anterior también falló: hoy no hay más intentos.", "actual"
     if _reintentada(de_hoy):
         return False, "Hoy ya se reintentó tras la búsqueda en rojo: no se insiste.", "actual"
-    desde = _instante(fallida.get("createdAt", ""))
-    pedidas = [c for c in de_hoy if c.get("event") == "workflow_dispatch" and desde
-               and (_instante(c.get("createdAt", "")) or desde) > desde]
+    # Aquí todo lo pedido después del rojo lo quitó GitHub de la cola sin empezar (si no, `_reintentada`): tope.
+    desde = _instante(fallida["createdAt"])
+    pedidas = [c for c in _por_fecha(de_hoy) if c.get("event") == "workflow_dispatch"
+               and _instante(c["createdAt"]) > desde]
     if len(pedidas) >= MAX_PEDIDAS:
         return False, "Hoy ya se pidió el reintento varias veces: no se insiste.", "actual"
     version, motivo = version_para_reintento(fallida.get("headSha"), buena, cambios)
@@ -559,6 +576,8 @@ def main(argv=None, ahora=None):
     modo.add_argument("--reloj-vivo", metavar="RELOJES", help="JSON de gh run list de reloj.yml; imprime revivir=…")
     modo.add_argument("--avisos", metavar="VIGIAS", help="JSON de gh run list de vigia.yml (Vigía de avisos); imprime avisos=true/false")
     ap.add_argument("--rama", default="", help="Rama principal (con --vigia, --avisos y el reloj; vacía = no lanza)")
+    ap.add_argument("--corridas", default="", help="Con --horario: JSON de gh run list de bodega.yml (P-18.2: un "
+                    "horario no trabaja si hoy ya terminó una en rojo; sin el archivo, como antes)")
     ap.add_argument("--yo", default="", help="Con --reloj: el número de esta corrida (GITHUB_RUN_ID)")
     args = ap.parse_args(argv)
     ahora = ahora or datetime.now(timezone.utc)
@@ -580,7 +599,8 @@ def main(argv=None, ahora=None):
         print(f"::notice::{motivo}", file=sys.stderr)
         print(f"lanzar={_si(lanzar)}")
         return
-    print(f"ejecutar={_si(hace_falta_pasada(dia, args.horario, args.pasada, ahora))}")
+    corridas = _leer_json(args.corridas) if args.corridas else None
+    print(f"ejecutar={_si(hace_falta_pasada(dia, args.horario, args.pasada, ahora, corridas, args.rama))}")
 
 
 if __name__ == "__main__":

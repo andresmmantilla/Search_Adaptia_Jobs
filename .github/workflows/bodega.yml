@@ -48,6 +48,7 @@ on:
 
 permissions:
   contents: write
+  actions: read # P-18.2: «Decidir» mira si hoy ya terminó una Bodega en rojo (solo lectura de corridas)
 
 concurrency:
   group: publicar
@@ -82,11 +83,22 @@ jobs:
         id: decidir
         env:
           PASADA: ${{ inputs.pasada }}
+          HORARIO: ${{ github.event.schedule }}
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
         run: |
           # Cada horario dice qué pasada es en buscador/arranque.py (HORARIOS); vacío = a mano, que siempre trabaja.
           # P-18.1: lo pedido con `pasada=segunda` (el Reloj) decide con la misma regla que el horario de las 8:30.
-          python -m buscador.arranque --trabajo salida/trabajo --horario "${{ github.event.schedule }}" \
-            --pasada "$PASADA" >> "$GITHUB_OUTPUT"
+          # P-18.2: un horario no trabaja si hoy ya terminó una Bodega en rojo (el Reloj decide el reintento). Si la
+          # lista no se puede leer, se decide como antes.
+          corridas=""
+          if [ -n "$HORARIO" ]; then
+            corridas="$RUNNER_TEMP/corridas.json"
+            gh run list --workflow bodega.yml --limit 40 \
+              --json databaseId,status,conclusion,createdAt,event,headBranch,headSha > "$corridas" || corridas=""
+          fi
+          python -m buscador.arranque --trabajo salida/trabajo --horario "$HORARIO" --pasada "$PASADA" \
+            --corridas "$corridas" --rama "$GITHUB_REF_NAME" >> "$GITHUB_OUTPUT"
           cat "$GITHUB_OUTPUT"
       - name: Decir si corre con la versión anterior
         # P-18.2: lo pidió el Reloj con `--ref ultima-buena` porque la búsqueda de hoy con la versión nueva terminó en
@@ -178,8 +190,14 @@ jobs:
           fi
           marca=refs/tags/ultima-buena
           if ! git push -q --force origin "$GITHUB_SHA:$marca"; then
-            if ! { git push -q origin ":$marca" && git push -q origin "$GITHUB_SHA:$marca"; }; then
-              echo "::warning::No se pudo marcar este commit como la última versión buena (etiqueta ultima-buena)."
+            # GitHub puede negarse a MOVER una etiqueta con este token si entre los dos commits cambió un flujo
+            # (.github/workflows); crearla sí la deja. Se borra y se crea de nuevo.
+            if ! git push -q origin ":$marca"; then
+              echo "::warning::No se pudo mover la etiqueta ultima-buena: sigue en la versión buena anterior."
+              exit 0
+            fi
+            if ! git push -q origin "$GITHUB_SHA:$marca"; then
+              echo "::warning::La etiqueta ultima-buena quedó BORRADA y no se pudo crear otra: hasta la próxima búsqueda buena no hay versión a la que volver."
               exit 0
             fi
           fi

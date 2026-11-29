@@ -88,9 +88,11 @@ def test_una_corrida_con_la_version_anterior_cuenta_como_la_busqueda_de_hoy():
         diarias = arranque.con_version_anterior([ROJA, corrida], "main", BUENO)
         assert diarias[1]["headBranch"] == "main" and diarias[1]["anterior"] is True
         assert _reintento([ROJA, corrida])[0] is False
-    # Una prueba en otra rama con el mismo commit no cuenta.
-    otra = arranque.con_version_anterior([_hoy(7, 0, rama="prueba", sha=BUENO)], "main", BUENO)
-    assert otra[0]["headBranch"] == "prueba"
+    # Con otro nombre de rama pero el commit de la marca también cuenta (lo prudente: el reintento no se repite);
+    # una prueba en otra rama con otro commit, no.
+    otra = arranque.con_version_anterior([_hoy(7, 0, rama="refs/tags/ultima-buena", sha=BUENO),
+                                          _hoy(7, 0, rama="prueba", sha="c" * 40)], "main", BUENO)
+    assert [c["headBranch"] for c in otra] == ["main", "prueba"]
 
 
 def test_la_segunda_pasada_tras_un_rojo_va_con_la_version_buena():
@@ -160,6 +162,31 @@ def test_la_bodega_decide_el_reintento_con_la_regla_de_la_primera(tmp_path, caps
     assert capsys.readouterr().out == "ejecutar=false\n"  # ya terminó una: no repite
 
 
+def test_un_horario_no_trabaja_tras_un_rojo_de_hoy(tmp_path, capsys):
+    """El caso de la cola: la de las 6:30 falla y el respaldo de las 7:50, que esperaba en `publicar`, arranca."""
+    ocho = datetime(2026, 11, 27, 13, 20, tzinfo=timezone.utc)  # 8:20
+    assert arranque.hace_falta_pasada(None, "50 12 * * *", "", ocho, [ROJA], "main") is False
+    assert arranque.hace_falta_pasada(HECHA, "30 13 * * *", "", OCHO_35, [ROJA], "main") is False  # ni la segunda
+    reintento_rojo = _hoy(7, 30, "failure", rama=arranque.MARCA_BUENA, sha=BUENO)
+    assert arranque.hace_falta_pasada(None, "50 12 * * *", "", ocho, [_hoy(6, 33), reintento_rojo], "main") is False
+    # Sin rojo hoy, o sin lista, como antes; a mano y lo que pide el Reloj, sin cambios.
+    assert arranque.hace_falta_pasada(None, "50 12 * * *", "", ocho, [_hoy(6, 33, estado="in_progress")], "main")
+    assert arranque.hace_falta_pasada(None, "50 12 * * *", "", ocho, None, "main")
+    assert arranque.hace_falta_pasada(None, "", "reintento", ocho, [ROJA], "main")
+    assert arranque.hace_falta_pasada(None, "", "", ocho, [ROJA], "main")
+    # Un rojo de ayer no cuenta.
+    ayer = dict(ROJA, createdAt="2026-11-26T11:33:00Z")
+    assert arranque.hace_falta_pasada(None, "50 12 * * *", "", ocho, [ayer], "main")
+    # Por la línea de órdenes de «Decidir».
+    (tmp_path / "corridas.json").write_text(json.dumps([ROJA]), encoding="utf-8")
+    arranque.main(["--trabajo", str(tmp_path), "--horario", "50 12 * * *", "--corridas", str(tmp_path / "corridas.json"),
+                   "--rama", "main"], ahora=ocho)
+    assert capsys.readouterr().out == "ejecutar=false\n"
+    arranque.main(["--trabajo", str(tmp_path), "--horario", "50 12 * * *", "--corridas", "", "--rama", "main"],
+                  ahora=ocho)
+    assert capsys.readouterr().out == "ejecutar=true\n"
+
+
 # ── Flujos ─────────────────────────────────────────────────────────────────────────────────────────────────────────
 def _flujo(nombre):
     return yaml.safe_load((RAIZ / ".github/workflows" / nombre).read_text(encoding="utf-8"))
@@ -167,7 +194,7 @@ def _flujo(nombre):
 
 def test_verde_o_corta_mueve_la_marca_y_la_averia_no():
     bodega = _flujo("bodega.yml")
-    assert bodega["permissions"] == {"contents": "write"}  # sin permisos nuevos
+    assert bodega["permissions"] == {"contents": "write", "actions": "read"}  # solo leer corridas, nada de lanzar
     assert "reintento" in bodega[True]["workflow_dispatch"]["inputs"]["pasada"]["options"]
     pasos = bodega["jobs"]["bodega"]["steps"]
     orden = [p.get("name") for p in pasos]
@@ -181,6 +208,8 @@ def test_verde_o_corta_mueve_la_marca_y_la_averia_no():
     assert marcar["continue-on-error"] is True
     assert 'refs/heads/$rama' in marcar["run"] and "refs/tags/ultima-buena" in marcar["run"]
     assert '"$GITHUB_SHA:$marca"' in marcar["run"] and "${{" not in marcar["run"]
+    decidir = next(p for p in pasos if p.get("id") == "decidir")
+    assert "--corridas" in decidir["run"] and "headBranch,headSha" in decidir["run"] and "${{" not in decidir["run"]
     aviso = pasos[orden.index("Decir si corre con la versión anterior")]
     assert "refs/tags/ultima-buena" in aviso["if"] and "GITHUB_STEP_SUMMARY" in aviso["run"]
     assert "${{" not in aviso["run"]
@@ -231,10 +260,10 @@ def test_si_no_se_puede_mirar_la_version_anterior_el_vigia_sigue(tmp_path, capsy
     datos = tmp_path / "datos"
     datos.mkdir()
     avisos, _ = vigia.revisar(datos, AHORA_VIGIA, base=lambda: 1, storage=lambda: 1,
-                              caducidades=tmp_path / "no.yaml", anteriores=falla)
+                              caducidades=tmp_path / "no.yaml", pedir_bodegas=falla)
     assert "version_anterior" not in [a.codigo for a in avisos]
     err = capsys.readouterr().err
     assert "ErrorGitHub" in err and "403" not in err  # solo el tipo del error
     avisos, _ = vigia.revisar(datos, AHORA_VIGIA, base=lambda: 1, storage=lambda: 1,
-                              caducidades=tmp_path / "no.yaml", anteriores=lambda: [_api(2)])
+                              caducidades=tmp_path / "no.yaml", pedir_bodegas=lambda: [_api(2)])
     assert "version_anterior" in [a.codigo for a in avisos]

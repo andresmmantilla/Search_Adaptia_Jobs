@@ -61,7 +61,9 @@ jobs:
           # P-18.2: la última versión buena (etiqueta que mueve bodega.yml) y qué archivos cambiaron desde ella hasta
           # la rama principal de hoy (solo nombres; sin cambios.txt = no se pudo comparar y no se vuelve atrás).
           : > "$datos/buena.txt"
-          if buena=$(pedir git ls-remote origin refs/tags/ultima-buena) && [ -n "$buena" ]; then
+          # Con «^{}» una etiqueta anotada (creada a mano) da su commit: la última línea es la del commit.
+          if buena=$(pedir git ls-remote origin refs/tags/ultima-buena 'refs/tags/ultima-buena^{}') && [ -n "$buena" ]; then
+            buena=$(printf '%s\n' "$buena" | tail -n 1)
             buena=${buena%%[[:space:]]*}
             echo "$buena" > "$datos/buena.txt"
             if pedir git fetch -q --depth 1 origin refs/tags/ultima-buena; then

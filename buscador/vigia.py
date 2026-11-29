@@ -159,10 +159,14 @@ def de_corridas(clave, corridas, rama, ahora):
 def de_version_anterior(corridas, ahora):
     """P-18.2: una Bodega que el Reloj pidió con la versión anterior (`--ref ultima-buena`, GitHub la muestra con esa
     rama) y terminó bien en las últimas `VENTANA_ROJO` horas. `corridas`: las de la API de GitHub (`head_branch`…)."""
-    return [Aviso("version_anterior")] if any(
-        isinstance(c, dict) and c.get("head_branch") == MARCA_BUENA and c.get("conclusion") == "success"
-        and (_instante(c.get("created_at")) or ahora - timedelta(hours=VENTANA_ROJO + 1))
-        > ahora - timedelta(hours=VENTANA_ROJO) for c in corridas or []) else []
+    desde = ahora - timedelta(hours=VENTANA_ROJO)
+    for c in corridas or []:
+        if not isinstance(c, dict):
+            continue
+        creada = _instante(c.get("created_at"))
+        if c.get("head_branch") == MARCA_BUENA and c.get("conclusion") == "success" and creada and creada > desde:
+            return [Aviso("version_anterior")]
+    return []
 
 
 def de_flujos(flujos):
@@ -424,9 +428,9 @@ def _texto(ruta):
         return None
 
 
-def revisar(carpeta, ahora=None, base=medir_base, storage=medir_storage, caducidades=CADUCIDADES, anteriores=None):
+def revisar(carpeta, ahora=None, base=medir_base, storage=medir_storage, caducidades=CADUCIDADES, pedir_bodegas=None):
     """Todos los avisos de hoy. `carpeta` trae lo que reúne vigia.yml con `gh` (ver el flujo); `base` y `storage`
-    miden en bytes (en las pruebas, funciones falsas); `anteriores` (P-18.2) da las Bodegas pedidas de cualquier rama
+    miden en bytes (en las pruebas, funciones falsas); `pedir_bodegas` (P-18.2) da las Bodegas pedidas de cualquier rama
     (None = no se mira; si falla, solo se dice en el registro: el rojo de la Bodega ya se avisa por su lado)."""
     ahora = ahora or datetime.now(timezone.utc)
     hoy = ahora.astimezone(BOGOTA).date()
@@ -453,9 +457,9 @@ def revisar(carpeta, ahora=None, base=medir_base, storage=medir_storage, caducid
     except (OSError, yaml.YAMLError):
         datos = None
     avisos += de_caducidades(datos, hoy) if isinstance(datos, dict) else [Aviso("no_medido", que="caducidades")]
-    if anteriores is not None:
+    if pedir_bodegas is not None:
         try:
-            avisos += de_version_anterior(anteriores(), ahora)
+            avisos += de_version_anterior(pedir_bodegas(), ahora)
         except Exception as e:  # noqa: BLE001 — nunca se cae ni imprime el error: solo su tipo
             print(f"::warning::No se pudo mirar si la Bodega volvió a la versión anterior ({type(e).__name__}).",
                   file=sys.stderr)
@@ -470,7 +474,7 @@ def main(argv=None, ahora=None, sesion=None, base=medir_base, storage=medir_stor
                     "comentan siempre.")
     args = ap.parse_args(argv)
     avisos, hoy = revisar(args.datos, ahora, base=base, storage=storage, caducidades=caducidades,
-                          anteriores=lambda: GitHub(os.environ.get("GH_REPO", ""), os.environ.get("GH_TOKEN", ""),
+                          pedir_bodegas=lambda: GitHub(os.environ.get("GH_REPO", ""), os.environ.get("GH_TOKEN", ""),
                                                     sesion).bodegas_pedidas())
     texto = componer(avisos, hoy)
     print(texto)

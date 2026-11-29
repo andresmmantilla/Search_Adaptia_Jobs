@@ -505,9 +505,11 @@ puede comprobar (v50). Presupuestos en `datos/config.yaml`.
   mismo lote del día y respeta el tope diario de Apify ya reservado (nada en la Bodega depende del evento).
 - **Horarios tardíos sin daño** (P-18.1): la primera (6:30 y respaldos) solo trabaja si hoy no terminó ninguna y entre
   las 6:30 a. m. y las 7:00 p. m.; la segunda y su respaldo, solo entre las 8:30 y las 12:00 y con menos de dos hechas.
-  A mano («Buscar ahora», `pasada=manual` o vacía) trabaja siempre. Si la primera falló sin registrar nada, la rescatan
-  un horario de respaldo de la primera que llegue antes de las 7:00 p. m. o «Buscar ahora» (el Reloj no repite una que
-  falló); el horario de las 8:30 que llega por la tarde ya no.
+  A mano («Buscar ahora», `pasada=manual` o vacía) trabaja siempre. Desde la P-18.2 un horario **no trabaja si hoy ya
+  terminó en rojo** una Bodega de la rama principal o de la versión anterior («Decidir» lo mira con `gh run list`,
+  permiso `actions: read`; si no puede leer la lista, decide como antes): tras un rojo, el siguiente intento lo decide el
+  Reloj (ver «Volver a la última versión buena») o «Buscar ahora». Así un respaldo que esperaba en la cola `publicar`
+  no repite el código que acaba de fallar.
 - **Volver a la última versión buena** (P-18.2, 29 nov, aprobado por Oscar: degradación elegante). Cada búsqueda
   diaria **completa** (`modo=diario`, `enfoque=completo`, no de prueba) que termina COMPLETA o CORTA en la rama principal
   mueve la etiqueta git **`ultima-buena`** a su commit (paso «Marcar la última versión buena» de `bodega.yml`, con el
@@ -520,9 +522,12 @@ puede comprobar (v50). Presupuestos en `datos/config.yaml`.
   si hoy no terminó ninguna y la única que llegó a buscar es la fallida (`toca_reintento`, `pasada=reintento`, que la
   Bodega decide con la regla de la primera). Con el mismo commit que la marca, o sin marca, no se vuelve atrás ni se
   reintenta (no es un cambio de código: se revisa, como antes). **Como mucho un intento más tras un rojo:** si el
-  reintento o la segunda también fallan, el Reloj no pide nada más ese día (`_reintentada`). «Buscar ahora» sigue
+  reintento o la segunda también fallan, no hay más intentos ese día: el Reloj no pide nada (`_reintentada`) y los
+  horarios no trabajan tras un rojo (`hoy_en_rojo`). «Buscar ahora» sigue
   usando la rama principal. Las corridas con la versión anterior salen en GitHub con la etiqueta como rama y cuentan
-  como la búsqueda de hoy (`con_version_anterior`).
+  como la búsqueda de hoy (`con_version_anterior`, también por el commit de la marca). Si GitHub no deja mover la
+  etiqueta (puede negarse con este token cuando entre los dos commits cambió un flujo), se borra y se crea de nuevo; si
+  la creación fallara, el registro lo dice y no hay versión a la que volver hasta la próxima búsqueda buena.
   **Salvaguarda de esquema:** no se vuelve atrás si entre la marca y la rama principal de hoy cambió algo en
   `supabase/migraciones/` (lo que aplica «Preparar Supabase») o en `buscador/estado_privado.py` (formato del estado
   privado), o si no se pudo comparar: un código viejo contra una base nueva puede dañar datos. Entonces el intento va con
@@ -538,8 +543,8 @@ puede comprobar (v50). Presupuestos en `datos/config.yaml`.
   marcha o en cola, y su cola `publicar` está libre (`toca_respaldo`): su horario del domingo a las 5:41 llega hasta
   ~12 h tarde (17:41) pero nunca el lunes, así que no sale doble (se guardan solo las 2 últimas). Si sus listas no se pueden leer, no se piden. Sin permisos nuevos.
 - Seguros: sin temporizador (espera < 20 min) no sigue; de los relevos vivos solo sigue el de número más alto; una
-  búsqueda que falló o se cortó **no** se repite sola; una que GitHub quitó de la cola se pide como mucho 3 veces al
-  día (tras un rojo, como mucho un intento más: ver «Volver a la última versión buena»); no usa el grupo
+  búsqueda que se cortó a medias **no** se repite sola, y una en rojo solo con el único intento más de «Volver a la
+  última versión buena»; una que GitHub quitó de la cola se pide como mucho 3 veces al día; no usa el grupo
   `publicar`; solo lee fechas, estados, commits y nombres de archivos cambiados, sin datos de clientes ni claves (v51).
 - El vigía de la captura horaria usa la misma `toca_diaria` desde las 7:00 a. m., una vez al día. Si la cadena se corta,
   la reanudan el horario propio del Reloj y cualquier búsqueda real (`hace_falta_revivir`). Una corrida de prueba en la
