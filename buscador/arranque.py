@@ -18,6 +18,9 @@ hoy?», leyendo el registro de entregas (trabajo/metricas_entrega.json: solo fec
   con la etiqueta `ultima-buena` (bodega.yml). Si la de hoy termina en AVERÍA con otro código, el siguiente intento del
   día (la segunda pasada, o UN reintento si hoy solo hay esa corrida fallida) se pide con `--ref ultima-buena`, salvo
   que desde esa versión hayan cambiado las migraciones o el formato del estado privado (`version_para_reintento`).
+- P-18.7 (29 nov, «Repo vivo»): GitHub apaga los horarios de un repositorio público tras 60 días sin actividad. El flujo
+  repo-vivo.yml (días 1 y 15) pone la marca de fecha si el último commit de la rama principal tiene más de 20 días
+  (`hace_falta_marca`); el Reloj lo pide si pasaron más de 25 y como mucho una vez al día (`toca_repo_vivo`).
 
 Las capturas horarias que completan el lote (v43) escriben el registro con `pasadas` sin sumar: no cuentan."""
 import argparse
@@ -48,6 +51,10 @@ MENSAJES_DESDE = (10, 15)  # respaldo de borradores (mensajes.yml), su hora de s
 # que nunca el lunes: el Reloj solo la pide el lunes, cuando ese horario ya no puede llegar y salir doble.
 LUNES = 0
 RESPALDO_DESDE = (6, 0)
+# P-18.7: días sin commit en la rama principal a partir de los cuales el flujo «Repo vivo» pone su marca (20) y el Reloj
+# lo pide por su cuenta (25, por si su propio horario se apagó). Muy por debajo de los 60 de GitHub y de los 30 del Vigía.
+DIAS_MARCA = 20
+DIAS_MARCA_RELOJ = 25
 FALLO_CORTO = 15           # minutos: un horario que falla antes no llegó a buscar (p. ej. un tropiezo instalando)
 
 # P-18.2: la última versión buena es una etiqueta git que mueve bodega.yml («Marcar la última versión buena») tras
@@ -508,6 +515,48 @@ def hace_falta_revivir(relojes, rama):
     return True, "El reloj está parado: se reanuda."
 
 
+def hace_falta_marca(fecha_commit, ahora=None, dias=DIAS_MARCA):
+    """P-18.7: ¿el último commit de la rama principal tiene MÁS de `dias` días (20 por defecto; con exactamente 20 aún
+    no)? Una fecha ilegible no se da por buena: hace falta (poner la marca es inocuo; no ponerla, no). Devuelve
+    (hace_falta, motivo)."""
+    ahora = ahora or datetime.now(timezone.utc)
+    instante = _instante(fecha_commit) if fecha_commit else None
+    if instante is None:
+        return True, "No se pudo leer la fecha del último commit: se pone la marca por prudencia."
+    if ahora - instante > timedelta(days=dias):
+        return True, f"El último commit de la rama principal tiene más de {dias} días: se pone la marca."
+    return False, f"Hay commits de los últimos {dias} días: no se hace nada."
+
+
+def toca_repo_vivo(fecha_commit, repo_vivo, rama, ahora=None):
+    """P-18.7: el Reloj pide el flujo «Repo vivo» si el último commit tiene más de `DIAS_MARCA_RELOJ` días (su horario
+    también se apaga a los 60) y, como mucho, una vez al día (`toca_flujo`). Una fecha ilegible no se pide: el Vigía
+    la avisa. Devuelve (lanzar, motivo)."""
+    ahora = ahora or datetime.now(timezone.utc)
+    instante = _instante(fecha_commit) if fecha_commit else None
+    if instante is None:
+        return False, "No se pudo leer la fecha del último commit: no se pide «Repo vivo» a ciegas."
+    if ahora - instante <= timedelta(days=DIAS_MARCA_RELOJ):
+        return False, f"El último commit tiene {DIAS_MARCA_RELOJ} días o menos: «Repo vivo» no hace falta."
+    return toca_flujo(repo_vivo, rama, ahora, desde=(0, 0), nombre="«Repo vivo»")
+
+
+CORTES = chr(13) + chr(10)
+
+
+def marcar_revisado(texto, hoy):
+    """P-18.7: el texto de datos/caducidades.yaml con la línea `revisado:` puesta en `hoy` (AAAA-MM-DD). Solo cambia esa
+    línea. Sin la línea (o con más de una) no se toca nada y devuelve None."""
+    lineas = texto.splitlines(keepends=True)
+    posiciones = [i for i, linea in enumerate(lineas) if linea.startswith("revisado:")]
+    if len(posiciones) != 1:
+        return None
+    vieja = lineas[posiciones[0]]
+    fin = vieja[len(vieja.rstrip(CORTES)):]  # conserva su final de línea
+    lineas[posiciones[0]] = f"revisado: {hoy}{fin}"
+    return "".join(lineas)
+
+
 def _leer_json(ruta):
     try:
         return json.loads(Path(ruta).read_text(encoding="utf-8"))
@@ -541,10 +590,12 @@ def _reloj(carpeta, yo, rama, dia, ahora):
     nombres = ("relojes", "diarias", "capturas", "mensajes", "respaldos")
     relojes, diarias, capturas, mensajes, respaldos = (_leer_json(Path(carpeta) / f"{n}.json") for n in nombres)
     buena, cambios = _marca(carpeta)
+    repo_vivo = _leer_json(Path(carpeta) / "repovivo.json")
+    commit = (_texto(Path(carpeta) / "commit.txt") or "").strip()
     diarias = con_version_anterior(diarias, rama, buena)
     actuar, seguir, motivo, falta = relevo(yo, relojes, rama, ahora)
     print(f"::{'error' if falta else 'notice'}::{motivo}", file=sys.stderr)
-    captura = diaria = segunda = reintento = captura_sin_diaria = borradores = copia = False
+    captura = diaria = segunda = reintento = captura_sin_diaria = borradores = copia = marca = False
     version = "actual"
     if actuar:
         diaria, motivo_diaria = toca_diaria(dia, diarias, rama, ahora)
@@ -576,10 +627,13 @@ def _reloj(carpeta, yo, rama, dia, ahora):
             copia, motivo_copia = False, "Se acaba de pedir otra corrida de su cola: se pide en el relevo siguiente."
         print(f"::notice::Borradores: {motivo_borradores}", file=sys.stderr)
         print(f"::notice::Copia semanal: {motivo_copia}", file=sys.stderr)
+        marca, motivo_marca = toca_repo_vivo(commit, repo_vivo, rama, ahora)  # P-18.7
+        print(f"::notice::Repo vivo: {motivo_marca}", file=sys.stderr)
     for nombre, valor in (("actuar", actuar), ("seguir", seguir), ("captura", captura), ("diaria", diaria),
                           ("segunda", segunda), ("reintento", reintento), ("anterior", diaria and version == "anterior"),
                           ("captura_sin_diaria", captura_sin_diaria),
-                          ("mensajes", borradores), ("respaldo", copia), ("falta_temporizador", falta)):
+                          ("mensajes", borradores), ("respaldo", copia), ("repo_vivo", marca),
+                          ("falta_temporizador", falta)):
         print(f"{nombre}={_si(valor)}")
 
 
@@ -599,6 +653,10 @@ def main(argv=None, ahora=None):
     modo.add_argument("--reloj-vivo", metavar="RELOJES", help="JSON de gh run list de reloj.yml; imprime revivir=…")
     modo.add_argument("--avisos", metavar="VIGIAS", help="JSON de gh run list de vigia.yml (Vigía de avisos); imprime "
                       "avisos=true/false y atrasado=true/false (P-18.6: más de 2 días sin terminar bien, o no se sabe)")
+    modo.add_argument("--repo-vivo", metavar="FECHA_COMMIT", help="P-18.7: fecha ISO del último commit de la rama "
+                      "principal; imprime hace_falta=true/false (más de 20 días). Con --marcar RUTA y hace_falta, "
+                      "pone en ese archivo la línea `revisado:` con la fecha de hoy (UTC)")
+    ap.add_argument("--marcar", default="", help="Con --repo-vivo: datos/caducidades.yaml, para poner la marca")
     ap.add_argument("--rama", default="", help="Rama principal (con --vigia, --avisos y el reloj; vacía = no lanza)")
     ap.add_argument("--corridas", default="", help="Con --horario: JSON de gh run list de bodega.yml (P-18.2: un "
                     "horario no trabaja si hoy ya terminó una en rojo; sin el archivo, como antes)")
@@ -618,6 +676,18 @@ def main(argv=None, ahora=None):
         print(f"::{'warning' if atrasado is not False else 'notice'}::{motivo_atraso}", file=sys.stderr)
         print(f"avisos={_si(lanzar or pedir)}")
         print(f"atrasado={_si(atrasado is not False)}")
+        return
+    if args.repo_vivo is not None:
+        hace_falta, motivo = hace_falta_marca(args.repo_vivo, ahora)
+        print(f"::notice::{motivo}", file=sys.stderr)
+        if hace_falta and args.marcar:
+            ruta = Path(args.marcar)
+            nuevo = marcar_revisado(ruta.read_text(encoding="utf-8"), ahora.date().isoformat())
+            if nuevo is None:
+                print(f"::error::{ruta} no tiene una sola línea «revisado:»: no se pone la marca.", file=sys.stderr)
+                sys.exit(1)
+            ruta.write_text(nuevo, encoding="utf-8", newline="")
+        print(f"hace_falta={_si(hace_falta)}")
         return
     dia = leer_dia(args.trabajo, hoy_bogota(ahora))
     if args.reloj is not None:
