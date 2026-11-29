@@ -15,7 +15,26 @@ import sys
 
 from buscador import migraciones, supabase
 
-LIMITE_GRATIS_MB = 500
+# P-18.6 (29 nov): los límites dependen del plan de Supabase, que dice la variable de repositorio `SUPABASE_PLAN`
+# («free» por defecto, o «pro»). Cifras de la documentación oficial (consultada el 29 nov 2026; pueden cambiar):
+# supabase.com/docs/guides/platform/database-size (Free: 500 MB de base; Pro: disco de 8 GB que crece solo y se cobra
+# lo que pase de 8 GB) y …/manage-your-usage/storage-size (Free: 1 GB; Pro: 100 GB y se cobra el exceso). En Free al
+# pasarse se restringe el proyecto; en Pro se cobra el exceso (o, con el límite de gasto activo, se restringe).
+# `base_mb` en MiB, como `pg_database_size` / 1_048_576; `storage` en bytes, como `almacen_respaldos.CUOTA_GRATUITA`.
+PLANES = {
+    "free": {"base_mb": 500, "storage": 1000 ** 3, "cobra": False},
+    "pro": {"base_mb": 8 * 1024, "storage": 100 * 1000 ** 3, "cobra": True},
+}
+LIMITE_GRATIS_MB = PLANES["free"]["base_mb"]
+
+
+def plan(valor=None):
+    """El plan de Supabase: el de `SUPABASE_PLAN` (sin distinguir mayúsculas). Vacío o desconocido = «free», el de
+    límites más bajos: así un error al escribir la variable adelanta un aviso, nunca lo calla."""
+    texto = str(os.environ.get("SUPABASE_PLAN", "") if valor is None else valor).strip().lower()
+    if texto and texto not in PLANES:
+        print("::warning::SUPABASE_PLAN no es «free» ni «pro»: se usan los límites del plan gratuito.", file=sys.stderr)
+    return texto if texto in PLANES else "free"
 
 CONSULTAS = {
     "tablas": """
@@ -91,9 +110,11 @@ def informe(filas, codigo=""):
     tablas = [{"tabla": t, "filas_aprox": max(0, n), "mb": mb(b), "rls": rls, "insertadas": i, "actualizadas": u,
                "borradas": d, "ultimo_mantenimiento": m or ""} for t, n, b, rls, i, u, d, m in filas["tablas"]]
     total = mb(filas["tamano"][0][0])
+    nombre = plan()
+    limite = PLANES[nombre]["base_mb"]
     salida = {
-        "tamano_mb": total, "limite_plan_gratis_mb": LIMITE_GRATIS_MB,
-        "uso_del_limite": f"{round(100 * total / LIMITE_GRATIS_MB)} %",
+        "tamano_mb": total, "plan_supabase": nombre, "limite_plan_mb": limite,
+        "uso_del_limite": f"{round(100 * total / limite)} %",
         "tablas": tablas,
         "alertas": {
             "tablas_sin_rls": [t["tabla"] for t in tablas if not t["rls"]],
