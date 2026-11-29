@@ -446,6 +446,18 @@ puede comprobar (v50). Presupuestos en `datos/config.yaml`.
   sin enlaces; las líneas de tareas, que empiezan con un verbo, no cuentan). Una sigla sola («UX/UI», «UI UX») no
   nombra el cargo de un post: hace falta una palabra de 3 letras o más («UX/UI Designer»; «SAP MM» sí vale). Las letras «negritas» de Unicode se leen
   como letras normales.
+- **Filtros medidos sobre 448 posts (P-20.1, 29 nov):** (1) la ubicación del post lleva **todos** los países que
+  nombra (antes solo 3: «Open to: Argentina, …, México» dejaba fuera a México). (2) «remoto Latam», «en Latam, 100%
+  remoto», «todo/para Latam», «LatAm – Remoto» = la región LATAM (`datos/paises.yaml`) si no nombra un país; sin la
+  palabra remoto **no se supone remoto ni presencial** (modalidad vacía); «empresa líder en Latam» no cuenta. (3) La
+  oferta que el post trae adjunta (`job.linkedinUrl` o `repost.job.linkedinUrl`) se lee primero en `resolver_oferta`,
+  con la misma lectura y comprobación que un enlace del texto, y basta como forma de postular; «Solicita hoy el
+  empleo» / «Apply now» también. (4) India o EE. UU. dichos sin el país dan ese país: ₹, INR, LPA, «Pan India», una
+  ciudad grande de India → India; «GC/USC», «W2», «H1B», «US remote» → EE. UU. Los modismos («freshers», «immediate
+  joiners», «notice period», «CTC») solo impiden el «remoto sin región». «<Empresa> is hiring! Explore
+  opportunities…» sin un cargo concreto antes es una lista de vacantes. (5) El cargo del post es el que se anuncia: en
+  la primera línea o tras «busca/buscamos/hiring/vacante/cargo…» en la misma línea (gana el que aparece primero); si
+  el cargo del mapa solo sale más abajo («trabajarás con el Product Manager»), no cuenta.
 - **Medición de Apify** (8.2): por corrida (`apify` en el reporte) y acumulada en el mes (`trabajo/apify_medicion.json`),
   solo cifras: USD reservados y reportados por Apify, avisos traídos, vacantes de la selección que **solo** trajo
   Apify, las que llegaron a un cliente («útiles»), perfiles que llegan a 5 gracias a ellas y USD por vacante útil. En
@@ -459,7 +471,8 @@ puede comprobar (v50). Presupuestos en `datos/config.yaml`.
   completar el mínimo con «ubicación sin confirmar»; máximo 2 posts con país o modalidad perdonados por perfil al día
   (v28, v49). **Un post «remoto» sin región** también queda «ubicación sin confirmar» (antes se descartaba como
   «elegibilidad regional por confirmar»: 8 de 23 el 28 nov), pero solo si dice remoto sin negarlo y no nombra ningún
-  país (de cualquier parte), región, zona horaria, restricción de residencia, oficina ni presencialidad: ante cualquier
+  país (de cualquier parte, también dicho sin nombrarlo: P-20.1), región, zona horaria, restricción de residencia,
+  oficina ni presencialidad: ante cualquier
   duda, no. Si nombra un país, se evalúa con él como cualquier post. Las pistas de dónde está la empresa no se usan
   para él (no dicen a quién contrata en remoto) y, si la ficha enlazada dice la región, manda eso. A un post «sin
   confirmar» la modalidad solo se le perdona si no la dice y la persona acepta remoto: **si el perfil no acepta
