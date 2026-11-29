@@ -387,11 +387,12 @@ def version_tras_averia(diarias, rama, ahora=None, buena="", cambios=None):
 
 def toca_reintento(dia, diarias, rama, ahora=None, buena="", cambios=None):
     """¿Pide el Reloj UN reintento de la búsqueda diaria (P-18.2)? Entre las 6:30 a. m. y las 7:00 p. m., si hoy no
-    terminó ninguna, no hay una Bodega en marcha o en cola y la única que llegó a buscar hoy terminó en rojo con un
-    código distinto de la última versión buena. Va con esa versión, o con la actual si volver atrás no es seguro
-    (`version_para_reintento`). Si el reintento también falla, hoy son dos y no se pide nada más. Las que terminaron
-    bien sin trabajar (horarios de respaldo) no cuentan: con 0 hechas hoy, ninguna en verde llegó a entregar.
-    Devuelve (lanzar, motivo, version)."""
+    terminó ninguna, no hay una Bodega en marcha o en cola y la única que llegó a buscar hoy terminó en rojo. Tras un
+    rojo SIEMPRE hay exactamente un reintento: con la última versión buena si el commit que falló es otro y volver
+    atrás es seguro (`version_para_reintento`); si no (mismo commit, sin marca o con el esquema cambiado), con la rama
+    principal, como reintento de un fallo pasajero (un portal caído, un tropiezo de GitHub o de Supabase). Si el
+    reintento también falla, hoy son dos y no se pide nada más. Las que terminaron bien sin trabajar (horarios de
+    respaldo) no cuentan: con 0 hechas hoy, ninguna en verde llegó a entregar. Devuelve (lanzar, motivo, version)."""
     ahora = ahora or datetime.now(timezone.utc)
     if not DIARIA_DESDE <= _hora(ahora) < DIARIA_HASTA:
         return False, "Fuera de la hora de la búsqueda diaria: no se reintenta.", "actual"
@@ -420,7 +421,7 @@ def toca_reintento(dia, diarias, rama, ahora=None, buena="", cambios=None):
         return False, "Hoy ya se pidió el reintento varias veces: no se insiste.", "actual"
     version, motivo = version_para_reintento(fallida.get("headSha"), buena, cambios)
     if version == "ninguna":
-        return False, f"{motivo} Una búsqueda en rojo se revisa antes de repetirla.", version
+        return True, f"{motivo} Se reintenta una vez con la versión actual (fallo pasajero).", "actual"
     return True, motivo, version
 
 

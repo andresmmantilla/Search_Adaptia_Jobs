@@ -40,11 +40,24 @@ def test_averia_con_un_commit_distinto_usa_la_version_buena():
     assert (lanzar, version) == (True, "anterior") and motivo
 
 
-def test_averia_con_el_mismo_commit_no_reintenta_con_otra_version():
+def test_rojo_con_el_mismo_commit_tiene_un_reintento_con_main():
+    """Un rojo pasajero (portal caído, tropiezo de GitHub o de Supabase) con el código de la marca: un reintento, con
+    la rama principal (no hay otra versión a la que volver)."""
     lanzar, motivo, version = _reintento([_hoy(6, 33, "failure", sha=BUENO)])
-    assert (lanzar, version) == (False, "ninguna") and "misma versión" in motivo
-    # Sin marca todavía (antes de la primera búsqueda buena): como hasta ahora, no se repite sola.
-    assert _reintento([ROJA], buena="")[:1] == (False,)
+    assert (lanzar, version) == (True, "actual") and "misma versión" in motivo and "pasajero" in motivo
+
+
+def test_rojo_sin_marca_tiene_un_reintento_con_main():
+    # Antes de la primera búsqueda buena con este cambio no hay etiqueta: un reintento con la rama principal.
+    assert _reintento([ROJA], buena="")[::2] == (True, "actual")
+    assert _reintento([_hoy(6, 33, "failure", sha="")])[::2] == (True, "actual")  # tampoco se sabe el commit
+
+
+def test_segundo_rojo_no_tiene_nada_mas():
+    for reintento in (_hoy(7, 30, "failure", sha=BUENO), _hoy(7, 30, "failure")):  # con main, y con la marca
+        assert _reintento([_hoy(6, 33, "failure", sha=BUENO), reintento], buena=BUENO,
+                          ahora=SIETE_30 + timedelta(hours=3))[0] is False
+        assert _reintento([ROJA, reintento], buena="", ahora=SIETE_30 + timedelta(hours=3))[0] is False
 
 
 @pytest.mark.parametrize("cambio", ["supabase/migraciones/025_nueva.sql", "buscador/estado_privado.py"])
@@ -74,7 +87,7 @@ def test_la_version_buena_tambien_falla_y_no_hay_tercer_intento():
     ([ROJA, _hoy(7, 20, "cancelled", rama=arranque.MARCA_BUENA, sha=BUENO)], None, SIETE_30, True),  # GitHub la quitó
     ([_hoy(6, 33, "cancelled", empezo=True)], None, SIETE_30, False),      # cortada a medias: se revisa
     ([ROJA], None, datetime(2026, 11, 28, 0, 0, tzinfo=timezone.utc), False),  # 7:00 p. m.: tarde
-    ([_hoy(6, 33, "failure", sha="")], None, SIETE_30, False),             # no se sabe qué commit falló
+    ([_hoy(6, 33, "failure", sha="")], None, SIETE_30, True),              # no se sabe el commit: con main
     (None, None, SIETE_30, False),                                         # sin lista, nada a ciegas
 ])
 def test_el_reloj_reintenta_una_sola_vez(diarias, dia, ahora, esperado):
@@ -141,10 +154,10 @@ def test_linea_de_comandos_del_reloj_pide_el_reintento_con_la_version_buena(tmp_
     (tmp_path / "cambios.txt").unlink()
     arranque.main(_carpeta(tmp_path, [ROJA], cambios=None), ahora=SIETE_30)
     assert _salidas(capsys.readouterr().out)["anterior"] == "false"
-    # Sin marca: como hasta ahora, la búsqueda en rojo no se repite sola.
+    # Sin marca: un reintento con la rama principal (fallo pasajero).
     arranque.main(_carpeta(tmp_path, [ROJA], buena=""), ahora=SIETE_30)
     s = _salidas(capsys.readouterr().out)
-    assert (s["diaria"], s["reintento"], s["anterior"]) == ("false", "false", "false")
+    assert (s["diaria"], s["reintento"], s["anterior"]) == ("true", "true", "false")
 
 
 def test_linea_de_comandos_del_reloj_segunda_con_la_version_buena(tmp_path, capsys):
@@ -251,7 +264,46 @@ def test_el_aviso_de_la_version_anterior_pasa_la_lista_blanca():
     linea = texto.splitlines()[1]
     assert linea != vigia.GENERICO and vigia.texto_seguro([linea]) == [linea]
     assert "volvió a la versión anterior" in linea and "desarrollador revise el último cambio" in linea
-    assert list(vigia.PLANTILLAS)[-1] == "version_anterior"
+    assert list(vigia.PLANTILLAS)[-2:] == ["version_anterior", "marca_parada"]
+
+
+def _api_sha(horas_atras, sha, conclusion="success", rama="main"):
+    return dict(_api(horas_atras, conclusion, rama), head_sha=sha)
+
+
+def test_el_vigia_avisa_si_la_marca_no_existe_o_no_se_mueve():
+    verdes = [_api_sha(3, NUEVO), _api_sha(27, NUEVO)]
+    assert [a.codigo for a in vigia.de_marca(None, verdes, "main", AHORA_VIGIA)] == ["marca_parada"]  # no existe
+    assert [a.codigo for a in vigia.de_marca(BUENO, verdes, "main", AHORA_VIGIA)] == ["marca_parada"]  # no se mueve
+    assert vigia.de_marca(NUEVO, verdes, "main", AHORA_VIGIA) == []                        # se movió
+    # Con main roto y la Bodega volviendo a la versión anterior, la marca coincide con esas corridas: bien.
+    assert vigia.de_marca(BUENO, [_api_sha(3, BUENO, rama=arranque.MARCA_BUENA)], "main", AHORA_VIGIA) == []
+    # La marca coincidió con una Bodega en verde hace 6 días: aún vale; hace 8, ya no.
+    assert vigia.de_marca(BUENO, verdes + [_api_sha(6 * 24, BUENO)], "main", AHORA_VIGIA) == []
+    assert vigia.de_marca(BUENO, verdes + [_api_sha(8 * 24, BUENO)], "main", AHORA_VIGIA) != []
+    # Sin Bodegas en verde en 7 días no dice nada (eso ya es «rojo» o «parado»); otra rama no cuenta.
+    assert vigia.de_marca(None, [_api_sha(3, NUEVO, "failure")], "main", AHORA_VIGIA) == []
+    assert vigia.de_marca(None, [_api_sha(3, NUEVO, rama="prueba")], "main", AHORA_VIGIA) == []
+    texto = vigia.componer(vigia.de_marca(None, verdes, "main", AHORA_VIGIA), date(2026, 11, 28))
+    assert vigia.GENERICO not in texto and "Llama a un desarrollador" in texto
+
+
+def test_el_vigia_lee_la_marca_por_la_api(monkeypatch):
+    class Sesion:
+        def __init__(self, respuestas):
+            self.respuestas = respuestas
+
+        def request(self, metodo, url, **k):
+            estado, datos = self.respuestas[url.split("/repos/dueno/repo", 1)[1]]
+            return type("R", (), {"status_code": estado, "json": lambda self: datos})()
+
+    ref = f"/git/ref/tags/{arranque.MARCA_BUENA}"
+    gh = lambda r: vigia.GitHub("dueno/repo", "t", Sesion(r))  # noqa: E731
+    assert gh({ref: (404, {})}).marca_buena() is None
+    assert gh({ref: (200, {"object": {"type": "commit", "sha": BUENO}})}).marca_buena() == BUENO
+    anotada = {ref: (200, {"object": {"type": "tag", "sha": "c" * 40}}),
+               "/git/tags/" + "c" * 40: (200, {"object": {"type": "commit", "sha": BUENO}})}
+    assert gh(anotada).marca_buena() == BUENO
 
 
 def test_si_no_se_puede_mirar_la_version_anterior_el_vigia_sigue(tmp_path, capsys):

@@ -520,8 +520,7 @@ puede comprobar (v50). Presupuestos en `datos/config.yaml`.
   de la marca, el **siguiente intento del día** va con `--ref ultima-buena`: la segunda pasada que pide el Reloj (si la
   que falló registró su búsqueda) o **un reintento** que el Reloj pide una sola vez entre las 6:30 a. m. y las 7:00 p. m.
   si hoy no terminó ninguna y la única que llegó a buscar es la fallida (`toca_reintento`, `pasada=reintento`, que la
-  Bodega decide con la regla de la primera). Con el mismo commit que la marca, o sin marca, no se vuelve atrás ni se
-  reintenta (no es un cambio de código: se revisa, como antes). **Como mucho un intento más tras un rojo:** si el
+  Bodega decide con la regla de la primera). **Tras un rojo siempre hay exactamente un reintento** ese día: con el mismo commit que la marca, sin marca o sin saber qué commit falló, va con la rama principal (fallo pasajero: un portal caído, un tropiezo de GitHub o de Supabase). Máximo **2 búsquedas diarias** al día, nunca una tercera. Si el
   reintento o la segunda también fallan, no hay más intentos ese día: el Reloj no pide nada (`_reintentada`) y los
   horarios no trabajan tras un rojo (`hoy_en_rojo`). «Buscar ahora» sigue
   usando la rama principal. Las corridas con la versión anterior salen en GitHub con la etiqueta como rama y cuentan
@@ -536,15 +535,19 @@ puede comprobar (v50). Presupuestos en `datos/config.yaml`.
   **Registro y aviso:** la corrida con la versión anterior dice en su resumen «Corrió con la versión anterior <commit
   corto>» y la razón (texto fijo). El Vigía de avisos lo dice en su issue con la plantilla `version_anterior`: «La Bodega
   volvió a la versión anterior porque la nueva falló; el cliente sigue recibiendo vacantes. Paso: Hace falta que un
-  desarrollador revise el último cambio.» El rojo de la versión nueva se sigue avisando aparte.
+  desarrollador revise el último cambio.» El rojo de la versión nueva se sigue avisando aparte. Para que el mecanismo
+  no se rompa en silencio, el Vigía avisa con la plantilla `marca_parada` («La Bodega no está guardando su última
+  versión buena…», paso: llamar a un desarrollador) si `ultima-buena` no existe o no es el commit de ninguna Bodega que
+  terminó bien en los últimos 7 días, habiendo Bodegas en verde en esos días (lee las Bodegas y la etiqueta por la API,
+  con su permiso de siempre).
 - **Borradores y copia semanal por el Reloj** (P-18.1, `toca_flujo`, la misma regla del Vigía de avisos): el respaldo
   de borradores (`mensajes.yml`) una vez al día desde las 10:15 a. m. si hoy no corrió y no hay una Bodega en marcha
   (`toca_mensajes`); la copia semanal (`respaldo.yml`) el **lunes** desde las 6:00 a. m. si en 7 días no corrió ni está en
   marcha o en cola, y su cola `publicar` está libre (`toca_respaldo`): su horario del domingo a las 5:41 llega hasta
   ~12 h tarde (17:41) pero nunca el lunes, así que no sale doble (se guardan solo las 2 últimas). Si sus listas no se pueden leer, no se piden. Sin permisos nuevos.
 - Seguros: sin temporizador (espera < 20 min) no sigue; de los relevos vivos solo sigue el de número más alto; una
-  búsqueda que se cortó a medias **no** se repite sola, y una en rojo solo con el único intento más de «Volver a la
-  última versión buena»; una que GitHub quitó de la cola se pide como mucho 3 veces al día; no usa el grupo
+  búsqueda que se cortó a medias **no** se repite sola, y una en rojo tiene exactamente un reintento («Volver a la
+  última versión buena»); una que GitHub quitó de la cola se pide como mucho 3 veces al día; no usa el grupo
   `publicar`; solo lee fechas, estados, commits y nombres de archivos cambiados, sin datos de clientes ni claves (v51).
 - El vigía de la captura horaria usa la misma `toca_diaria` desde las 7:00 a. m., una vez al día. Si la cadena se corta,
   la reanudan el horario propio del Reloj y cualquier búsqueda real (`hace_falta_revivir`). Una corrida de prueba en la
