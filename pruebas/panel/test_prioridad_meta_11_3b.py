@@ -34,9 +34,12 @@ def test_el_umbral_es_la_meta_si_es_menor_que_el_aviso():
     assert afinidad.umbral_aviso({"meta_diaria": 17}) == afinidad.AVISO_BAJO == 10
     assert afinidad.umbral_aviso({"meta_diaria": None}) == afinidad.umbral_aviso({}) == afinidad.AVISO_BAJO
     assert afinidad.umbral_aviso({"meta_diaria": "x"}) == afinidad.AVISO_BAJO
+    # Opción A (Oscar, 29 nov): la Comunidad usa siempre el umbral del rescate (5), tenga la meta que tenga.
+    assert afinidad.umbral_aviso({"meta_diaria": 10}, comunidad=True) == afinidad.RESCATE_BAJO == 5
+    assert afinidad.umbral_aviso({"meta_diaria": 3}, comunidad=True) == afinidad.RESCATE_BAJO
 
 
-# ── 1. El aviso de cobertura: quien tiene meta propia baja (y la Comunidad) cumple con su meta ─────────────────────
+# ── 1. El aviso de cobertura: quien tiene meta propia baja cumple con su meta; la Comunidad, con 5 ─────────────────
 
 def _repo_cobertura(cfg, recibidas):
     """Cuatro búsquedas medidas en las que cada perfil recibió `recibidas[perfil_id]` vacantes."""
@@ -48,17 +51,17 @@ def _repo_cobertura(cfg, recibidas):
     return repo
 
 
-def test_meta_propia_baja_y_comunidad_dejan_de_salir_pendiente_al_cumplir_su_meta():
+def test_meta_propia_baja_cumple_con_su_meta_y_la_comunidad_con_5():
     cfg = configuracion_demo()
     propia, comunidad, normal = cfg["perfiles"][0], cfg["perfiles"][3], cfg["perfiles"][4]
-    propia["meta_diaria"], comunidad["meta_diaria"] = 6, 4
+    propia["meta_diaria"], comunidad["meta_diaria"] = 6, 10
     next(c for c in cfg["clientes"] if c["id"] == comunidad["cliente_id"])["comunidad"] = True
     cfg = validar_version({"configuracion": cfg}).model_dump(mode="json")
     otros = {p["id"]: 10 for p in cfg["perfiles"][1:3]}  # cubiertos con 10
-    repo = _repo_cobertura(cfg, {propia["id"]: 6, comunidad["id"]: 4, normal["id"]: 6, **otros})
+    repo = _repo_cobertura(cfg, {propia["id"]: 6, comunidad["id"]: 6, normal["id"]: 6, **otros})
     cob = servicio.cobertura(repo, "2026-11-17")
     filas = {f["perfil_id"]: f for f in cob["perfiles"]}
-    for pid, meta in ((propia["id"], 6), (comunidad["id"], 4)):
+    for pid, meta in ((propia["id"], 6), (comunidad["id"], 5)):
         f = filas[pid]
         assert (f["estado"], f["umbral"], f["dias_con_minimo"], f["dias_seguidos_bajo"]) == ("cubierto", meta, 4, 0)
         assert f["causa"] == ""
@@ -129,6 +132,28 @@ def test_seis_de_diez_tiene_la_misma_prioridad_de_comprobacion_que_tres():
     v_seis, v_tres, v_doce = _de(seis), _de(tres), _de(doce)
     assert cobertura.sirve_a_corta(v_seis) and cobertura.sirve_a_corta(v_tres) and not cobertura.sirve_a_corta(v_doce)
     assert cobertura.por_necesidad([v_doce, v_seis, v_tres])[-1] is v_doce
+
+
+def test_la_comunidad_con_6_de_10_no_va_corta_y_un_cliente_igual_si(monkeypatch):
+    """Opción A (Oscar, 29 nov): la Comunidad prioriza con 5 (`rescate_bajo`); los clientes, con min(meta, 10)."""
+    monkeypatch.setattr(revision, "APLICAR_SUGERENCIAS", False)
+    cfg = configuracion_demo()
+    cliente, comunidad = cfg["perfiles"][0], cfg["perfiles"][2]  # Product Designer, Colombia, los dos
+    cliente["meta_diaria"] = comunidad["meta_diaria"] = 10
+    next(c for c in cfg["clientes"] if c["id"] == comunidad["cliente_id"])["comunidad"] = True
+    conteo = {p["id"]: 10 for p in cfg["perfiles"]} | {cliente["id"]: 6, comunidad["id"]: 6}
+    cortos = _con_cortos(cfg, conteo)
+    assert cliente["id"] in cortos and comunidad["id"] not in cortos  # antes (P-11.3b sin opción A), las dos
+    assert comunidad["id"] in _con_cortos(cfg, conteo | {comunidad["id"]: 4})  # bajo 5 sí va corta
+    _, _, motor = ejecutor.preparar({"revision": 1, "configuracion": cfg}, hoy(), cortos=cortos)
+    personas = {p["perfil"]: p for p in motor["personas_busqueda"]}
+    assert personas[cliente["id"]]["corto"] and not personas[comunidad["id"]]["corto"]  # doble turno solo el cliente
+    # «Por confirmar»: la misma vacante le sirve a los dos; solo el cliente cuenta como «faltan».
+    validada = validar_version({"revision": 1, "configuracion": cfg})
+    repo = RepoRevision([_fila(1, "Remote Remoto 1")])
+    revision.preparar_cola(repo, validada, hoy(), {p.id: conteo[str(p.id)] for p in validada.perfiles})
+    faltan = {x["perfil_id"]: x["faltan"] for x in repo.revisiones(estado="pendiente")[0]["perfiles"]}
+    assert faltan[cliente["id"]] and not faltan[comunidad["id"]]
 
 
 def test_por_confirmar_prioriza_igual_a_quien_tiene_6_de_10_que_a_quien_tiene_3(monkeypatch):

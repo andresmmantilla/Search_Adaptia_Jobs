@@ -11,7 +11,7 @@ import yaml
 from buscador import bodega, entrega, familias, paises, normalizar
 from buscador import registro
 from panel.afinidad import (AMPLIACIONES, MINIMO_POR_PERFIL, TOPE_POSTS_SIN_CONFIRMAR, evaluar, evaluar_ampliada,
-                            evaluar_post, post_ubicacion, umbral_aviso, zonas_del_perfil)
+                            evaluar_post, post_ubicacion, umbral_aviso, umbrales_aviso, zonas_del_perfil)
 from panel.acciones import CLAVE_PEDIDA, ENFOQUE_COMPLETO, ENFOQUE_FALTANTES, ENFOQUE_PEDIDO
 from panel import contenido
 from panel.modelos import Configuracion
@@ -348,15 +348,17 @@ def activar(version, fecha, aprendidos=None, cortos=(), enfocar=None, huellas=No
 def perfiles_cortos(repo, version, fecha):
     """Contrato v37: perfiles activos que en la última búsqueda registrada (hoy o antes) quedaron cortos.
     Un perfil nuevo no tiene asignaciones y cuenta como corto. Si no se puede leer, ninguno (todo como antes).
-    P-11.3b: corto = bajo `umbral_aviso` (min(meta, 10)), ya no bajo 5. Decide solo prioridades (doble turno, lugares
-    primero y el orden de comprobación y relectura, `cobertura.sirve_a_corta` / `por_necesidad`), nunca qué se entrega."""
+    P-11.3b: corto = bajo `umbral_aviso` (min(meta, 10); la Comunidad, bajo 5), ya no bajo 5 para todos. Decide solo
+    prioridades (doble turno, lugares primero y el orden de comprobación y relectura, `cobertura.sirve_a_corta` /
+    `por_necesidad`), nunca qué se entrega."""
     try:
         cfg = validar_version(version)
         activos = [p for p in cfg.perfiles if p.activo]
         ids = [str(p.id) for p in activos]
         ultimas = [e for e in (repo.ejecuciones() or []) if str(e.get("fecha", "")) <= fecha]
         conteo = repo.conteo_asignaciones(ultimas[0]["id"], ids) if ultimas else Counter()
-        return {str(p.id) for p in activos if conteo.get(str(p.id), 0) < umbral_aviso(p)}
+        umbrales = umbrales_aviso(cfg)
+        return {str(p.id) for p in activos if conteo.get(str(p.id), 0) < umbrales[p.id]}
     except Exception as e:  # noqa: BLE001 — sin este dato la búsqueda reparte como siempre
         registro.aviso("ejecutor:cortos", e)
         return set()
@@ -986,9 +988,10 @@ def registrar(repo, version, fecha, reporte=None, reglas_info=None, vacantes=Non
                               (reporte or {}).get("busquedas_por_perfil"))) else {}),
                           **({"reglas": reglas_info} if reglas_info else {}),
                           # P-11.3: aviso al operador con la meta (`cobertura.aviso_bajo`), no con el rescate. P-11.3b:
-                          # min(meta, aviso_bajo) por persona (quien tiene meta propia baja cuenta al llegar a ella).
+                          # min(meta, aviso_bajo) por persona (quien tiene meta propia baja cuenta al llegar a ella; la
+                          # Comunidad, bajo 5).
                           "perfiles_bajo_minimo": sum(1 for c in cfg.cargos if c.activo for p in cfg.perfiles_activos(str(c.id))
-                                                      if estrictas.get(p.id, 0) < umbral_aviso(p)),
+                                                      if estrictas.get(p.id, 0) < umbral_aviso(p, de_comunidad(p))),
                           **({"embudo": embudo} if (embudo := _embudo_por_nombre(reporte) or
                                                     (ejecucion.get("resumen") or {}).get("embudo")) else {})},
               "terminada_en": datetime.now().astimezone().isoformat()})

@@ -1,6 +1,6 @@
 """Contrato v16: bandeja «Por confirmar». Vacantes cuya ubicación no se pudo confirmar sola (ni por el texto ni por la
 ficha) y que le servirían a algún cliente si se confirma su país. Se priorizan las que ayudan a perfiles que van cortos
-(bajo min(meta, 10), P-11.3b) y se muestran como mucho `tope` (10) a la vez. Sin IA: la persona decide con un clic y el código aplica la decisión.
+(bajo min(meta, 10); la Comunidad, bajo 5; P-11.3b) y se muestran como mucho `tope` (10) a la vez. Sin IA: la persona decide con un clic y el código aplica la decisión.
 P-15.1: la bandeja se vacía sola (`aceptar_solas`, `comprobar_pendientes`, `rechazos_aprendidos`; contrato §11).
 
 - «Sirve para…» (con países cubiertos): se asigna a los perfiles a los que ayuda, hasta su meta diaria y sin repetir a
@@ -16,7 +16,7 @@ from datetime import datetime, timedelta, timezone
 
 from buscador import entrega, normalizar, paises, vacante
 from buscador import registro
-from panel.afinidad import MINIMO_POR_PERFIL, MOTIVO_OTRO_PAIS, evaluar, umbral_aviso
+from panel.afinidad import MINIMO_POR_PERFIL, MOTIVO_OTRO_PAIS, evaluar, umbrales_aviso
 from panel.contenido import MOTIVO_OTRO_OFICIO
 from panel.repositorio import nombres as nombres_de, numeros
 from panel.terminos import grado
@@ -188,7 +188,7 @@ def extracto(texto, largo=260):
     return limpio[:largo].rsplit(" ", 1)[0].rstrip(",.;:") + "…"
 
 
-def _dudas_de_cargo(repo, perfiles, recibidas, estrictas, fecha, desde, grado_duda, motivo, pista_de, ya, rechazos=()):
+def _dudas_de_cargo(repo, perfiles, recibidas, cortas, fecha, desde, grado_duda, motivo, pista_de, ya, rechazos=()):
     """Vacantes del catálogo con una duda de cargo (`grado_duda`), para los perfiles de ese cargo que cumplen todos sus
     filtros y nunca la recibieron. `pista_de(cargo, datos)` dice qué mostrar en la tarjeta. `rechazos` (P-15.1): pares
     (cargo, título) que el operador ya marcó «No sirve» de forma consistente; para ese cargo no se vuelve a preguntar."""
@@ -213,9 +213,9 @@ def _dudas_de_cargo(repo, perfiles, recibidas, estrictas, fecha, desde, grado_du
             if not evaluar(datos, p, fecha)["compatible"]:
                 continue
             pista = pista or pista_de(cargo, datos)
-            # P-11.3b: «faltan» (prioridad 100 en vez de 10) = va corta, bajo min(meta, 10); solo ordena la bandeja.
+            # P-11.3b: «faltan» (prioridad 100 en vez de 10) = va corta (`cortas`, de `preparar_cola`); solo ordena.
             sirve.append({"perfil_id": str(p.id), "cliente_id": str(p.cliente_id), "cargo_id": str(cargo.id),
-                          "faltan": estrictas.get(p.id, 0) < umbral_aviso(p)})
+                          "faltan": p.id in cortas})
         if sirve:
             salida.append({"vacante_id": fila["id"], "motivo": motivo, "pista": pista,
                            "ubicacion": clave_ubicacion(datos.get("ubicacion", "")), "sugerencia": [],
@@ -224,17 +224,17 @@ def _dudas_de_cargo(repo, perfiles, recibidas, estrictas, fecha, desde, grado_du
     return salida
 
 
-def _candidatos_funciones(repo, perfiles, recibidas, estrictas, fecha, desde, motivo_de, ya, rechazos=()):
+def _candidatos_funciones(repo, perfiles, recibidas, cortas, fecha, desde, motivo_de, ya, rechazos=()):
     """Contrato v25: vacantes cuyo título no encaja con un cargo pero la descripción coincide por funciones."""
     def pista(cargo, datos):
         desc = normalizar.texto(datos.get("_descripcion", ""))[:12000]
         halladas = [t for t in cargo.funciones if normalizar.contiene_frase(desc, normalizar.texto(t))]
         return "Funciones encontradas: " + ", ".join(halladas[:10])
-    return _dudas_de_cargo(repo, perfiles, recibidas, estrictas, fecha, desde, "funciones", FUNCIONES, pista, ya,
+    return _dudas_de_cargo(repo, perfiles, recibidas, cortas, fecha, desde, "funciones", FUNCIONES, pista, ya,
                            rechazos)
 
 
-def _candidatos_otro_oficio(repo, perfiles, recibidas, estrictas, fecha, desde, ya, operativos, rechazos=()):
+def _candidatos_otro_oficio(repo, perfiles, recibidas, cortas, fecha, desde, ya, operativos, rechazos=()):
     """Contrato v49: vacantes cuyo título sí es del cargo pero cuya descripción no trae sus funciones y hay una señal
     de otro oficio. No se entregaron solas: aquí se pregunta. `operativos`: los cargos de `ejecutor.cargos_operativos`."""
     from buscador.familias import GRADO_OTRO_OFICIO
@@ -243,7 +243,7 @@ def _candidatos_otro_oficio(repo, perfiles, recibidas, estrictas, fecha, desde, 
     def pista(cargo, datos):
         senal = contenido.evidencia(datos["titulo"], datos.get("_descripcion"), operativos[str(cargo.id)])["senal"]
         return "No nombra las funciones del cargo" + (f" y menciona «{senal}»." if senal else ".")
-    return _dudas_de_cargo(repo, perfiles, recibidas, estrictas, fecha, desde, GRADO_OTRO_OFICIO, OTRO_OFICIO, pista, ya,
+    return _dudas_de_cargo(repo, perfiles, recibidas, cortas, fecha, desde, GRADO_OTRO_OFICIO, OTRO_OFICIO, pista, ya,
                            rechazos)
 
 
@@ -470,6 +470,9 @@ def preparar_cola(repo, cfg, fecha, estrictas, filas_hoy=(), completa=False, ava
     perfiles = [(c, p) for c in cfg.cargos if c.activo for p in cfg.perfiles_activos(str(c.id))]
     if not perfiles and not completa:
         return {"por_confirmar": 0}
+    # P-11.3b: quien va corta (prioridad 100 en vez de 10): bajo min(meta, 10); la Comunidad, bajo 5. Solo ordena.
+    umbrales = umbrales_aviso(cfg)
+    cortas = {p.id for _, p in perfiles if estrictas.get(p.id, 0) < umbrales[p.id]}
     desde = None if completa else (datetime.fromisoformat(fecha) - timedelta(days=2)).date().isoformat()
     recibidas = {perfil: set(vacantes) for perfil, vacantes in (recibidas or {}).items()}
     faltan = [str(p.id) for _, p in perfiles if str(p.id) not in recibidas]
@@ -511,7 +514,7 @@ def preparar_cola(repo, cfg, fecha, estrictas, filas_hoy=(), completa=False, ava
             if set(evaluar(datos, p, fecha)["motivos"]) - MOTIVOS_PAIS:
                 continue
             sirve.append({"perfil_id": str(p.id), "cliente_id": str(p.cliente_id), "cargo_id": str(cargo.id),
-                          "faltan": estrictas.get(p.id, 0) < umbral_aviso(p)})
+                          "faltan": p.id in cortas})
         if sirve or completa:
             texto = pista(datos.get("_descripcion", ""), datos.get("ubicacion", ""))
             # Contrato v32: si el aviso lo dice claro (países cubiertos sin extranjeros, o solo extranjeros), la
@@ -528,11 +531,11 @@ def preparar_cola(repo, cfg, fecha, estrictas, filas_hoy=(), completa=False, ava
                                + max(0, 30 - _edad(datos, fecha)), "resumen": resumen_de(datos, s=s_auto)})
     rechazos = rechazos_aprendidos(repo) if not completa else set()
     if not completa and hasattr(repo, "candidatas_por_funciones"):
-        candidatos += _candidatos_funciones(repo, perfiles, recibidas, estrictas, fecha, desde, motivo_de,
+        candidatos += _candidatos_funciones(repo, perfiles, recibidas, cortas, fecha, desde, motivo_de,
                                             {c["vacante_id"] for c in candidatos}, rechazos)
         try:  # contrato v49: título del cargo con funciones de otro oficio
             from panel.ejecutor import cargos_operativos
-            candidatos += _candidatos_otro_oficio(repo, perfiles, recibidas, estrictas, fecha, desde,
+            candidatos += _candidatos_otro_oficio(repo, perfiles, recibidas, cortas, fecha, desde,
                                                   {c["vacante_id"] for c in candidatos}, cargos_operativos(repo, cfg),
                                                   rechazos)
         except TypeError:  # repositorios anteriores sin el parámetro `grado`: solo las de v25
