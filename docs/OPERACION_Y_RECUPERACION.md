@@ -1,5 +1,9 @@
 # Operación, mantenimiento y recuperación
 
+> **¿No eres programador o te llegó un aviso del Vigía?** Lee primero [SI_ALGO_FALLA.md](SI_ALGO_FALLA.md): qué
+> significa cada aviso y el paso a dar. Si no llega ningún aviso, no hay que hacer nada: las revisiones de este manual
+> (§1 «Revisión a mano» y §7) son para un técnico que quiera mirar más a fondo, no una tarea periódica.
+
 Manual del administrador, actualizado para la revisión v6 del 6 de noviembre de 2026. Complementa la [guía del operador](GUIA_CLIENTE.md).
 No modifica la instalación por leerlo. Registrar incidentes y respaldos fuera del repositorio, sin incluir secretos.
 La extensión de [estado operativo](ACTIVAR_ESTADO_OPERATIVO.md) centraliza reservas/pendientes solo tras SQL 003 y

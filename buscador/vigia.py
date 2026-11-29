@@ -22,8 +22,11 @@ a estar en orden comenta «todo en orden» y lo cierra. Los mismos avisos de aye
 
 **Privacidad:** el repo es PÚBLICO y el issue también. El texto se arma solo con plantillas fijas de este archivo (lista blanca
 `PLANTILLAS`), cifras enteras, fechas `AAAA-MM-DD`, los nombres fijos de los flujos y el texto revisado de
-`datos/caducidades.yaml`. Ningún mensaje de error, nombre de cliente, lugar, cargo, URL ni valor de secreto entra
-nunca: `texto_seguro` comprueba cada línea contra la lista blanca y, si una no encaja, la cambia por una genérica.
+`datos/caducidades.yaml`. Cada aviso termina con «Qué hacer: docs/SI_ALGO_FALLA.md#<ancla>» (P-18.3): el ancla sale
+de `ANCLAS` (texto fijo) y solo admite letras minúsculas, cifras y guiones. Ningún mensaje de error, nombre de
+cliente, lugar, cargo, URL ni valor de secreto entra nunca: `texto_seguro` comprueba cada línea contra la lista blanca
+y, si una no encaja, la cambia por una genérica. Lo único que se añade después, en `cuerpo`, es fijo: la línea de
+arriba con el enlace a la guía y los enlaces a sus secciones, armados con el GH_REPO validado.
 
 Uso (vigia.yml): `python -m buscador.vigia --datos CARPETA`, con los JSON de `gh` que reúne el flujo.
 """
@@ -35,6 +38,7 @@ from pathlib import Path
 import re
 import sys
 from typing import NamedTuple
+import unicodedata
 
 import requests
 import yaml
@@ -103,7 +107,19 @@ PLANTILLAS = {
     "no_medido": ("No se pudo comprobar {que}.", SOPORTE),
 }
 TEXTO_LIBRE = r"[A-Za-zÁÉÍÓÚÜÑáéíóúüñ0-9 .,;:()«»→_\-]{1,160}"  # sin @ ni «/»: ni correos ni enlaces
-GENERICO = "AVISO: el Vigía encontró algo que no sabe describir. Paso: " + SOPORTE
+
+# Qué hacer con cada aviso (P-18.3): la sección de docs/SI_ALGO_FALLA.md, la guía para quien no es técnico. {flujo} =
+# clave de FLUJOS, {que} = clave de NO_MEDIDO, {clave} = el nombre de caducidades.yaml en minúsculas, sin tildes y con
+# guiones (`_clave`). Un código de PLANTILLAS sin ancla aquí enlaza la sección general OTRO_AVISO.
+GUIA = "docs/SI_ALGO_FALLA.md"
+ANCLAS = {
+    "flujo_rojo": "rojo-{flujo}", "flujo_parado": "parado-{flujo}", "flujo_desactivado": "desactivado-{flujo}",
+    "base": "base", "storage": "storage", "publicado": "publicado", "commit": "commit",
+    "caduca": "caduca-{clave}", "caducado": "caduca-{clave}", "no_medido": "no-medido-{que}",
+}
+OTRO_AVISO = "otro-aviso"
+GENERICO = ("AVISO: el Vigía encontró algo que no sabe describir. Paso: " + SOPORTE
+            + f" Qué hacer: {GUIA}#{OTRO_AVISO}")
 
 
 class Aviso:
@@ -212,16 +228,37 @@ _TIPOS = {"n": r"\d+", "pct": r"\d+", "dias": r"\d+", "fecha": r"\d{4}-\d{2}-\d{
           "paso_flujo": "|".join(re.escape(f.paso) for f in FLUJOS.values()),
           "que": "|".join(re.escape(v) for v in NO_MEDIDO.values()),
           "nombre": TEXTO_LIBRE, "paso": TEXTO_LIBRE}
+_TIPOS_ANCLA = {"flujo": "|".join(FLUJOS), "que": "|".join(NO_MEDIDO), "clave": r"[a-z0-9]+(?:-[a-z0-9]+)*"}
 
 
-def _patron(plantilla):
+def _clave(nombre):
+    """«Token de Claude (CLAUDE_CODE_OAUTH_TOKEN)» → «token-de-claude-claude-code-oauth-token»: solo a-z, 0-9 y «-».
+    Un nombre sin letras ni cifras da «otra» (la sección «caduca-otra» de la guía)."""
+    plano = unicodedata.normalize("NFKD", str(nombre)).encode("ascii", "ignore").decode("ascii")
+    return re.sub(r"[^a-z0-9]+", "-", plano.lower()).strip("-") or "otra"  # sin letras: la sección general
+
+
+def ancla(aviso):
+    """La sección de la guía para este aviso (sin el «#»). `linea` la llama después de `_valores`, que ya validó
+    `flujo` y `que`; y `texto_seguro` descarta la línea si el ancla resultante no está en la lista blanca."""
+    v = aviso.valores
+    return ANCLAS.get(aviso.codigo, OTRO_AVISO).format(flujo=v.get("flujo", ""), que=v.get("que", ""),
+                                                       clave=_clave(v.get("nombre", "")))
+
+
+def _patron(plantilla, tipos=_TIPOS):
     trozos = re.split(r"\{(\w+)\}", plantilla)
-    return "".join(re.escape(t) if i % 2 == 0 else f"(?:{_TIPOS[t]})" for i, t in enumerate(trozos))
+    return "".join(re.escape(t) if i % 2 == 0 else f"(?:{tipos[t]})" for i, t in enumerate(trozos))
+
+
+def _patron_ancla(codigo):
+    return _patron(ANCLAS.get(codigo, OTRO_AVISO), _TIPOS_ANCLA)
 
 
 PATRONES = [re.compile(p) for p in (
     [r"Adaptia · Vigía \d{4}-\d{2}-\d{2}: (?:todo en orden|\d+ avisos?)\."]
-    + [f"(?:AVISO|URGENTE): {_patron(que)} Paso: {_patron(paso)}" for que, paso in PLANTILLAS.values()]
+    + [f"(?:AVISO|URGENTE): {_patron(que)} Paso: {_patron(paso)} Qué hacer: {re.escape(GUIA)}#{_patron_ancla(codigo)}"
+       for codigo, (que, paso) in PLANTILLAS.items()]
     + [re.escape(GENERICO)])]
 
 
@@ -248,7 +285,8 @@ def linea(aviso):
     try:
         que, paso = PLANTILLAS[aviso.codigo]
         valores = _valores(aviso)
-        return f"{'URGENTE' if aviso.urgente else 'AVISO'}: {que.format(**valores)} Paso: {paso.format(**valores)}"
+        return (f"{'URGENTE' if aviso.urgente else 'AVISO'}: {que.format(**valores)} Paso: {paso.format(**valores)}"
+                f" Qué hacer: {GUIA}#{ancla(aviso)}")
     except (KeyError, ValueError, IndexError):
         return GENERICO
 
@@ -336,9 +374,17 @@ def mencion(usuarios):
     return ", ".join(f"@{u}" for u in validos)
 
 
-def cuerpo(texto, arroba=""):
-    """Markdown del issue: cada línea de la lista blanca como párrafo y, al final, la mención (si la hay)."""
-    return "\n\n".join(texto.splitlines() + ([f"Para {arroba}."] if arroba else []))
+def cuerpo(texto, arroba="", repo=""):
+    """Markdown del issue: cada línea de la lista blanca como párrafo y, al final, la mención (si la hay).
+    Con `repo` (dueño/nombre, el GH_REPO ya validado) arriba del todo va el enlace a la guía y cada «Qué hacer:
+    docs/…#ancla» se vuelve un enlace a su sección; el texto que se lee no cambia."""
+    lineas = texto.splitlines()
+    if repo and _REPO.fullmatch(repo):
+        url = f"https://github.com/{repo}/blob/main/{GUIA}"
+        lineas = [f"Qué hacer con cada aviso, en español sencillo: [{GUIA}]({url})."] + [
+            re.sub(re.escape(GUIA) + r"#([a-z0-9-]+)", lambda m: f"[{m.group(0)}]({url}#{m.group(1)})", t)
+            for t in lineas]
+    return "\n\n".join(lineas + ([f"Para {arroba}."] if arroba else []))
 
 
 class GitHub:
@@ -385,10 +431,10 @@ def avisar(github, texto, hay_avisos, nuevos, arroba=""):
     numero = github.abierto()
     if hay_avisos:
         if numero is None:
-            github.abrir(cuerpo(texto, arroba))
+            github.abrir(cuerpo(texto, arroba, github.repo))
             return "abierto"
         if nuevos:
-            github.comentar(numero, cuerpo(texto, arroba))
+            github.comentar(numero, cuerpo(texto, arroba, github.repo))
             return "comentado"
         return "nada"
     if numero is None:
