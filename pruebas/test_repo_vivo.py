@@ -55,6 +55,11 @@ def test_el_reloj_pide_repo_vivo_como_mucho_una_vez_al_dia():
     assert arranque.toca_repo_vivo(viejo, [_corrida(3, conclusion="cancelled")], "main", AHORA)[0] is True
 
 
+def test_una_fecha_sin_zona_horaria_se_toma_como_utc_y_no_rompe_el_reloj():
+    assert arranque.toca_repo_vivo("2026-10-20T12:00:00", [], "main", AHORA)[0] is True
+    assert arranque.hace_falta_marca("2026-12-14", AHORA)[0] is False
+
+
 def test_el_reloj_no_pide_a_ciegas():
     assert arranque.toca_repo_vivo(_hace(30), None, "main", AHORA)[0] is False   # lista ilegible o flujo inexistente
     assert arranque.toca_repo_vivo("", [], "main", AHORA)[0] is False             # sin fecha del commit
@@ -140,7 +145,7 @@ def test_el_flujo_repo_vivo_tiene_permisos_minimos_y_no_usa_secretos():
     assert list(flujo["jobs"]) == ["marca"]
     trabajo = flujo["jobs"]["marca"]
     assert trabajo["permissions"] == {"contents": "write"}
-    assert trabajo["if"] == "github.ref == 'refs/heads/main' || inputs.prueba"
+    assert trabajo["if"] == "github.ref == format('refs/heads/{0}', github.event.repository.default_branch) || inputs.prueba"
     texto = json.dumps(flujo)
     assert "secrets." not in texto and "SUPABASE" not in texto
     for paso in trabajo["steps"]:

@@ -773,8 +773,12 @@ Las «Reglas innegociables» de `CLAUDE.md` son el resumen de esta sección: si 
   verificado y no se afirma. Lo que sí está documentado es que lo hecho con `GITHUB_TOKEN` no lanza otros flujos
   (https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/trigger-a-workflow, «Triggering
   a workflow from a workflow»). Lo razonable (un commit es la actividad más básica de un repositorio) es la apuesta del
-  flujo; el aviso del Vigía a los 30/50 días es el respaldo y cubre la duda: si un commit del flujo no contara, el
-  aviso seguiría llegando y la persona haría el paso a mano, que sí es un commit de una cuenta de usuario.
+  flujo. **Riesgo residual, sin verificar:** el Vigía mide la fecha del último commit de `main`, no el estado real de
+  los horarios; si un commit de `GITHUB_TOKEN` no contara como actividad para GitHub, el commit del flujo pondría el
+  contador del Vigía a cero y el aviso de los 30/50 días **no** llegaría, aunque GitHub siguiera contando. El aviso solo
+  respalda un fallo del propio flujo (en rojo, desactivado o sin permiso de push). Pendiente recomendado: que el Vigía
+  o el Reloj lean el estado real (`gh workflow list --all`, estado `disabled_inactivity`) y reactiven o avisen.
+  Si se protege `main`, la regla debe permitir el push de `github-actions[bot]` o el flujo queda en rojo.
   - Los días 1 y 15 (8:47 UTC, lejos de la Bodega) y a mano (`workflow_dispatch`): si el último commit de `main` tiene
     **más de 20 días** (`hace_falta_marca`: 20 exactos no; 21 sí; una fecha ilegible sí, por prudencia), cambia SOLO la
     línea `revisado:` de `datos/caducidades.yaml` por la fecha de hoy y hace commit directo a `main` (sin protección) como

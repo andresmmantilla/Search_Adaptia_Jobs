@@ -8,7 +8,11 @@ name: Repo vivo
 # fijo. Si hay commits recientes no hace nada. Con el GITHUB_TOKEN ese commit no lanza otros flujos (ni «Pruebas») y no
 # mueve la etiqueta `ultima-buena`. Su propio horario también se apagaría: el Reloj lo pide (workflow_dispatch) si pasan
 # más de 25 días sin commit (buscador/arranque.py, toca_repo_vivo). Sin secretos.
-# Prueba sin riesgo: Actions → Repo vivo → Run workflow con «prueba» marcada (cualquier rama): hace todo menos el push.
+# Límite conocido: GitHub no dice si un commit de GITHUB_TOKEN cuenta como actividad (ver docs/CONTRATO_VIGENTE.md) y el
+# Vigía mide la fecha del último commit, no el estado real de los horarios: si no contara, el Vigía no lo notaría.
+# Si se protege la rama principal, la regla debe permitir el push de github-actions[bot] o este flujo queda en rojo.
+# Prueba sin riesgo: Actions → Repo vivo → Run workflow con «prueba» marcada (cualquier rama): hace todo menos el push
+# y trata la fecha del último commit como ilegible, para que siempre prepare el commit y se vea que funciona.
 # Fallo: el Vigía sigue avisando a los 30/50 días (docs/SI_ALGO_FALLA.md#commit).
 on:
   workflow_dispatch:
@@ -29,7 +33,7 @@ concurrency:
 
 jobs:
   marca:
-    if: github.ref == 'refs/heads/main' || inputs.prueba
+    if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch) || inputs.prueba
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -45,6 +49,7 @@ jobs:
       - name: Poner la marca si hace falta
         run: |
           commit=$(git log -1 --format=%cI)
+          if [ "$PRUEBA" = "true" ]; then commit=""; fi  # prueba: siempre prepara el commit (sin push)
           echo "Último commit de $RAMA: $commit"
           if ! salida=$(python3 -m buscador.arranque --repo-vivo "$commit" --marcar datos/caducidades.yaml); then
             echo "::error::No se pudo poner la marca en datos/caducidades.yaml."

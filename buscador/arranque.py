@@ -515,15 +515,24 @@ def hace_falta_revivir(relojes, rama):
     return True, "El reloj está parado: se reanuda."
 
 
+def _antiguedad(fecha, ahora):
+    """P-18.7: cuánto hace de `fecha` (ISO; sin zona horaria se toma como UTC), o None si no se puede leer."""
+    instante = _instante(fecha) if fecha else None
+    if instante is None:
+        return None
+    if instante.tzinfo is None:
+        instante = instante.replace(tzinfo=timezone.utc)
+    return ahora - instante
+
+
 def hace_falta_marca(fecha_commit, ahora=None, dias=DIAS_MARCA):
     """P-18.7: ¿el último commit de la rama principal tiene MÁS de `dias` días (20 por defecto; con exactamente 20 aún
     no)? Una fecha ilegible no se da por buena: hace falta (poner la marca es inocuo; no ponerla, no). Devuelve
     (hace_falta, motivo)."""
-    ahora = ahora or datetime.now(timezone.utc)
-    instante = _instante(fecha_commit) if fecha_commit else None
-    if instante is None:
+    antiguedad = _antiguedad(fecha_commit, ahora or datetime.now(timezone.utc))
+    if antiguedad is None:
         return True, "No se pudo leer la fecha del último commit: se pone la marca por prudencia."
-    if ahora - instante > timedelta(days=dias):
+    if antiguedad > timedelta(days=dias):
         return True, f"El último commit de la rama principal tiene más de {dias} días: se pone la marca."
     return False, f"Hay commits de los últimos {dias} días: no se hace nada."
 
@@ -533,15 +542,12 @@ def toca_repo_vivo(fecha_commit, repo_vivo, rama, ahora=None):
     también se apaga a los 60) y, como mucho, una vez al día (`toca_flujo`). Una fecha ilegible no se pide: el Vigía
     la avisa. Devuelve (lanzar, motivo)."""
     ahora = ahora or datetime.now(timezone.utc)
-    instante = _instante(fecha_commit) if fecha_commit else None
-    if instante is None:
+    antiguedad = _antiguedad(fecha_commit, ahora)
+    if antiguedad is None:
         return False, "No se pudo leer la fecha del último commit: no se pide «Repo vivo» a ciegas."
-    if ahora - instante <= timedelta(days=DIAS_MARCA_RELOJ):
+    if antiguedad <= timedelta(days=DIAS_MARCA_RELOJ):
         return False, f"El último commit tiene {DIAS_MARCA_RELOJ} días o menos: «Repo vivo» no hace falta."
     return toca_flujo(repo_vivo, rama, ahora, desde=(0, 0), nombre="«Repo vivo»")
-
-
-CORTES = chr(13) + chr(10)
 
 
 def marcar_revisado(texto, hoy):
@@ -552,7 +558,7 @@ def marcar_revisado(texto, hoy):
     if len(posiciones) != 1:
         return None
     vieja = lineas[posiciones[0]]
-    fin = vieja[len(vieja.rstrip(CORTES)):]  # conserva su final de línea
+    fin = vieja[len(vieja.rstrip("\r\n")):]  # conserva su final de línea
     lineas[posiciones[0]] = f"revisado: {hoy}{fin}"
     return "".join(lineas)
 
@@ -647,8 +653,8 @@ def main(argv=None, ahora=None):
                     "la de la primera, P-18.2)")
     modo.add_argument("--vigia", metavar="CORRIDAS", help="JSON de gh run list; imprime lanzar=true/false")
     modo.add_argument("--reloj", metavar="CARPETA", help="Carpeta con relojes.json, diarias.json, capturas.json, "
-                      "mensajes.json, respaldos.json, buena.txt y cambios.txt; imprime actuar, seguir, captura, "
-                      "diaria, segunda, reintento, anterior, captura_sin_diaria, mensajes, respaldo y "
+                      "mensajes.json, respaldos.json, repovivo.json, commit.txt, buena.txt y cambios.txt; imprime actuar, seguir, captura, "
+                      "diaria, segunda, reintento, anterior, captura_sin_diaria, mensajes, respaldo, repo_vivo y "
                       "falta_temporizador")
     modo.add_argument("--reloj-vivo", metavar="RELOJES", help="JSON de gh run list de reloj.yml; imprime revivir=…")
     modo.add_argument("--avisos", metavar="VIGIAS", help="JSON de gh run list de vigia.yml (Vigía de avisos); imprime "
@@ -682,7 +688,8 @@ def main(argv=None, ahora=None):
         print(f"::notice::{motivo}", file=sys.stderr)
         if hace_falta and args.marcar:
             ruta = Path(args.marcar)
-            nuevo = marcar_revisado(ruta.read_text(encoding="utf-8"), ahora.date().isoformat())
+            with ruta.open(encoding="utf-8", newline="") as f:  # sin traducir los saltos de línea
+                nuevo = marcar_revisado(f.read(), ahora.date().isoformat())
             if nuevo is None:
                 print(f"::error::{ruta} no tiene una sola línea «revisado:»: no se pone la marca.", file=sys.stderr)
                 sys.exit(1)
