@@ -238,7 +238,10 @@ def test_vacante_vieja_sin_ver_o_ya_resuelta_no_se_pregunta():
             "_descripcion": "Preferably based in Colombia or Mexico."}
     assert revision._sin_revisar(dict(base, visto_ultima_vez=hoy_), hoy_) == ""
     viejo = (date.fromisoformat(hoy_) - timedelta(days=10)).isoformat()
-    assert revision._sin_revisar(dict(base, visto_ultima_vez=viejo), hoy_) == revision.POSIBLE_CIERRE
+    # P-15.1: no verse en las fuentes ya no la cierra (lo decide la comprobación del enlace); 31 días de publicada, sí.
+    assert revision._sin_revisar(dict(base, visto_ultima_vez=viejo), hoy_) == ""
+    vieja = (date.fromisoformat(hoy_) - timedelta(days=31)).isoformat()
+    assert revision._sin_revisar(dict(base, fecha_publicacion=vieja), hoy_) == revision.POSIBLE_CIERRE
     assert revision._sin_revisar(dict(base, ubicacion="Inca"), hoy_) == revision.RESUELTA_SOLA
     assert revision._sin_revisar(dict(base, ubicacion="Harrisburg, PA"), hoy_) == revision.RESUELTA_SOLA
 

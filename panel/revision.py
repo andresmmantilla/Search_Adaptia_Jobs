@@ -9,6 +9,7 @@ y se muestran como mucho `tope` (10) a la vez. Sin IA: la persona decide con un 
   decide igual las demás pendientes que la tienen; desde la noche siguiente, las nuevas con esa ubicación se resuelven
   solas sin llegar a la bandeja.
 """
+from collections import Counter, defaultdict
 import re
 from datetime import datetime, timedelta, timezone
 
@@ -27,8 +28,18 @@ POR_CONFIRMAR = "elegibilidad regional por confirmar"  # razón del catálogo mi
 RESUELTA_SOLA = "resuelta sola"
 POSIBLE_CIERRE = "posiblemente cerrada"
 CERRADA = "enlace cerrado"  # P-15.1: la comprobación del enlace dio «cerrada»
-DIAS_SIN_VER = 7     # una vacante que ninguna fuente lista hace una semana probablemente cerró (Expel, 13 nov)
 DIAS_PUBLICADA = 30  # la misma antigüedad máxima de la entrega
+# P-15.1 (decisión de Oscar, 29 nov): una pendiente ya no vence a los 7 días ni por no verse en las fuentes; se descarta
+# cuando la comprobación de su enlace da «cerrada» y, como salvaguarda para que la lista no crezca sin fin, a los 30 días
+# de entrar (29 nov: ninguna pendiente tenía más de 30 días de publicada, el máximo de la entrega).
+DIAS_TOPE = 30
+TOPE_ANTIGUEDAD = "tope de antigüedad"
+SOLA = "confirmada sola (cumple todas las reglas)"
+NO_LE_SIRVE = "ya no le sirve a nadie"
+NO_SIRVE_APRENDIDO = "no sirve para ese cargo (aprendido)"
+# P-15.1: «No sirve» del operador en una duda de cargo se vuelve regla para ese cargo y ese título con al menos estas
+# decisiones iguales y ninguna contraria (el mismo mínimo que el aprendizaje de lugares, `aprender.MINIMO_EVIDENCIAS`).
+MINIMO_NO_SIRVE = 2
 
 
 def grupos_paises():
@@ -53,14 +64,12 @@ def expandir(codigos):
 
 
 def _sin_revisar(datos, fecha, solo_cierre=False):
-    """'' si la vacante debe preguntarse; si no, por qué no: ya resuelta con las reglas vigentes o posiblemente cerrada.
-    Con `solo_cierre` (contrato v25, «Coincide por funciones»: la duda es el cargo) solo mira si posiblemente cerró."""
+    """'' si la vacante debe preguntarse; si no, por qué no: ya resuelta con las reglas vigentes o fuera del plazo de
+    la entrega (publicada hace más de 30 días). Con `solo_cierre` (contrato v25, «Coincide por funciones»: la duda es el
+    cargo) solo mira el plazo. P-15.1: no verse en las fuentes ya no la cierra; lo decide la comprobación del enlace."""
     hoy = datetime.fromisoformat(fecha).date()
-    visto = str(datos.get("visto_ultima_vez") or "")[:10]
     publicada = str(datos.get("fecha_publicacion") or "")[:10]
     try:
-        if visto and (hoy - datetime.fromisoformat(visto).date()).days > DIAS_SIN_VER:
-            return POSIBLE_CIERRE
         if publicada and (hoy - datetime.fromisoformat(publicada).date()).days > DIAS_PUBLICADA:
             return POSIBLE_CIERRE
     except ValueError:
@@ -73,7 +82,6 @@ def _sin_revisar(datos, fecha, solo_cierre=False):
     if r["confianza"] in ("alta", "media") and r["nota"] != "por zona horaria":
         return RESUELTA_SOLA
     return ""
-DIAS_PENDIENTE = 7
 MOTIVO = "ubicación por confirmar"
 FUNCIONES = "Coincide por funciones"  # contrato v25: el título no encaja, pero la descripción sí
 # Contrato v49: el título sí encaja, pero la descripción no trae sus funciones y hay una señal de otro oficio.
@@ -179,9 +187,10 @@ def extracto(texto, largo=260):
     return limpio[:largo].rsplit(" ", 1)[0].rstrip(",.;:") + "…"
 
 
-def _dudas_de_cargo(repo, perfiles, recibidas, estrictas, fecha, desde, grado_duda, motivo, pista_de, ya):
+def _dudas_de_cargo(repo, perfiles, recibidas, estrictas, fecha, desde, grado_duda, motivo, pista_de, ya, rechazos=()):
     """Vacantes del catálogo con una duda de cargo (`grado_duda`), para los perfiles de ese cargo que cumplen todos sus
-    filtros y nunca la recibieron. `pista_de(cargo, datos)` dice qué mostrar en la tarjeta."""
+    filtros y nunca la recibieron. `pista_de(cargo, datos)` dice qué mostrar en la tarjeta. `rechazos` (P-15.1): pares
+    (cargo, título) que el operador ya marcó «No sirve» de forma consistente; para ese cargo no se vuelve a preguntar."""
     salida = []
     # Los repositorios anteriores a v49 no conocen el segundo parámetro: para «funciones» se llama como siempre.
     filas = repo.candidatas_por_funciones(desde) if grado_duda == "funciones" else \
@@ -198,6 +207,8 @@ def _dudas_de_cargo(repo, perfiles, recibidas, estrictas, fecha, desde, grado_du
         for cargo, p in perfiles:
             if "cargo:" + str(cargo.id) not in del_grado or fila["id"] in recibidas.get(str(p.id), set()):
                 continue
+            if (str(cargo.id), clave_titulo(datos.get("titulo"))) in rechazos:
+                continue
             if not evaluar(datos, p, fecha)["compatible"]:
                 continue
             pista = pista or pista_de(cargo, datos)
@@ -211,16 +222,17 @@ def _dudas_de_cargo(repo, perfiles, recibidas, estrictas, fecha, desde, grado_du
     return salida
 
 
-def _candidatos_funciones(repo, perfiles, recibidas, estrictas, fecha, desde, motivo_de, ya):
+def _candidatos_funciones(repo, perfiles, recibidas, estrictas, fecha, desde, motivo_de, ya, rechazos=()):
     """Contrato v25: vacantes cuyo título no encaja con un cargo pero la descripción coincide por funciones."""
     def pista(cargo, datos):
         desc = normalizar.texto(datos.get("_descripcion", ""))[:12000]
         halladas = [t for t in cargo.funciones if normalizar.contiene_frase(desc, normalizar.texto(t))]
         return "Funciones encontradas: " + ", ".join(halladas[:10])
-    return _dudas_de_cargo(repo, perfiles, recibidas, estrictas, fecha, desde, "funciones", FUNCIONES, pista, ya)
+    return _dudas_de_cargo(repo, perfiles, recibidas, estrictas, fecha, desde, "funciones", FUNCIONES, pista, ya,
+                           rechazos)
 
 
-def _candidatos_otro_oficio(repo, perfiles, recibidas, estrictas, fecha, desde, ya, operativos):
+def _candidatos_otro_oficio(repo, perfiles, recibidas, estrictas, fecha, desde, ya, operativos, rechazos=()):
     """Contrato v49: vacantes cuyo título sí es del cargo pero cuya descripción no trae sus funciones y hay una señal
     de otro oficio. No se entregaron solas: aquí se pregunta. `operativos`: los cargos de `ejecutor.cargos_operativos`."""
     from buscador.familias import GRADO_OTRO_OFICIO
@@ -229,7 +241,8 @@ def _candidatos_otro_oficio(repo, perfiles, recibidas, estrictas, fecha, desde, 
     def pista(cargo, datos):
         senal = contenido.evidencia(datos["titulo"], datos.get("_descripcion"), operativos[str(cargo.id)])["senal"]
         return "No nombra las funciones del cargo" + (f" y menciona «{senal}»." if senal else ".")
-    return _dudas_de_cargo(repo, perfiles, recibidas, estrictas, fecha, desde, GRADO_OTRO_OFICIO, OTRO_OFICIO, pista, ya)
+    return _dudas_de_cargo(repo, perfiles, recibidas, estrictas, fecha, desde, GRADO_OTRO_OFICIO, OTRO_OFICIO, pista, ya,
+                           rechazos)
 
 
 APLICAR_SUGERENCIAS = True  # contrato v32: las sugerencias claras se aplican solas en la cola de la noche
@@ -241,6 +254,180 @@ def _revisiones_sin_texto(repo, estado=None):
         return repo.revisiones(estado=estado, sin_descripcion=True)
     except TypeError:  # repositorios de prueba antiguos
         return repo.revisiones(estado=estado)
+
+
+# ── P-15.1: que «Por confirmar» se vacíe sola (decisiones de Oscar, 29 nov). Sin IA: solo las reglas de siempre. ─────
+def clave_titulo(titulo):
+    """El título para comparar decisiones: sin nivel, ciudad ni modalidad (`normalizar.titulo_base`) y normalizado."""
+    return normalizar.texto(normalizar.titulo_base(titulo or ""))
+
+
+def enlace_cerrado(datos):
+    """True si la comprobación del enlace dio «cerrada» (el veredicto `rechazada` de `buscador.verificar_enlaces`:
+    todos sus enlaces rechazados). Un bloqueo, un 403/429 o un captcha quedan `pendiente`: no es cierre."""
+    return (datos.get("verificacion") or {}).get("estado") == "rechazada"
+
+
+def duda_de_decidida(fila):
+    """La duda de una fila ya decidida («cargo» o «lugar»): su motivo ya es la etiqueta de la decisión, así que se
+    deduce de la pista que se guardó al ponerla en la bandeja."""
+    pista = str(fila.get("pista") or "")
+    if fila.get("motivo") == NO_SIRVE_AL_CARGO or pista.startswith(("Funciones encontradas", "No nombra las funciones")):
+        return "cargo"
+    return "lugar"
+
+
+def rechazos_aprendidos(repo, decisiones=None):
+    """P-15.1, aprender del operador: {(cargo_id, título)} con al menos `MINIMO_NO_SIRVE` «No sirve» del operador en
+    una duda de cargo, ninguna «Sirve» y sin ser un título aprobado de ese cargo. Para ese cargo, una vacante nueva con
+    ese título ya no se pregunta (solo deja de llegar a la bandeja: nunca entrega nada). Un «Sirve» posterior la
+    desactiva sola (el título pasa a aprobado, v25)."""
+    if decisiones is None:
+        if not hasattr(repo, "decisiones_cargo"):
+            return set()
+        try:
+            decisiones = list(repo.decisiones_cargo())
+        except Exception as e:  # noqa: BLE001 — sin la lectura se pregunta como siempre
+            registro.aviso("revision:rechazos", e)
+            return set()
+    votos = defaultdict(Counter)
+    for f in decisiones:
+        if duda_de_decidida(f) != "cargo":
+            continue
+        voto = "no" if f.get("motivo") == NO_SIRVE_AL_CARGO else             "si" if f.get("estado") == "confirmada" and f.get("motivo") == "confirmada por operador" else ""
+        titulo = clave_titulo(((f.get("catalogo_vacantes") or {}).get("titulo")) or "")
+        if not voto or not titulo:
+            continue
+        for cargo in {str(p.get("cargo_id")) for p in f.get("perfiles") or [] if isinstance(p, dict) and p.get("cargo_id")}:
+            votos[(cargo, titulo)][voto] += 1
+    aprendidos = (repo.ajuste("titulos_aprendidos", {}) or {}) if hasattr(repo, "ajuste") else {}
+    return {(cargo, titulo) for (cargo, titulo), c in votos.items()
+            if c["no"] >= MINIMO_NO_SIRVE and not c["si"]
+            and titulo not in {clave_titulo(t) for t in aprendidos.get(cargo) or []}}
+
+
+def _rechazada_para_todos(rev, rechazos):
+    """Si el operador ya rechazó de forma consistente este título para todos los cargos de la lista de la pendiente."""
+    titulo = clave_titulo((((rev.get("catalogo_vacantes") or {}).get("datos")) or {}).get("titulo"))
+    cargos = {str(i.get("cargo_id")) for i in rev.get("perfiles") or [] if isinstance(i, dict) and i.get("cargo_id")}
+    return bool(titulo and cargos) and all((c, titulo) in rechazos for c in cargos)
+
+
+def _sigue_sirviendo(rev, perfiles, recibidas):
+    """Si alguien de la lista de la pendiente sigue activo en ese cargo y nunca la recibió."""
+    activos = {(str(c.id), str(p.id)) for c, p in perfiles}
+    return any((str(i.get("cargo_id")), str(i.get("perfil_id"))) in activos
+               and rev["vacante_id"] not in recibidas.get(str(i.get("perfil_id")), set())
+               for i in rev.get("perfiles") or [] if isinstance(i, dict))
+
+
+def cumple_reglas_duras(datos, perfil, cargo, fecha):
+    """P-15.1 (a): las reglas duras de la persona, las mismas del lote y del rescate: cargo por el título (exacto,
+    similar o cercano; nunca solo por funciones), sin señal de otro oficio, lugar/modalidad, idioma y plazo de
+    publicación (`afinidad.evaluar`) y enlace comprobado abierto en las últimas 24 h. «No repetida» y la meta las mira
+    quien asigna. `cargo` es el cargo operativo (con los títulos aprobados)."""
+    from panel import contenido
+    if not _comprobada_hace_poco(datos) or enlace_cerrado(datos):
+        return False
+    afinidad, _ = grado(datos.get("titulo") or "", cargo, cercanos=True)
+    if afinidad not in entrega.GRADOS:
+        return False
+    if contenido.evidencia(datos.get("titulo"), datos.get("_descripcion"), cargo)["otro_oficio"]:
+        return False
+    return evaluar(datos, perfil, fecha)["compatible"]
+
+
+def aceptar_solas(repo, cfg, fecha, recibidas):
+    """P-15.1 (a): cada pendiente que HOY cumple todas las reglas duras de alguien de su lista (porque llegó el dato que
+    faltaba: la ficha confirmó el país, se aprobó su título, se comprobó su enlace…) se asigna sola a esas personas,
+    hasta su meta diaria y sin repetir a nadie (los mismos topes que «Sirve»), y sale de la bandeja como «confirmada
+    sola». Si todas ya tienen su meta, sale como «resuelta sola»: ya no hace falta preguntarla. Devuelve cuántas salieron.
+    Nunca asigna una que incumple una regla dura: lo que no pasa sigue en la bandeja."""
+    from panel import contenido
+    from panel.ejecutor import cargos_operativos
+    pendientes = [r for r in _revisiones_sin_texto(repo, "pendiente")
+                  if r.get("motivo") != DEPURACION and r.get("perfiles")
+                  and _comprobada_hace_poco(((r.get("catalogo_vacantes") or {}).get("datos") or {}))]
+    ejecucion = repo.ejecucion(fecha) if pendientes else None
+    if not ejecucion:
+        return 0
+    operativos = cargos_operativos(repo, cfg)
+    activos = {str(p.id): p for p in cfg.perfiles_activos()}
+    cargos = {str(c.id) for c in cfg.cargos if c.activo}
+    sin_texto = [r["vacante_id"] for r in pendientes if "description_full" not in r["catalogo_vacantes"]]
+    textos = repo.descripciones(sin_texto) if sin_texto else {}
+    salieron = 0
+    for r in pendientes:
+        vid, cat = r["vacante_id"], r["catalogo_vacantes"]
+        datos = _datos({**cat, "description_full": textos.get(vid, cat.get("description_full") or "")})
+        quienes = []
+        for info in r["perfiles"]:
+            p, cid = activos.get(str(info.get("perfil_id"))), str(info.get("cargo_id"))
+            if not p or cid not in cargos or vid in recibidas.get(str(p.id), set()):
+                continue
+            if cumple_reglas_duras(datos, p, operativos[cid], fecha) and all(str(p.id) != str(q.id) for q, _ in quienes):
+                quienes.append((p, cid))
+        if not quienes:
+            continue
+        ids = [str(p.id) for p, _ in quienes]
+        conteo = repo.conteo_asignaciones(ejecucion["id"], ids)
+        ya = repo.ya_recibieron(ids, vid)  # si falla, no se asigna: nunca sin saber si ya la tiene
+        nuevas = []
+        for p, cid in quienes:
+            if str(p.id) in ya or conteo.get(str(p.id), 0) >= max(MINIMO_POR_PERFIL, int(p.meta_diaria or 0)):
+                continue
+            raw = operativos[cid]
+            afinidad, evidencia = grado(datos["titulo"], raw, cercanos=True)
+            match = evaluar(datos, p, fecha)
+            nuevas.append({"ejecucion_id": ejecucion["id"], "cliente_id": str(p.cliente_id), "perfil_id": str(p.id),
+                           "cargo_id": cid, "vacante_id": vid,
+                           "match_grade": entrega.GRADO_CONTRATO.get(afinidad, "close"),
+                           "explicacion": [*match["pruebas"], evidencia or {"regla": "similitud textual"},
+                                           contenido.explicacion(contenido.evidencia(datos["titulo"],
+                                                                                     datos.get("_descripcion"), raw)),
+                                           {"aceptada_sola": "reglas duras"}],
+                           "filtros": p.model_dump(mode="json"), "cargo_configuracion": raw})
+        if nuevas:
+            repo.crear_asignaciones(nuevas)
+            for n in nuevas:
+                recibidas.setdefault(n["perfil_id"], set()).add(vid)
+            repo.actualizar_revision(vid, {"estado": "confirmada", "paises": [], "motivo": SOLA,
+                                           "decidida_en": datetime.now(timezone.utc).isoformat()})
+        else:
+            repo.vencer_revisiones([vid], RESUELTA_SOLA)
+        salieron += 1
+    return salieron
+
+
+def comprobar_pendientes(repo, cache, maximo=40, segundos=90, comprobar=None):
+    """P-15.1 (b): las pendientes entran en la cola de comprobación de enlaces con prioridad baja (después de la
+    selección, el rescate y los posts del día, con su propio tope de enlaces y de segundos, y con el ritmo por dominio
+    de `verificar_enlaces.auditar`). El veredicto queda en el catálogo: «cerrada» la descarta en `preparar_cola` y
+    «abierta» le deja cumplir la regla del enlace. Devuelve solo conteos."""
+    from buscador import verificar_enlaces
+    if maximo <= 0 or segundos <= 0:
+        return {}
+    originales, vacantes = {}, []
+    for r in _revisiones_sin_texto(repo, "pendiente"):  # ya vienen por prioridad
+        datos = dict(((r.get("catalogo_vacantes") or {}).get("datos")) or {})
+        if datos.get("titulo"):
+            originales[r["vacante_id"]] = datos
+            vacantes.append(dict(datos, id=r["vacante_id"]))
+    cola = verificar_enlaces.cola_pendientes(vacantes)[:maximo]
+    if not cola:
+        return {"pendientes_por_comprobar": 0}
+    verificar_enlaces.auditar(cola, cache, maximo=maximo, segundos=segundos, comprobar_url=comprobar)
+    estados = Counter()
+    for v in cola:
+        estado = (v.get("verificacion") or {}).get("estado")
+        estados[estado] += 1
+        if estado in ("verificada", "rechazada"):
+            try:
+                repo.actualizar_catalogo_datos(v["id"], dict(originales[v["id"]], verificacion=v["verificacion"]))
+            except Exception as e:  # noqa: BLE001 — la próxima pasada la vuelve a comprobar
+                registro.aviso("revision:comprobar-pendiente", e)
+    return {"pendientes_por_comprobar": len(cola), "pendientes_abiertas": estados.get("verificada", 0),
+            "pendientes_cerradas": estados.get("rechazada", 0)}
 
 
 def preparar_cola(repo, cfg, fecha, estrictas, filas_hoy=(), completa=False, avance=None, recibidas=None):
@@ -308,13 +495,15 @@ def preparar_cola(repo, cfg, fecha, estrictas, filas_hoy=(), completa=False, ava
                                "ubicacion": clave_ubicacion(datos.get("ubicacion", "")), "sugerencia": sugerencia(texto),
                                "perfiles": sirve, "prioridad": sum(100 if s["faltan"] else 10 for s in sirve)
                                + max(0, 30 - _edad(datos, fecha)), "resumen": resumen_de(datos, s=s_auto)})
+    rechazos = rechazos_aprendidos(repo) if not completa else set()
     if not completa and hasattr(repo, "candidatas_por_funciones"):
         candidatos += _candidatos_funciones(repo, perfiles, recibidas, estrictas, fecha, desde, motivo_de,
-                                            {c["vacante_id"] for c in candidatos})
+                                            {c["vacante_id"] for c in candidatos}, rechazos)
         try:  # contrato v49: título del cargo con funciones de otro oficio
             from panel.ejecutor import cargos_operativos
             candidatos += _candidatos_otro_oficio(repo, perfiles, recibidas, estrictas, fecha, desde,
-                                                  {c["vacante_id"] for c in candidatos}, cargos_operativos(repo, cfg))
+                                                  {c["vacante_id"] for c in candidatos}, cargos_operativos(repo, cfg),
+                                                  rechazos)
         except TypeError:  # repositorios anteriores sin el parámetro `grado`: solo las de v25
             pass
     existentes = {r["vacante_id"]: r for r in _revisiones_sin_texto(repo)}
@@ -337,12 +526,16 @@ def preparar_cola(repo, cfg, fecha, estrictas, filas_hoy=(), completa=False, ava
     por_regla = len(nuevas)
     ahora = datetime.now(timezone.utc)
     vencer = {}  # motivo → [vacante_id]: se actualizan en lote al final (una petición por motivo)
+    cerradas = []  # P-15.1: el enlace dio «cerrada» → se descartan (al final, una actualización por fila)
     for vid, r in existentes.items():  # pendientes viejas o que ya no le sirven a nadie: vencidas
         creada = (r.get("creada_en") or ahora.isoformat()).replace("Z", "+00:00")
         edad = ahora - datetime.fromisoformat(creada)
         if r.get("estado") != "pendiente":
             continue
         catalogo_fila = r.get("catalogo_vacantes") or {}
+        if enlace_cerrado(catalogo_fila.get("datos") or {}):
+            cerradas.append(vid)
+            continue
         if catalogo_fila and catalogo_fila.get("reason") != POR_CONFIRMAR and r.get("motivo") not in DUDAS_DE_CARGO:
             # El sistema ya la resolvió (ficha, Get on Board, reglas) o dejó de ser entregable: no hace falta preguntar.
             vencer.setdefault(RESUELTA_SOLA, []).append(vid)
@@ -355,16 +548,25 @@ def preparar_cola(repo, cfg, fecha, estrictas, filas_hoy=(), completa=False, ava
         if motivo_fuera:
             vencer.setdefault(motivo_fuera, []).append(vid)
             continue
-        if r.get("motivo") == DEPURACION:  # las de la depuración completa esperan a la persona (hasta 30 días)
-            if edad > timedelta(days=30):
-                vencer.setdefault("", []).append(vid)
-        elif not completa and (vid not in ids or edad > timedelta(days=DIAS_PENDIENTE)):
-            vencer.setdefault("", []).append(vid)
+        if edad > timedelta(days=DIAS_TOPE):  # P-15.1: salvaguarda (también la de la depuración completa)
+            vencer.setdefault(TOPE_ANTIGUEDAD, []).append(vid)
+        elif r.get("motivo") in DUDAS_DE_CARGO and _rechazada_para_todos(r, rechazos):
+            vencer.setdefault(NO_SIRVE_APRENDIDO, []).append(vid)
+        elif r.get("motivo") != DEPURACION and not completa and vid not in ids and \
+                not _sigue_sirviendo(r, perfiles, recibidas):
+            # P-15.1: hoy no salió como candidata (no se vio en 2 días o ya nadie de su lista puede recibirla). Mientras
+            # alguien de su lista pueda recibirla, sigue esperando hasta que su enlace dé «cerrada» o llegue al tope.
+            vencer.setdefault(NO_LE_SIRVE, []).append(vid)
     for motivo, vids in vencer.items():
         for vid in vids:
             existentes[vid] = dict(existentes[vid], estado="vencida")
         repo.vencer_revisiones(vids, motivo)
-    pendientes = sum(1 for vid, r in existentes.items() if r.get("estado") == "pendiente" and vid in ids)
+    for vid in cerradas:
+        existentes[vid] = dict(existentes[vid], estado="descartada")
+        repo.actualizar_revision(vid, {"estado": "descartada", "motivo": CERRADA,
+                                       "decidida_en": datetime.now(timezone.utc).isoformat()})
+    # P-15.1: las de noches anteriores que siguen abiertas ocupan lugar igual que las de hoy (tope de GUARDADAS).
+    pendientes = sum(1 for r in existentes.values() if r.get("estado") == "pendiente")
     limite = GUARDADAS_COMPLETA if completa else GUARDADAS
     ya_nuevas = {n["vacante_id"] for n in nuevas}
     for c in sorted(candidatos, key=lambda x: -x["prioridad"]):
@@ -412,6 +614,12 @@ def preparar_cola(repo, cfg, fecha, estrictas, filas_hoy=(), completa=False, ava
             por_sugerencia += 1
         except Exception as e:  # noqa: BLE001 — si no se puede aplicar, queda en la bandeja para la persona
             registro.aviso("revision:sugerencia", e)
+    aceptadas = 0
+    if not completa:
+        try:  # P-15.1: las que ya cumplen todas las reglas duras se asignan solas, sin esperar al operador
+            aceptadas = aceptar_solas(repo, cfg, fecha, recibidas)
+        except Exception as e:  # noqa: BLE001 — si no se puede, siguen en la bandeja para la persona
+            registro.aviso("revision:aceptar-solas", e)
     actuales = _revisiones_sin_texto(repo, "pendiente")
     diagnostico = {}
     if completa and not leidas and hasattr(repo, "conteo_dudosas"):
@@ -420,7 +628,8 @@ def preparar_cola(repo, cfg, fecha, estrictas, filas_hoy=(), completa=False, ava
         except Exception:  # noqa: BLE001
             diagnostico = {}
     return {"por_confirmar": len(actuales), "resueltas_por_regla": por_regla, "agregadas": len(nuevas) - por_regla,
-            "resueltas_por_sugerencia": por_sugerencia,
+            "resueltas_por_sugerencia": por_sugerencia, "aceptadas_solas": aceptadas,
+            "descartadas_por_enlace": len(cerradas),
             "diagnostico": diagnostico,
             "leidas_del_catalogo": leidas, "fuera_por_idioma": fuera_idioma, "ya_claras": ya_claras,
             "por_confirmar_faltantes": sum(1 for r in actuales if any(p.get("faltan") for p in r.get("perfiles") or []))}

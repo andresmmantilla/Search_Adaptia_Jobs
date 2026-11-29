@@ -26,9 +26,10 @@ RESULTADOS = ("cumple_todo", "cumple_salvo_enlace", "falta_lugar", "falta_cargo"
               "fuera_de_plazo", "sin_perfil_activo", "otro")
 FINALES = ("pendiente", "confirmada_operador", "confirmada_auto", "descartada_operador", "descartada_auto",
            "descartada_cerrada", "vencida_sin_candidata_o_7d", "vencida_resuelta_sola", "vencida_posible_cierre",
-           "vencida_otra", "saltada")
+           "vencida_no_le_sirve", "vencida_tope", "vencida_otra", "saltada")
+DESPUES = ("aceptadas_solas", "descartadas_por_enlace", "no_sirve_aprendido", "tope_antiguedad", "quedan")
 CLAVES = frozenset({
-    *EDADES, *DUDAS, *LUGARES, *ENLACES, *RESULTADOS, *FINALES,
+    *EDADES, *DUDAS, *LUGARES, *ENLACES, *RESULTADOS, *FINALES, *DESPUES, "despues",
     "detalle_por_confirmar", "pendientes_hoy", "por_duda", "por_edad", "por_edad_publicacion", "por_lugar",
     "por_enlace", "por_resultado", "con_descripcion", "sin_descripcion", "idioma_desconocido", "por_dia", "entradas",
     "decisiones_operador", "cargo_sirve", "cargo_no_sirve", "lugar_sirve", "lugar_otro_pais", "lugar_no_sirve",
@@ -111,8 +112,10 @@ def reevaluar(datos, perfiles, cfg, operativos, recibidas, fecha, enlace):
                 r = "fuera_de_plazo"
             elif not match["compatible"]:
                 r = "falta_lugar" if set(match["motivos"]) & revision.MOTIVOS_PAIS else "otro"
+            elif revision.cumple_reglas_duras(datos, p, raw, fecha):
+                r = "cumple_todo"  # la misma regla con que `revision.aceptar_solas` la asigna sola
             else:
-                r = "cumple_todo" if enlace == "abierta_24h" else "cumple_salvo_enlace"
+                r = "cumple_salvo_enlace"
         if orden[r] < orden[mejor]:
             mejor = r
     return mejor
@@ -134,7 +137,14 @@ def _final(fila):
         return "vencida_resuelta_sola"
     if motivo == revision.POSIBLE_CIERRE:
         return "vencida_posible_cierre"
-    return "vencida_sin_candidata_o_7d" if not motivo else "vencida_otra"
+    if motivo == revision.NO_LE_SIRVE:
+        return "vencida_no_le_sirve"
+    if motivo == revision.TOPE_ANTIGUEDAD:
+        return "vencida_tope"
+    # `vencer_revisiones` sin motivo deja el de la duda: así vencían a los 7 días o al no salir como candidatas.
+    if not motivo or motivo in (revision.MOTIVO, revision.FUNCIONES, revision.OTRO_OFICIO, revision.DEPURACION):
+        return "vencida_sin_candidata_o_7d"
+    return "vencida_otra"
 
 
 def consistencia(decididas, clave):
@@ -171,6 +181,9 @@ def calcular(fecha, cfg, operativos, recibidas, pendientes, historial, decididas
     ahora = ahora or datetime.now(timezone.utc)
     cont = defaultdict(Counter)
     por_duda_resultado = defaultdict(Counter)
+    rechazos = revision.rechazos_aprendidos(None, [{**f, "catalogo_vacantes": {"titulo": f.get("_titulo")}}
+                                                   for f in decididas])
+    despues = Counter()
     for fila in pendientes:
         cat = fila.get("catalogo_vacantes") or {}
         duda = tipo_duda(fila.get("motivo"))
@@ -192,6 +205,19 @@ def calcular(fecha, cfg, operativos, recibidas, pendientes, historial, decididas
         r = reevaluar(datos, fila.get("perfiles"), cfg, operativos, recibidas, fecha, enlace)
         cont["por_resultado"][r] += 1
         por_duda_resultado[duda][r] += 1
+        # P-15.1, después: lo que harían las reglas nuevas con esta pendiente (en el orden de `preparar_cola`).
+        cargos = {str(i.get("cargo_id")) for i in fila.get("perfiles") or [] if isinstance(i, dict)}
+        if enlace == "cerrada":
+            despues["descartadas_por_enlace"] += 1
+        elif _edad(fila.get("creada_en"), fecha) in ("mas_30",):
+            despues["tope_antiguedad"] += 1
+        elif r == "cumple_todo":
+            despues["aceptadas_solas"] += 1
+        elif duda in ("funciones", "otro_oficio") and cargos and all(
+                (c, revision.clave_titulo(datos.get("titulo"))) in rechazos for c in cargos):
+            despues["no_sirve_aprendido"] += 1
+        else:
+            despues["quedan"] += 1
     por_dia = defaultdict(Counter)
     for fila in historial:
         dia = str(fila.get("creada_en") or "")[:10]
@@ -232,6 +258,7 @@ def calcular(fecha, cfg, operativos, recibidas, pendientes, historial, decididas
                                 ("cargo_sirve", "cargo_no_sirve", "lugar_sirve", "lugar_otro_pais", "lugar_no_sirve")},
         "consistencia": {"grupos_cargo_titulo": c_cargo, "grupos_lugar": c_lugar},
         "pendientes_resueltas_con_n": {k: resueltas.get(k, 0) for k in ("n_2", "n_3", "n_5")},
+        "despues": {k: despues.get(k, 0) for k in DESPUES},
         "errores": cont["errores"].get("errores", 0),
     }}
 

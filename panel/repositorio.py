@@ -446,6 +446,12 @@ class RepositorioSupabase:
         return self._paginas("panel_revisiones", "vacante_id", {"estado": "in.(confirmada,descartada)",
                              "select": "vacante_id,estado,motivo,ubicacion,paises"}, 1000)
 
+    def decisiones_cargo(self):
+        """P-15.1: decisiones de la bandeja con lo que hace falta para aprender de las dudas de cargo (título y cargos)."""
+        return self._paginas("panel_revisiones", "vacante_id", {
+            "estado": "in.(confirmada,descartada)",
+            "select": "vacante_id,estado,motivo,pista,perfiles,catalogo_vacantes(titulo:datos->>titulo)"}, 1000)
+
     def actualizar_regla(self, texto, cambios):
         from urllib.parse import quote  # «%20» viaja intacto; un espacio como «+» podía no coincidir (13 nov)
         self.pedir("PATCH", "panel_reglas_ubicacion?texto=eq." + quote(texto, safe=""),
@@ -844,6 +850,13 @@ class RepositorioDemo:
         with self.lock:
             self.estado.setdefault("reglas", {})[fila["texto"]] = deepcopy(fila)
             self._guardar()
+
+    def decisiones_cargo(self):
+        with self.lock:
+            return deepcopy([{**{k: r.get(k) for k in ("vacante_id", "estado", "motivo", "pista", "perfiles")},
+                              "catalogo_vacantes": {"titulo": ((r.get("catalogo_vacantes") or {}).get("datos") or {})
+                                                    .get("titulo")}}
+                             for r in self._revisiones() if r["estado"] in ("confirmada", "descartada")])
 
     def decisiones_ubicacion(self):
         with self.lock:

@@ -574,6 +574,30 @@ def cola_sin_descripcion(vacantes):
     return primero, [v for v in ordenadas if id(v) not in ids]
 
 
+def cola_pendientes(vacantes, ahora=None):
+    """P-15.1: de las vacantes que esperan en «Por confirmar» (ya en su orden de prioridad), las que hay que volver a
+    comprobar: sin una comprobación abierta de las últimas 24 h, sin un «cerrada» ya dado y con algún enlace que se
+    pueda abrir (los de Indeed o InfoJobs solo valen el día que su búsqueda los muestra). La comprobación es la de
+    siempre (`auditar`): un 403, un 429 o un captcha quedan «pendiente», nunca «cerrada»."""
+    ahora = ahora or datetime.now(timezone.utc)
+    salida = []
+    for v in vacantes:
+        ver = v.get("verificacion") or {}
+        if ver.get("estado") == "rechazada":
+            continue
+        if ver.get("estado") == "verificada":
+            cuando = tiempos.instante(ver.get("comprobada_en") or "")
+            try:
+                edad = (ahora - datetime.fromisoformat(cuando.replace("Z", "+00:00"))).total_seconds() if cuando else None
+            except ValueError:
+                edad = None
+            if edad is not None and 0 <= edad < VIGENCIA_SELECCION:
+                continue
+        if v.get("titulo") and any(not sin_comprobacion_directa(u) for u in urls(v)):
+            salida.append(v)
+    return salida
+
+
 def _sin_repetir(vacantes):
     """La primera aparición de cada vacante (por `id`), en el mismo orden."""
     return list({v["id"]: v for v in reversed(vacantes)}.values())[::-1]
