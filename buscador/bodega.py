@@ -142,6 +142,9 @@ def _fecha_de(v):
 # Contrato v49: Hireline y Magneto (sitemaps) sí se leen: tardan unos 25 s cada una y son fuentes en español.
 MOTIVO_FALTANTES = "búsqueda para quien falta: no hace falta releerla (contrato v47)"
 OMITIDAS_FALTANTES = {"Tableros remotos", "Portales de empresas"}
+# P-11.1b: segundos de la comprobación de enlaces que la búsqueda de la mañana deja a cada ronda de refuerzo (de los 600
+# de `verificacion_enlaces.segundos_corrida`). Unos 20 s de cada llamada se van en armar las colas por persona.
+SEGUNDOS_POR_REFUERZO = 120
 
 
 def _topes_apify(cfg):
@@ -653,7 +656,17 @@ def _correr(salida, modo, consulta, pais, hoy, prueba):
     config_entrega = entrega.config()
     roles_actuales = config_entrega["roles"]
     # Contrato v48: en «Buscar ahora» la primera comprobación deja estos segundos a lo que traigan refuerzo y rescate.
-    reserva = cfg_revision.pop("reserva_segundos", 0)
+    # P-11.1b (28 nov): la búsqueda de la mañana también deja `SEGUNDOS_POR_REFUERZO` por ronda de refuerzo, y cada
+    # llamada posterior usa como mucho eso: la primera gastaba todo el plazo y las 143 vacantes nuevas del refuerzo
+    # (casi todas de LinkedIn, en español y sin descripción) se quedaban sin abrir. El tope total no cambia; si nadie
+    # tiene faltantes el refuerzo no corre y esos segundos no se usan (ese día ya no hacen falta). El tope por llamada
+    # vale también para el rescate y los posts, que vienen después. Solo en modo panel; nunca más de la mitad.
+    rondas_refuerzo = (cfg.get("refuerzo", {}).get("rondas", 0)
+                       if modo != "incremental" and not consulta and not prueba
+                       and any(r.get("_perfiles") for r in roles_actuales) else 0)
+    tope_posterior = None if "reserva_segundos" in cfg_revision or not rondas_refuerzo else SEGUNDOS_POR_REFUERZO
+    reserva = cfg_revision.pop("reserva_segundos",
+                               min(SEGUNDOS_POR_REFUERZO * rondas_refuerzo, cfg_revision[clave_s] / 2))
     fase = {"motivo": "diaria"}  # P-12.3: de dónde viene cada llamada, solo para el registro (texto fijo)
 
     def comprobar_destinos(lista):
@@ -665,6 +678,8 @@ def _correr(salida, modo, consulta, pais, hoy, prueba):
         nonlocal resumen_revision, reserva
         t0 = time.monotonic()
         usar = dict(cfg_revision, **{clave_s: max(0, cfg_revision[clave_s] - reserva)}) if reserva else cfg_revision
+        if not reserva and tope_posterior and revision_corrida["llamadas"]:
+            usar = dict(cfg_revision, **{clave_s: min(cfg_revision[clave_s], tope_posterior)})
         reserva = 0
         resumen_revision = verificar_enlaces.preparar(lista, entregadas_revision, hoy, cache_enlaces,
             lote=lote_previo, incremental=modo == "incremental", cfg=usar, medir=tramo)
