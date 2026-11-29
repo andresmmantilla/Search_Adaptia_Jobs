@@ -9,7 +9,8 @@ name: Repo vivo
 # mueve la etiqueta `ultima-buena`. Su propio horario también se apagaría: el Reloj lo pide (workflow_dispatch) si pasan
 # más de 25 días sin commit (buscador/arranque.py, toca_repo_vivo). Sin secretos.
 # Límite conocido: GitHub no dice si un commit de GITHUB_TOKEN cuenta como actividad (ver docs/CONTRATO_VIGENTE.md) y el
-# Vigía mide la fecha del último commit, no el estado real de los horarios: si no contara, el Vigía no lo notaría.
+# Vigía mide la fecha del último commit. P-18.8: por eso el Reloj y el Vigía leen además el estado real de los flujos y
+# reactivan los apagados por inactividad (nunca los apagados a mano).
 # Si se protege la rama principal, la regla debe permitir el push de github-actions[bot] o este flujo queda en rojo.
 # Prueba sin riesgo: Actions → Repo vivo → Run workflow con «prueba» marcada (cualquier rama): hace todo menos el push
 # y trata la fecha del último commit como ilegible, para que siempre prepare el commit y se vea que funciona.

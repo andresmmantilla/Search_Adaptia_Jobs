@@ -236,7 +236,8 @@ nombre `SUPABASE_PLAN`, valor `pro`.
 #### Hace N días que no hay cambios en «main»
 
 - **Qué significa:** en un repositorio público, GitHub apaga las tareas programadas a los 60 días sin cambios. El
-  Vigía avisa a los 30 (urgente a los 50). **Normalmente esto se hace solo** (flujo **Repo vivo**, días 1 y 15, y el
+  Vigía avisa a los 30 (urgente a los 50). Además, el Reloj y el Vigía reactivan solos cualquier flujo que GitHub
+  apague por inactividad (aviso [no se pudo reactivar](#reactivar-fallo) si fallan). **Normalmente esto se hace solo** (flujo **Repo vivo**, días 1 y 15, y el
   Reloj lo pide si hace falta); **si te llega este aviso, el flujo Repo vivo falló.** Mira primero Actions → **Repo
   vivo**: si está en rojo o desactivado, avisa a un desarrollador (no tiene prisa: tienes días) y haz el paso de
   abajo, que es el de siempre.
@@ -445,6 +446,20 @@ abajo.
   enlace de la última corrida verde de «Bodega nocturna»: en ella, el paso «Marcar la última versión buena» dice por
   qué no se pudo apuntar.
 - **No** crees, borres ni cambies tú la marca `ultima-buena` en GitHub.
+
+<a id="reactivar-fallo"></a>
+### «…» estaba apagado por GitHub por falta de actividad y no se pudo reactivar solo
+
+- **Qué significa:** GitHub apaga las tareas programadas de un repositorio público tras 60 días sin actividad. Desde la
+  P-18.8 el Reloj y el Vigía miran cada hora y cada día el estado real de **todos** los flujos y **reactivan solos** los
+  que GitHub apagó por inactividad (dejan una línea en su registro). Este aviso sale cuando **no pudieron** (por
+  ejemplo, un permiso que cambió o GitHub caído en ese momento). Un flujo que **tú o alguien apagó a propósito**
+  nunca se reactiva solo: ese sale como «está desactivado en GitHub».
+- **¿Afecta al cliente?** Sí, desde el día siguiente si el flujo es la Bodega, el Reloj o la copia semanal: esa tarea
+  no correrá.
+- **El paso (1 minuto):** GitHub → **Actions** → a la izquierda, el flujo que dice el aviso → **«Enable workflow»**.
+  Si hay más de uno apagado, haz lo mismo con cada uno. Después da el paso de [días sin cambios](#commit), y si el aviso
+  vuelve a salir [llama a un desarrollador](#llamar-desarrollador) con el enlace del issue.
 
 <a id="otro-aviso"></a>
 ### Cualquier otro aviso

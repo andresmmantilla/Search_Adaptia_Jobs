@@ -793,8 +793,7 @@ Las «Reglas innegociables» de `CLAUDE.md` son el resumen de esta sección: si 
   flujo. **Riesgo residual, sin verificar:** el Vigía mide la fecha del último commit de `main`, no el estado real de
   los horarios; si un commit de `GITHUB_TOKEN` no contara como actividad para GitHub, el commit del flujo pondría el
   contador del Vigía a cero y el aviso de los 30/50 días **no** llegaría, aunque GitHub siguiera contando. El aviso solo
-  respalda un fallo del propio flujo (en rojo, desactivado o sin permiso de push). Pendiente recomendado: que el Vigía
-  o el Reloj lean el estado real (`gh workflow list --all`, estado `disabled_inactivity`) y reactiven o avisen.
+  respalda un fallo del propio flujo (en rojo, desactivado o sin permiso de push). Eso lo cubre la P-18.8 (abajo).
   Si se protege `main`, la regla debe permitir el push de `github-actions[bot]` o el flujo queda en rojo.
   - Los días 1 y 15 (8:47 UTC, lejos de la Bodega) y a mano (`workflow_dispatch`): si el último commit de `main` tiene
     **más de 20 días** (`hace_falta_marca`: 20 exactos no; 21 sí; una fecha ilegible sí, por prudencia), cambia SOLO la
@@ -812,6 +811,32 @@ Las «Reglas innegociables» de `CLAUDE.md` son el resumen de esta sección: si 
   - Respaldo del propio horario: el Reloj (`toca_repo_vivo`) pide `repo-vivo.yml` por `workflow_dispatch` si el último
     commit de `main` tiene **más de 25 días**, como mucho una vez al día y sin poner el relevo en rojo. Sin la fecha
     del commit o sin la lista de corridas (o si el flujo aún no existe en `main`) no se pide.
+  - **Horarios vivos** (P-18.8, 29 nov): como GitHub no define la «actividad», el Reloj y el Vigía leen el estado REAL de
+    todos los flujos (`gh workflow list --all --json path,state`) y reactivan solos los que están en
+    `disabled_inactivity`. Verificado en la documentación oficial: `state` toma los valores `active`, `deleted`,
+    `disabled_fork`, `disabled_inactivity` y `disabled_manually`
+    (https://docs.github.com/en/rest/actions/workflows#list-repository-workflows) y «Enable a workflow»
+    (`PUT /repos/{owner}/{repo}/actions/workflows/{workflow_id}/enable`, 204; `workflow_id` puede ser el nombre del
+    archivo) (https://docs.github.com/en/rest/actions/workflows#enable-a-workflow). El permiso lo da la tabla de
+    GitHub (https://docs.github.com/en/rest/authentication/permissions-required-for-github-apps, «Actions»): leer la lista
+    = `actions: read`; «Enable a workflow» = `actions: write`, válido para el token de instalación, que es el
+    `GITHUB_TOKEN` de un flujo; por eso `actions: write` basta. **Sin verificar en producción:** que esa llamada
+    funcione con un `GITHUB_TOKEN` y sobre un flujo realmente apagado por inactividad solo se prueba cuando ocurra.
+    - Quién reactiva a quién: el Reloj (paso «Reactivar los flujos…», el primero tras decidir y antes de pedir el relevo
+      siguiente, con tope de 2 minutos; `actions: write` que ya tenía) reactiva todos los flujos, también al Vigía; el
+      Vigía (`actions: write`, antes `read`) reactiva todos, también al Reloj. Así, si GitHub apaga a los dos, el que esté
+      corriendo en ese instante reactiva al otro y a sí mismo (si se encuentra apagado mientras corre, no hace falta
+      excluirlo). Cada reactivación deja una línea en el registro (`::notice::`).
+    - **Nunca** se reactiva un flujo `disabled_manually` (lo apagó una persona a propósito) ni otro estado: solo se
+      avisa si es de los clave (Bodega, Reloj, Vigía, Copia de seguridad, Captura horaria): el Reloj con un
+      `::warning::` en su registro y el Vigía con el aviso `flujo_desactivado` de siempre.
+    - Si la reactivación falla: el Reloj deja un `::error::` en su registro (sin poner el relevo en rojo) y el Vigía,
+      si un flujo clave apagado por inactividad no pudo reactivar, abre el aviso `reactivar_fallo` (urgente; guía:
+      `docs/SI_ALGO_FALLA.md#reactivar-fallo`, paso a mano Actions → flujo → «Enable workflow»). El texto sigue la lista
+      blanca (`texto_seguro`): solo nombres fijos de flujos.
+    - **Límite sin verificar:** si GitHub apagara a la vez el Reloj y el Vigía y ninguno estuviera corriendo en ese
+      instante, nadie queda despierto para reactivarlos (un flujo apagado no se puede pedir). Lo evita «Repo vivo»
+      (commit cada 20 días como mucho) si su commit cuenta como actividad, y si no, el paso a mano de la guía.
   - El Vigía no cambia de umbrales (30/50 días); solo su texto: «normalmente esto se hace solo; si te llega este aviso,
     el flujo Repo vivo falló» y el paso a mano de siempre (`docs/SI_ALGO_FALLA.md#commit`).
 

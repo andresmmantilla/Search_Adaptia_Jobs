@@ -265,7 +265,8 @@ def test_el_aviso_de_la_version_anterior_pasa_la_lista_blanca():
     assert linea != vigia.GENERICO and vigia.texto_seguro([linea]) == [linea]
     assert "volvió a la versión anterior" in linea and "desarrollador revise el último cambio" in linea
     # Las plantillas nuevas van al final (P-18.6 añadió tres después de las de P-18.2).
-    assert list(vigia.PLANTILLAS)[-5:] == ["version_anterior", "marca_parada", "base_pro", "storage_pro", "fuente_cero"]
+    assert list(vigia.PLANTILLAS)[-6:] == ["version_anterior", "marca_parada", "base_pro", "storage_pro", "fuente_cero",
+                                           "reactivar_fallo"]  # P-18.8 añadió una al final
 
 
 def _api_sha(horas_atras, sha, conclusion="success", rama="main"):

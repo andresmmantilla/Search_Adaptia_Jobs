@@ -22,10 +22,20 @@ hoy?», leyendo el registro de entregas (trabajo/metricas_entrega.json: solo fec
   repo-vivo.yml (días 1 y 15) pone la marca de fecha si el último commit de la rama principal tiene más de 20 días
   (`hace_falta_marca`); el Reloj lo pide si pasaron más de 25 y como mucho una vez al día (`toca_repo_vivo`).
 
+- P-18.8 (29 nov, horarios vivos): GitHub no dice si el commit de «Repo vivo» cuenta como actividad. Por eso el Reloj y
+  el Vigía leen el estado REAL de los flujos (`gh workflow list --all --json path,state`) y reactivan solos los que
+  están en `disabled_inactivity` (`reactivar_flujos`, API «Enable a workflow»). Jamás uno `disabled_manually`: solo
+  avisan si es de los clave. El Reloj reactiva a todos (también al Vigía, y a sí mismo si lo encuentra apagado
+  mientras corre) y el Vigía también (al Reloj y a los demás), así ninguno depende solo de sí mismo.
+
 Las capturas horarias que completan el lote (v43) escriben el registro con `pasadas` sin sumar: no cuentan."""
 import argparse
 import json
+import os
+import re
 import sys
+import urllib.error
+import urllib.request
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -563,6 +573,78 @@ def marcar_revisado(texto, hoy):
     return "".join(lineas)
 
 
+# P-18.8: estados de un flujo en la API de GitHub («List repository workflows»: active, deleted, disabled_fork,
+# disabled_inactivity, disabled_manually). Solo `disabled_inactivity` lo apagó GitHub; `disabled_manually` lo apagó una
+# persona a propósito y no se toca nunca.
+ACTIVO, INACTIVIDAD = "active", "disabled_inactivity"
+CARPETA_FLUJOS = ".github/workflows/"
+FLUJOS_CLAVE = frozenset({"bodega.yml", "reloj.yml", "vigia.yml", "respaldo.yml", "incremental.yml"})
+_ARCHIVO = re.compile(r"[A-Za-z0-9_.-]+\.ya?ml")
+_REPO = re.compile(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+")
+
+
+def _estados(flujos):
+    """{archivo: estado} de `gh workflow list --all --json path,state`; solo los flujos de .github/workflows/."""
+    salida = {}
+    for f in flujos if isinstance(flujos, list) else []:
+        if not isinstance(f, dict) or not isinstance(f.get("path"), str) or not f["path"].startswith(CARPETA_FLUJOS):
+            continue
+        archivo = f["path"][len(CARPETA_FLUJOS):]
+        if _ARCHIVO.fullmatch(archivo):
+            salida[archivo] = f.get("state")
+    return salida
+
+
+class ErrorReactivar(RuntimeError):
+    """La API no aceptó la reactivación; solo lleva el estado HTTP, nunca el token."""
+
+
+def reactivar_flujos(flujos, propio, habilitar):
+    """P-18.8: reactiva con `habilitar(archivo)` (que lanza una excepción si no puede) cada flujo que GitHub apagó por
+    inactividad, salvo `propio` si se da (quien corre esto no lo necesita: el Reloj y el Vigía pasan «», porque un
+    relevo que corre mientras GitHub lo apaga sí puede reactivarse). Un flujo `disabled_manually` no se toca. Devuelve
+    (reactivados, fallidos, apagados): `apagados` son los flujos clave que siguen apagados y que NO se reactivaron
+    (a mano o con otro estado), para avisar. Cada reactivación deja una línea en el registro; solo salen nombres de
+    archivo ya validados y el tipo del error, nunca el mensaje."""
+    reactivados, fallidos, apagados = [], [], []
+    for archivo, estado in sorted(_estados(flujos).items()):
+        if archivo == propio or estado == ACTIVO:
+            continue
+        if estado == INACTIVIDAD:
+            try:
+                habilitar(archivo)
+            except Exception as e:  # noqa: BLE001 — nunca se cae ni imprime el error: solo su tipo
+                fallidos.append(archivo)
+                print(f"::error::No se pudo reactivar «{archivo}», que GitHub apagó por inactividad "
+                      f"({e if isinstance(e, ErrorReactivar) else type(e).__name__}).", file=sys.stderr)
+            else:
+                reactivados.append(archivo)
+                print(f"::notice::Reactivado «{archivo}»: GitHub lo había apagado por inactividad.", file=sys.stderr)
+        elif archivo in FLUJOS_CLAVE:
+            apagados.append(archivo)
+    return reactivados, fallidos, apagados
+
+
+def habilitar_flujo(repo, token, archivo, abrir=urllib.request.urlopen):
+    """«Enable a workflow»: PUT /repos/{repo}/actions/workflows/{archivo}/enable (204). Con el GITHUB_TOKEN del flujo
+    pide `actions: write`. https://docs.github.com/en/rest/actions/workflows#enable-a-workflow"""
+    if not _REPO.fullmatch(repo or "") or not token or not _ARCHIVO.fullmatch(archivo):
+        raise ErrorReactivar("faltan GH_REPO o GH_TOKEN")
+    pedido = urllib.request.Request(
+        f"https://api.github.com/repos/{repo}/actions/workflows/{archivo}/enable", method="PUT",
+        headers={"Authorization": f"Bearer {token}", "Accept": "application/vnd.github+json",
+                 "X-GitHub-Api-Version": "2022-11-28"})
+    try:
+        with abrir(pedido, timeout=30) as r:
+            estado = r.status
+    except urllib.error.HTTPError as e:
+        raise ErrorReactivar(f"HTTP {e.code}") from None
+    except (urllib.error.URLError, OSError) as e:
+        raise ErrorReactivar(type(e).__name__) from None
+    if estado != 204:
+        raise ErrorReactivar(f"HTTP {estado}")
+
+
 def _leer_json(ruta):
     try:
         return json.loads(Path(ruta).read_text(encoding="utf-8"))
@@ -643,7 +725,7 @@ def _reloj(carpeta, yo, rama, dia, ahora):
         print(f"{nombre}={_si(valor)}")
 
 
-def main(argv=None, ahora=None):
+def main(argv=None, ahora=None, habilitar=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--trabajo", default="", help="Carpeta trabajo/ de la rama publicado (no hace falta con --reloj-vivo)")
     modo = ap.add_mutually_exclusive_group(required=True)
@@ -662,6 +744,10 @@ def main(argv=None, ahora=None):
     modo.add_argument("--repo-vivo", metavar="FECHA_COMMIT", help="P-18.7: fecha ISO del último commit de la rama "
                       "principal; imprime hace_falta=true/false (más de 20 días). Con --marcar RUTA y hace_falta, "
                       "pone en ese archivo la línea `revisado:` con la fecha de hoy (UTC)")
+    modo.add_argument("--reactivar", metavar="FLUJOS", help="P-18.8: JSON de `gh workflow list --all --json path,state`; "
+                      "reactiva los flujos apagados por inactividad (nunca los apagados a mano) con GH_REPO y GH_TOKEN; "
+                      "termina en rojo si alguno no se pudo reactivar")
+    ap.add_argument("--propio", default="", help="Con --reactivar: el flujo que corre esto (no se reactiva a sí mismo)")
     ap.add_argument("--marcar", default="", help="Con --repo-vivo: datos/caducidades.yaml, para poner la marca")
     ap.add_argument("--rama", default="", help="Rama principal (con --vigia, --avisos y el reloj; vacía = no lanza)")
     ap.add_argument("--corridas", default="", help="Con --horario: JSON de gh run list de bodega.yml (P-18.2: un "
@@ -669,6 +755,21 @@ def main(argv=None, ahora=None):
     ap.add_argument("--yo", default="", help="Con --reloj: el número de esta corrida (GITHUB_RUN_ID)")
     args = ap.parse_args(argv)
     ahora = ahora or datetime.now(timezone.utc)
+    if args.reactivar is not None:
+        flujos = _leer_json(args.reactivar)
+        if not isinstance(flujos, list):
+            print("::warning::No se pudo leer el estado de los flujos: no se sabe si GitHub apagó alguno.", file=sys.stderr)
+            return
+        habilitar = habilitar or (lambda archivo: habilitar_flujo(os.environ.get("GH_REPO", ""),
+                                                                  os.environ.get("GH_TOKEN", ""), archivo))
+        reactivados, fallidos, apagados = reactivar_flujos(flujos, args.propio, habilitar)
+        for archivo in apagados:
+            print(f"::warning::«{archivo}» está apagado y no se reactiva solo (¿lo apagó una persona?).", file=sys.stderr)
+        print(f"reactivados={','.join(reactivados)}")
+        print(f"fallidos={','.join(fallidos)}")
+        if fallidos:
+            sys.exit(1)
+        return
     if args.reloj_vivo is not None:
         revivir, motivo = hace_falta_revivir(_leer_json(args.reloj_vivo), args.rama)
         print(f"::notice::{motivo}", file=sys.stderr)
