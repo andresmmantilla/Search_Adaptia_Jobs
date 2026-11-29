@@ -456,13 +456,12 @@ puede comprobar (v50). Presupuestos en `datos/config.yaml`.
     operador: si después deja de encajar, se retira (7.G). Si el catálogo ya la resolvió y nadie la recibe hoy, sale como
     «resuelta sola» (la entrega normal la puede usar). Lo que incumple una regla dura nunca se asigna: sigue en la
     bandeja.
-  - **Descarte por el enlace, no por días:** las pendientes entran en la comprobación de enlaces al final de la búsqueda
+  - **Descarte por el enlace cerrado:** las pendientes entran en la comprobación de enlaces al final de la búsqueda
     principal (prioridad baja, después de la selección, el rescate y los posts; hasta 40 enlaces en 90 s, con el ritmo
     por dominio de siempre; la captura horaria no las comprueba). Con veredicto «cerrada» (el `rechazada` de
-    `verificar_enlaces`) se descartan solas («enlace cerrado»); un 403, 429 o captcha no es cierre. Mientras siga
-    abierta y alguien de su lista pueda recibirla, sigue pendiente (ya no vence a los 7 días ni por no verse en las
-    fuentes); vence si ya nadie de su lista puede recibirla, si pasa de 30 días de publicada (el plazo de la entrega) y,
-    como salvaguarda, a los **30 días** de entrar. La cola sigue guardando como mucho 300.
+    `verificar_enlaces`) se descartan solas («enlace cerrado»), antes de vencer si el portal la cierra; un 403, 429 o
+    captcha no es cierre. **La caducidad de siempre no cambia:** vence a los 7 días o cuando deja de salir como
+    candidata (tras mirar si se asigna sola), y la de la depuración completa a los 30 días. La cola guarda como mucho 300.
   - **Aprender «No sirve»:** con **2 o más** «No sirve» del operador en una duda de cargo para el mismo cargo y el mismo
     título (sin nivel, ciudad ni modalidad), ningún «Sirve» y sin ser un título aprobado, ese título deja de preguntarse
     para ese cargo y sus pendientes salen («no sirve para ese cargo (aprendido)»). Solo deja de preguntar: nunca entrega

@@ -26,8 +26,8 @@ RESULTADOS = ("cumple_todo", "cumple_salvo_enlace", "falta_lugar", "falta_cargo"
               "fuera_de_plazo", "sin_perfil_activo", "otro")
 FINALES = ("pendiente", "confirmada_operador", "confirmada_auto", "descartada_operador", "descartada_auto",
            "descartada_cerrada", "vencida_sin_candidata_o_7d", "vencida_resuelta_sola", "vencida_posible_cierre",
-           "vencida_no_le_sirve", "vencida_tope", "vencida_otra", "saltada")
-DESPUES = ("aceptadas_solas", "descartadas_por_enlace", "no_sirve_aprendido", "tope_antiguedad", "quedan")
+           "vencida_no_sirve_aprendido", "vencida_otra", "saltada")
+DESPUES = ("aceptadas_solas", "descartadas_por_enlace", "no_sirve_aprendido", "quedan")
 CLAVES = frozenset({
     *EDADES, *DUDAS, *LUGARES, *ENLACES, *RESULTADOS, *FINALES, *DESPUES, "despues",
     "detalle_por_confirmar", "pendientes_hoy", "por_duda", "por_edad", "por_edad_publicacion", "por_lugar",
@@ -132,10 +132,8 @@ def _final(fila):
         return "vencida_resuelta_sola"
     if motivo == revision.POSIBLE_CIERRE:
         return "vencida_posible_cierre"
-    if motivo == revision.NO_LE_SIRVE:
-        return "vencida_no_le_sirve"
-    if motivo == revision.TOPE_ANTIGUEDAD:
-        return "vencida_tope"
+    if motivo == revision.NO_SIRVE_APRENDIDO:
+        return "vencida_no_sirve_aprendido"
     # `vencer_revisiones` sin motivo deja el de la duda: así vencían a los 7 días o al no salir como candidatas.
     if not motivo or motivo in (revision.MOTIVO, revision.FUNCIONES, revision.OTRO_OFICIO, revision.DEPURACION):
         return "vencida_sin_candidata_o_7d"
@@ -204,8 +202,6 @@ def calcular(fecha, cfg, operativos, recibidas, pendientes, historial, decididas
         cargos = revision.cargos_de(fila.get("perfiles"))
         if enlace == "cerrada":
             despues["descartadas_por_enlace"] += 1
-        elif _edad(fila.get("creada_en"), fecha) in ("mas_30",):
-            despues["tope_antiguedad"] += 1
         elif r == "cumple_todo":
             despues["aceptadas_solas"] += 1
         elif duda in ("funciones", "otro_oficio") and cargos and all(

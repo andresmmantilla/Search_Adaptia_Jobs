@@ -29,14 +29,11 @@ POR_CONFIRMAR = "elegibilidad regional por confirmar"  # razón del catálogo mi
 RESUELTA_SOLA = "resuelta sola"
 POSIBLE_CIERRE = "posiblemente cerrada"
 CERRADA = "enlace cerrado"  # P-15.1: la comprobación del enlace dio «cerrada»
+DIAS_SIN_VER = 7     # una vacante que ninguna fuente lista hace una semana probablemente cerró (Expel, 13 nov)
 DIAS_PUBLICADA = 30  # la misma antigüedad máxima de la entrega
-# P-15.1 (decisión de Oscar, 29 nov): una pendiente ya no vence a los 7 días ni por no verse en las fuentes; se descarta
-# cuando la comprobación de su enlace da «cerrada» y, como salvaguarda para que la lista no crezca sin fin, a los 30 días
-# de entrar (29 nov: ninguna pendiente tenía más de 30 días de publicada, el máximo de la entrega).
-DIAS_TOPE = 30
-TOPE_ANTIGUEDAD = "tope de antigüedad"
+# P-15.1: además de vencer como siempre (7 días o al dejar de salir como candidata), una pendiente cuyo enlace da
+# «cerrada» se descarta sola, antes de esos 7 días si el portal la cierra.
 SOLA = "confirmada sola (cumple todas las reglas)"
-NO_LE_SIRVE = "ya no le sirve a nadie"
 NO_SIRVE_APRENDIDO = "no sirve para ese cargo (aprendido)"
 # P-15.1: «No sirve» del operador en una duda de cargo se vuelve regla para ese cargo y ese título con al menos estas
 # decisiones iguales y ninguna contraria (el mismo mínimo que el aprendizaje de lugares, `aprender.MINIMO_EVIDENCIAS`).
@@ -65,12 +62,14 @@ def expandir(codigos):
 
 
 def _sin_revisar(datos, fecha, solo_cierre=False):
-    """'' si la vacante debe preguntarse; si no, por qué no: ya resuelta con las reglas vigentes o fuera del plazo de
-    la entrega (publicada hace más de 30 días). Con `solo_cierre` (contrato v25, «Coincide por funciones»: la duda es el
-    cargo) solo mira el plazo. P-15.1: no verse en las fuentes ya no la cierra; lo decide la comprobación del enlace."""
+    """'' si la vacante debe preguntarse; si no, por qué no: ya resuelta con las reglas vigentes o posiblemente cerrada.
+    Con `solo_cierre` (contrato v25, «Coincide por funciones»: la duda es el cargo) solo mira si posiblemente cerró."""
     hoy = datetime.fromisoformat(fecha).date()
+    visto = str(datos.get("visto_ultima_vez") or "")[:10]
     publicada = str(datos.get("fecha_publicacion") or "")[:10]
     try:
+        if visto and (hoy - datetime.fromisoformat(visto).date()).days > DIAS_SIN_VER:
+            return POSIBLE_CIERRE
         if publicada and (hoy - datetime.fromisoformat(publicada).date()).days > DIAS_PUBLICADA:
             return POSIBLE_CIERRE
     except ValueError:
@@ -83,6 +82,7 @@ def _sin_revisar(datos, fecha, solo_cierre=False):
     if r["confianza"] in ("alta", "media") and r["nota"] != "por zona horaria":
         return RESUELTA_SOLA
     return ""
+DIAS_PENDIENTE = 7
 MOTIVO = "ubicación por confirmar"
 FUNCIONES = "Coincide por funciones"  # contrato v25: el título no encaja, pero la descripción sí
 # Contrato v49: el título sí encaja, pero la descripción no trae sus funciones y hay una señal de otro oficio.
@@ -323,14 +323,6 @@ def _rechazada_para_todos(rev, rechazos):
     return bool(titulo and cargos) and all((c, titulo) in rechazos for c in cargos)
 
 
-def _sigue_sirviendo(rev, perfiles, recibidas):
-    """Si alguien de la lista de la pendiente sigue activo en ese cargo y nunca la recibió."""
-    activos = {(str(c.id), str(p.id)) for c, p in perfiles}
-    return any((str(i.get("cargo_id")), str(i.get("perfil_id"))) in activos
-               and rev["vacante_id"] not in recibidas.get(str(i.get("perfil_id")), set())
-               for i in rev.get("perfiles") or [] if isinstance(i, dict))
-
-
 def cumple_reglas_duras(datos, perfil, cargo, fecha):
     """P-15.1 (a): las reglas duras de la persona, las mismas del lote y del rescate: lo entregable del contrato
     (`contrato.entregable` en modo panel: empresa, descripción, idioma es/en, lugar confirmado), cargo por el título (exacto,
@@ -566,6 +558,7 @@ def preparar_cola(repo, cfg, fecha, estrictas, filas_hoy=(), completa=False, ava
     vencer = {}  # motivo → [vacante_id]: se actualizan en lote al final (una petición por motivo)
     cerradas = []  # P-15.1: el enlace dio «cerrada» → se descartan (al final, una actualización por fila)
     resueltas = []  # P-15.1: ya no tienen la duda; antes de vencer se mira si se pueden asignar solas
+    caducan = []  # vencen por la regla de siempre, también después de mirar si se asignan solas
     for vid, r in existentes.items():  # pendientes viejas o que ya no le sirven a nadie: vencidas
         creada = (r.get("creada_en") or ahora.isoformat()).replace("Z", "+00:00")
         edad = ahora - datetime.fromisoformat(creada)
@@ -590,15 +583,16 @@ def preparar_cola(repo, cfg, fecha, estrictas, filas_hoy=(), completa=False, ava
         if motivo_fuera:
             vencer.setdefault(motivo_fuera, []).append(vid)
             continue
-        if edad > timedelta(days=DIAS_TOPE):  # P-15.1: salvaguarda (también la de la depuración completa)
-            vencer.setdefault(TOPE_ANTIGUEDAD, []).append(vid)
-        elif r.get("motivo") in DUDAS_DE_CARGO and _rechazada_para_todos(r, rechazos):
+        if r.get("motivo") in DUDAS_DE_CARGO and _rechazada_para_todos(r, rechazos):
             vencer.setdefault(NO_SIRVE_APRENDIDO, []).append(vid)
-        elif r.get("motivo") != DEPURACION and not completa and vid not in ids and \
-                not _sigue_sirviendo(r, perfiles, recibidas):
-            # P-15.1: hoy no salió como candidata (no se vio en 2 días o ya nadie de su lista puede recibirla). Mientras
-            # alguien de su lista pueda recibirla, sigue esperando hasta que su enlace dé «cerrada» o llegue al tope.
-            vencer.setdefault(NO_LE_SIRVE, []).append(vid)
+        elif r.get("motivo") == DEPURACION:  # las de la depuración completa esperan a la persona (hasta 30 días)
+            if edad > timedelta(days=30):
+                vencer.setdefault("", []).append(vid)
+        elif not completa and (vid not in ids or edad > timedelta(days=DIAS_PENDIENTE)):
+            # La regla de siempre (7 días o ya no sale como candidata). P-15.1: se aplica después de `aceptar_solas`,
+            # porque una duda de cargo cuyo título se aprobó deja de salir como candidata justo cuando ya cumple todo.
+            caducan.append(vid)
+            existentes[vid] = dict(existentes[vid], estado="vencida")
     for motivo, vids in vencer.items():
         for vid in vids:
             existentes[vid] = dict(existentes[vid], estado="vencida")
@@ -607,8 +601,7 @@ def preparar_cola(repo, cfg, fecha, estrictas, filas_hoy=(), completa=False, ava
         existentes[vid] = dict(existentes[vid], estado="descartada")
         repo.actualizar_revision(vid, {"estado": "descartada", "motivo": CERRADA,
                                        "decidida_en": datetime.now(timezone.utc).isoformat()})
-    # P-15.1: las de noches anteriores que siguen abiertas ocupan lugar igual que las de hoy (tope de GUARDADAS).
-    pendientes = sum(1 for r in existentes.values() if r.get("estado") == "pendiente")
+    pendientes = sum(1 for vid, r in existentes.items() if r.get("estado") == "pendiente" and vid in ids)
     limite = GUARDADAS_COMPLETA if completa else GUARDADAS
     ya_nuevas = {n["vacante_id"] for n in nuevas}
     for c in sorted(candidatos, key=lambda x: -x["prioridad"]):
@@ -662,9 +655,12 @@ def preparar_cola(repo, cfg, fecha, estrictas, filas_hoy=(), completa=False, ava
             aceptadas = aceptar_solas(repo, cfg, fecha, recibidas)
         except Exception as e:  # noqa: BLE001 — si no se puede, siguen en la bandeja para la persona
             registro.aviso("revision:aceptar-solas", e)
-    if resueltas:  # las resueltas que no se asignaron solas salen igual: ya no hace falta preguntarlas
+    if resueltas or caducan:  # las que no se asignaron solas salen igual
         siguen = {r["vacante_id"] for r in _revisiones_sin_texto(repo, "pendiente")}
-        repo.vencer_revisiones([vid for vid in resueltas if vid in siguen], RESUELTA_SOLA)
+        if resueltas:  # ya no hace falta preguntarlas
+            repo.vencer_revisiones([vid for vid in resueltas if vid in siguen], RESUELTA_SOLA)
+        if caducan:
+            repo.vencer_revisiones([vid for vid in caducan if vid in siguen], "")
     actuales = _revisiones_sin_texto(repo, "pendiente")
     diagnostico = {}
     if completa and not leidas and hasattr(repo, "conteo_dudosas"):

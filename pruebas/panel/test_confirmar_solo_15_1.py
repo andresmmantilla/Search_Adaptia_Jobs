@@ -31,6 +31,8 @@ def _verificada(url, horas=1):
 def _pendiente(vid, cfg, titulo="Product Designer", paises=("CO",), confianza=None, verificacion="fresca",
                motivo=revision.MOTIVO, reason=None, dias=0, idioma="en", perfil=0, texto=TEXTO):
     url = "https://jobs.lever.co/ejemplo/" + vid
+    if reason is None and motivo in revision.DUDAS_DE_CARGO:
+        reason = ""  # una duda de cargo ya tiene el lugar confirmado
     if confianza is None:  # como en el catálogo: «por confirmar» es confianza baja; resuelta, alta
         confianza = "baja" if reason is None else "alta"
     datos = {"id": vid, "titulo": titulo, "empresa": "Empresa " + vid, "ubicacion": "Remote",
@@ -46,6 +48,8 @@ def _pendiente(vid, cfg, titulo="Product Designer", paises=("CO",), confianza=No
     p = cfg.perfiles[perfil]
     creada = (datetime.now(timezone.utc) - timedelta(days=dias)).isoformat()
     pista = "Funciones encontradas: user research" if motivo == revision.FUNCIONES else "Remote"
+    if motivo == revision.FUNCIONES:
+        datos["familias"] = [{"familia": "cargo:" + str(cfg.perfiles[perfil].cargo_id), "coincidencia": "funciones"}]
     return {"vacante_id": vid, "estado": "pendiente", "motivo": motivo, "pista": pista, "ubicacion": "remote colombia",
             "sugerencia": [], "paises": [], "prioridad": 100, "creada_en": creada,
             "perfiles": [{"perfil_id": str(p.id), "cliente_id": str(p.cliente_id), "cargo_id": str(p.cargo_id),
@@ -55,15 +59,27 @@ def _pendiente(vid, cfg, titulo="Product Designer", paises=("CO",), confianza=No
 
 
 class Repo(RepositorioDemo):
-    """Demostración con una bandeja propia y sin candidatas nuevas (solo se miran las pendientes guardadas)."""
-    def __init__(self, filas, decisiones=()):
+    """Demostración con una bandeja propia. Con `candidatas`, el catálogo de hoy vuelve a traer las pendientes guardadas
+    (siguen saliendo como candidatas); sin él, ninguna sale y vencen con la regla de siempre."""
+    def __init__(self, filas, decisiones=(), candidatas=True):
         super().__init__()
         self.estado["revisiones"] = filas
         self._decisiones = list(decisiones)
         self.catalogo_actualizado = {}
+        self.candidatas = candidatas
+
+    def _del_catalogo(self, cumple):
+        if not self.candidatas:
+            return []
+        return [{"id": r["vacante_id"], "datos": r["catalogo_vacantes"]["datos"],
+                 "description_full": r["catalogo_vacantes"]["description_full"]}
+                for r in self._revisiones() if cumple(r["catalogo_vacantes"])]
 
     def candidatas_por_confirmar(self, desde=None):
-        return []
+        return self._del_catalogo(lambda c: c.get("reason") == revision.POR_CONFIRMAR)
+
+    def candidatas_por_funciones(self, desde=None, grado="funciones"):
+        return self._del_catalogo(lambda c: any(f.get("coincidencia") == grado for f in c["datos"].get("familias") or []))
 
     def decisiones_cargo(self):
         return self._decisiones
@@ -110,6 +126,7 @@ def test_titulo_aprobado_despues_resuelve_la_duda_de_cargo_y_se_asigna_sola():
     _preparar(r, cfg)
     assert _estado(r, "func")[0] == "pendiente"  # el título no es del cargo: sigue esperando a la persona
     r.guardar_ajuste("titulos_aprendidos", {str(cfg.perfiles[0].cargo_id): ["Experience Lead"]})
+    r.candidatas = False  # con el título aprobado ya no sale como «coincide por funciones»: se mira antes de vencer
     _preparar(r, cfg)
     assert _estado(r, "func") == ("confirmada", revision.SOLA) and len(_asignadas(r, "func")) == 1
 
@@ -164,20 +181,19 @@ def test_enlace_cerrado_se_descarta_y_un_bloqueo_no():
     assert resumen["descartadas_por_enlace"] == 2
 
 
-def test_ya_no_vence_a_los_7_dias_pero_si_al_tope():
+def test_la_regla_de_siempre_sigue_vence_a_los_7_dias_o_al_dejar_de_ser_candidata():
     cfg = _cfg()
-    r = Repo([_pendiente("ocho", cfg, dias=8), _pendiente("vieja", cfg, dias=revision.DIAS_TOPE + 1)])
+    # Este repositorio no trae candidatas: ninguna sale hoy como candidata, así que vencen como siempre (sin motivo
+    # nuevo), y la de enlace cerrado se descarta antes por su enlace.
+    cerrada = {"estado": "rechazada", "motivo": "vacante cerrada", "enlaces": []}
+    r = Repo([_pendiente("dos", cfg, dias=2), _pendiente("cerrada", cfg, dias=1, verificacion=cerrada)],
+             candidatas=False)
     _preparar(r, cfg)
-    assert _estado(r, "ocho")[0] == "pendiente"  # antes vencía a los 7 días o al no salir como candidata
-    assert _estado(r, "vieja") == ("vencida", revision.TOPE_ANTIGUEDAD)
-
-
-def test_vence_si_ya_no_le_sirve_a_nadie_de_su_lista():
-    cfg = _cfg()
-    perfil = str(cfg.perfiles[0].id)
-    r = Repo([_pendiente("recibida", cfg)])
-    _preparar(r, cfg, recibidas={perfil: {"recibida"}})
-    assert _estado(r, "recibida") == ("vencida", revision.NO_LE_SIRVE)
+    assert _estado(r, "dos") == ("vencida", revision.MOTIVO)  # ya no sale como candidata
+    assert _estado(r, "cerrada") == ("descartada", revision.CERRADA)
+    r = Repo([_pendiente("uno", cfg, dias=1), _pendiente("ocho", cfg, dias=8)])  # siguen siendo candidatas
+    _preparar(r, cfg)
+    assert _estado(r, "uno")[0] == "pendiente" and _estado(r, "ocho") == ("vencida", revision.MOTIVO)
 
 
 def test_cola_de_pendientes_solo_lo_que_hay_que_comprobar():
@@ -255,8 +271,7 @@ def test_medicion_cuenta_motivos_y_pasa_la_lista_blanca():
     d = lista_blanca(salida)["detalle_por_confirmar"]
     assert d["pendientes_hoy"] == 4 and d["por_duda"]["funciones"] == 1
     assert d["por_resultado"]["cumple_todo"] == 1 and d["por_resultado"]["falta_cargo"] == 1
-    assert d["despues"] == {"aceptadas_solas": 1, "descartadas_por_enlace": 1, "no_sirve_aprendido": 0,
-                            "tope_antiguedad": 0, "quedan": 2}
+    assert d["despues"] == {"aceptadas_solas": 1, "descartadas_por_enlace": 1, "no_sirve_aprendido": 0, "quedan": 2}
     assert d["por_dia"][hoy()]["vencida_sin_candidata_o_7d"] == 1
 
 
