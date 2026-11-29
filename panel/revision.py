@@ -353,10 +353,13 @@ def cumple_reglas_duras(datos, perfil, cargo, fecha):
 
 def aceptar_solas(repo, cfg, fecha, recibidas):
     """P-15.1 (a): cada pendiente que HOY cumple todas las reglas duras de alguien de su lista (porque llegó el dato que
-    faltaba: la ficha confirmó el país, se aprobó su título, se comprobó su enlace…) se asigna sola a esas personas,
-    hasta su meta diaria y sin repetir a nadie (los mismos topes que «Sirve»), y sale de la bandeja como «confirmada
-    sola». Si todas ya tienen su meta, sale como «resuelta sola»: ya no hace falta preguntarla. Devuelve cuántas salieron.
-    Nunca asigna una que incumple una regla dura: lo que no pasa sigue en la bandeja."""
+    faltaba: la ficha confirmó el país, se aprobó su título, se comprobó su enlace…) se asigna sola a esas personas y
+    sin repetir a nadie, con los topes de «Completar a quien va corto»: hasta su meta diaria, y del mínimo de 5 a la
+    meta solo si la vacante ya la usa alguien hoy o cabe en el techo del día. Comunidad no recibe por aquí (recibe
+    después de los clientes reales). Quien la recibe sale de su lista; la fila sale de la bandeja como «confirmada sola»
+    solo cuando ya no queda nadie de su lista que siga en duda o pueda recibirla. Si nadie tiene sitio hoy, sigue
+    pendiente (si el catálogo ya la resolvió, `preparar_cola` la saca como «resuelta sola» y la entrega normal la puede
+    usar). Devuelve cuántas filas salieron. Nunca asigna a quien no cumple una regla dura."""
     from panel import contenido
     from panel.ejecutor import cargos_operativos
     pendientes = [r for r in _revisiones_sin_texto(repo, "pendiente")
@@ -366,29 +369,45 @@ def aceptar_solas(repo, cfg, fecha, recibidas):
     if not ejecucion:
         return 0
     operativos = cargos_operativos(repo, cfg)
-    activos = {str(p.id): p for p in cfg.perfiles_activos()}
+    comunidad = {str(c.id) for c in cfg.clientes if getattr(c, "comunidad", False)}
+    activos = {str(p.id): p for p in cfg.perfiles_activos() if str(p.cliente_id) not in comunidad}
     cargos = {str(c.id) for c in cfg.cargos if c.activo}
     sin_texto = [r["vacante_id"] for r in pendientes if "description_full" not in r["catalogo_vacantes"]]
     textos = repo.descripciones(sin_texto) if sin_texto else {}
+    try:  # el techo del día: vacantes distintas ya asignadas hoy (sin el dato, solo hasta el mínimo de 5)
+        hoy_usadas = set().union(*(set(v) for v in (repo.asignadas_de(ejecucion["id"]) or {}).values()))
+    except Exception as e:  # noqa: BLE001
+        registro.aviso("revision:aceptar-techo", e)
+        hoy_usadas = None
     salieron = 0
     for r in pendientes:
         vid, cat = r["vacante_id"], r["catalogo_vacantes"]
         datos = _datos({**cat, "description_full": textos.get(vid, cat.get("description_full") or "")})
-        quienes = []
+        quienes, siguen = [], []
         for info in r["perfiles"]:
             p, cid = activos.get(str(info.get("perfil_id"))), str(info.get("cargo_id"))
             if not p or cid not in cargos or vid in recibidas.get(str(p.id), set()):
-                continue
-            if cumple_reglas_duras(datos, p, operativos[cid], fecha) and all(str(p.id) != str(q.id) for q, _ in quienes):
-                quienes.append((p, cid))
+                continue  # ya no cuenta: no está activa, salió el cargo o ya la recibió
+            if cumple_reglas_duras(datos, p, operativos[cid], fecha) and all(str(p.id) != str(q.id) for q, _, _ in quienes):
+                quienes.append((p, cid, info))
+            else:
+                siguen.append(info)  # para esta persona la duda sigue: se le pregunta al operador
         if not quienes:
             continue
-        ids = [str(p.id) for p, _ in quienes]
+        ids = [str(p.id) for p, _, _ in quienes]
         conteo = repo.conteo_asignaciones(ejecucion["id"], ids)
         ya = repo.ya_recibieron(ids, vid)  # si falla, no se asigna: nunca sin saber si ya la tiene
         nuevas = []
-        for p, cid in quienes:
-            if str(p.id) in ya or conteo.get(str(p.id), 0) >= max(MINIMO_POR_PERFIL, int(p.meta_diaria or 0)):
+        for p, cid, info in quienes:
+            if str(p.id) in ya:
+                continue
+            n = conteo.get(str(p.id), 0)
+            if n >= max(MINIMO_POR_PERFIL, int(p.meta_diaria or 0)):
+                siguen.append(info)  # hoy no tiene sitio: sigue en la lista para otro día
+                continue
+            if n >= MINIMO_POR_PERFIL and (hoy_usadas is None or (
+                    vid not in hoy_usadas and len(hoy_usadas) >= cfg.techo_diario)):
+                siguen.append(info)
                 continue
             raw = operativos[cid]
             afinidad, evidencia = grado(datos["titulo"], raw, cercanos=True)
@@ -401,14 +420,19 @@ def aceptar_solas(repo, cfg, fecha, recibidas):
                                                                                      datos.get("_descripcion"), raw)),
                                            {"aceptada_sola": "reglas duras"}],
                            "filtros": p.model_dump(mode="json"), "cargo_configuracion": raw})
-        if nuevas:
-            repo.crear_asignaciones(nuevas)
-            for n in nuevas:
-                recibidas.setdefault(n["perfil_id"], set()).add(vid)
-            repo.actualizar_revision(vid, {"estado": "confirmada", "paises": [], "motivo": SOLA,
-                                           "decidida_en": datetime.now(timezone.utc).isoformat()})
-        else:
-            repo.vencer_revisiones([vid], RESUELTA_SOLA)
+            conteo[str(p.id)] = n + 1
+        if not nuevas:
+            continue
+        repo.crear_asignaciones(nuevas)
+        for n in nuevas:
+            recibidas.setdefault(n["perfil_id"], set()).add(vid)
+        if hoy_usadas is not None:
+            hoy_usadas.add(vid)
+        if siguen:  # quien la recibió sale de la lista; los demás siguen esperando
+            repo.actualizar_revision(vid, {"perfiles": siguen})
+            continue
+        repo.actualizar_revision(vid, {"estado": "confirmada", "paises": [], "motivo": SOLA,
+                                       "decidida_en": datetime.now(timezone.utc).isoformat()})
         salieron += 1
     return salieron
 

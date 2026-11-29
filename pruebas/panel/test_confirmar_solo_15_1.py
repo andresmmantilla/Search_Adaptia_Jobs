@@ -293,3 +293,43 @@ def test_decisiones_cargo_de_la_demostracion():
     [f] = [x for x in r.decisiones_cargo() if x["vacante_id"] == "rev-demo-funciones"]
     assert f["motivo"] == revision.NO_SIRVE_AL_CARGO and f["catalogo_vacantes"]["titulo"] == "Experience Lead"
     assert revision.duda_de_decidida(f) == "cargo"
+
+
+def test_la_fila_sigue_para_quien_aun_esta_en_duda():
+    cfg = _cfg()
+    fila = _pendiente("mixta", cfg, titulo="Experience Lead", motivo=revision.FUNCIONES, reason="")
+    otro = cfg.perfiles[3]  # de otro cargo: para él el título sigue sin ser del cargo
+    fila["perfiles"].append({"perfil_id": str(otro.id), "cliente_id": str(otro.cliente_id),
+                             "cargo_id": str(otro.cargo_id), "faltan": True})
+    r = Repo([fila])
+    r.guardar_ajuste("titulos_aprendidos", {str(cfg.perfiles[0].cargo_id): ["Experience Lead"]})
+    _preparar(r, cfg)
+    assert [a["perfil_id"] for a in _asignadas(r, "mixta")] == [str(cfg.perfiles[0].id)]
+    estado = next(x for x in r._revisiones() if x["vacante_id"] == "mixta")
+    assert estado["estado"] == "pendiente" and [p["perfil_id"] for p in estado["perfiles"]] == [str(otro.id)]
+
+
+def test_del_minimo_a_la_meta_respeta_el_techo_y_comunidad_no_recibe_sola():
+    from panel.modelos import Configuracion
+    c = configuracion_demo()
+    c["perfiles"][0]["meta_diaria"] = 10
+    c["techo_diario"] = 3
+    cfg = Configuracion.model_validate(c)
+
+    class R(Repo):
+        def asignadas_de(self, ejecucion_id):
+            return {"x": {"v1", "v2", "v3"}}  # el techo del día (3) ya está lleno
+    r = R([_pendiente("techo", cfg, reason="")])
+    r.conteo_asignaciones = lambda ejecucion, ids: {i: 5 for i in ids}  # ya tiene el mínimo
+    _preparar(r, cfg)
+    assert not _asignadas(r, "techo")
+    r2 = R([_pendiente("techo2", cfg, reason="")])
+    r2.asignadas_de = lambda ejecucion_id: {"x": {"v1"}}  # cabe en el techo
+    r2.conteo_asignaciones = lambda ejecucion, ids: {i: 5 for i in ids}
+    _preparar(r2, cfg)
+    assert len(_asignadas(r2, "techo2")) == 1
+    c["clientes"][0]["comunidad"] = True
+    cfg3 = Configuracion.model_validate(c)
+    r3 = Repo([_pendiente("comunidad", cfg3, reason="")])
+    _preparar(r3, cfg3)
+    assert not _asignadas(r3, "comunidad")

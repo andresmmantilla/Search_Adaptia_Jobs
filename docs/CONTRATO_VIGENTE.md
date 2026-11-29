@@ -449,10 +449,13 @@ puede comprobar (v50). Presupuestos en `datos/config.yaml`.
     ficha, los títulos aprobados, la última comprobación del enlace). Si para alguien de su lista ya cumple **todas** las
     reglas duras —lo entregable del contrato (empresa, descripción, idioma es/en, lugar confirmado), cargo por el título
     (nunca solo por funciones ni con señal de otro oficio), lugar y modalidad, idioma y plazo del perfil, enlace
-    comprobado abierto en 24 h, que nunca la recibió— se le asigna sola, hasta su meta diaria (los topes de «Sirve»), y
-    sale como «confirmada sola». No queda como aprobada por el operador: si después deja de encajar, se retira (7.G). Si
-    ya no tiene duda pero nadie de su lista tiene sitio, sale como «resuelta sola». Lo que incumple una regla dura nunca
-    se asigna: sigue en la bandeja.
+    comprobado abierto en 24 h, que nunca la recibió— se le asigna sola con los topes de «Completar a quien va corto»
+    (§7: hasta su meta; del mínimo de 5 a la meta, solo si la vacante ya la usa alguien hoy o cabe en el techo del día;
+    Comunidad no recibe por aquí). Quien la recibe sale de su lista; la fila sale como «confirmada sola» cuando ya no
+    queda nadie de su lista en duda o con sitio pendiente, y si no, sigue para los demás. No queda como aprobada por el
+    operador: si después deja de encajar, se retira (7.G). Si el catálogo ya la resolvió y nadie la recibe hoy, sale como
+    «resuelta sola» (la entrega normal la puede usar). Lo que incumple una regla dura nunca se asigna: sigue en la
+    bandeja.
   - **Descarte por el enlace, no por días:** las pendientes entran en la comprobación de enlaces al final de la búsqueda
     principal (prioridad baja, después de la selección, el rescate y los posts; hasta 40 enlaces en 90 s, con el ritmo
     por dominio de siempre; la captura horaria no las comprueba). Con veredicto «cerrada» (el `rechazada` de

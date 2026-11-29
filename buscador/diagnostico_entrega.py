@@ -563,8 +563,9 @@ def medir(repo, fecha=None, ahora=None):
             resultado["repeticiones"] = {"disponible": False}
         try:  # P-15.1: por qué espera cada una en «Por confirmar» y qué resolvería cada regla automática
             from panel import medir_confirmar
-            resultado.update(medir_confirmar.calcular(**medir_confirmar.leer(
-                repo, datos["fecha"], datos["cfg"], datos["cargos"], datos["recibidas"]), ahora=ahora))
+            detalle = medir_confirmar.calcular(**medir_confirmar.leer(
+                repo, datos["fecha"], datos["cfg"], datos["cargos"], datos["recibidas"]), ahora=ahora)
+            resultado.update(lista_blanca(detalle))  # si algo no pasa, se pierde solo el detalle
         except Exception:  # noqa: BLE001 - el embudo vale igual sin el detalle
             resultado["detalle_por_confirmar"] = {"errores": 1}
     resultado["avisos_internos"] = sum(1 for linea in avisos.getvalue().splitlines() if linea.startswith("[aviso]"))
