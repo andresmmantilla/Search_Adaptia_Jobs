@@ -6,12 +6,17 @@ base: una vez al día (lo pide el Reloj, `arranque.toca_vigia`, y tiene un horar
 
 - las últimas corridas de la Bodega, la Captura horaria, el Reloj y la Copia semanal en la rama principal: si la
   última terminó en rojo, si hace demasiado que no termina bien o si el flujo está desactivado;
-- el tamaño de la base (`pg_database_size`, como `inventario.py`) contra los 500 MB del plan gratuito;
-- lo que ocupan las copias en el bucket `respaldos` (`almacen_respaldos.ocupado`) contra 1 GB;
+- el tamaño de la base (`pg_database_size`, como `inventario.py`) y lo que ocupan las copias en el bucket `respaldos`
+  (`almacen_respaldos.ocupado`) contra los límites del plan de Supabase (P-18.6, variable `SUPABASE_PLAN`, ver
+  `inventario.PLANES`): 500 MB y 1 GB en el gratuito; 8 GB y 100 GB en Pro, donde pasarse cobra en vez de cortar;
 - el archivo más grande de la rama `publicado` contra los 100 MB por archivo que admite GitHub;
 - los días desde el último commit de `main` (GitHub apaga los horarios de un repo público a los 60 días sin
   actividad);
-- `datos/caducidades.yaml`: fines de soporte y caducidad de claves (solo nombres y fechas, nunca valores).
+- `datos/caducidades.yaml`: fines de soporte y caducidad de claves (solo nombres y fechas, nunca valores). Una entrada
+  con `si: clave_supabase_antigua` solo cuenta si `SUPABASE_SECRET_KEY` no es una `sb_secret_…` (P-18.6; el valor de
+  la clave nunca se guarda ni se imprime);
+- P-18.6: una fuente de la Bodega con 0 avisos y sin error en 3 búsquedas completas seguidas (`de_fuentes`, con el
+  `datos/salud_bodega.json` agregado de la rama `publicado` y una memoria de cifras en la caché de Actions).
 
 Umbrales: aviso al 80 % y urgente al 95 %; 30 días sin commits; caducidades 180 días antes (soporte) o 30 (claves).
 
@@ -33,6 +38,7 @@ Uso (vigia.yml): `python -m buscador.vigia --datos CARPETA`, con los JSON de `gh
 import argparse
 from datetime import date, datetime, timedelta, timezone
 import hashlib
+import json
 import os
 from pathlib import Path
 import re
@@ -50,7 +56,7 @@ RAIZ = Path(__file__).resolve().parent.parent
 CADUCIDADES = RAIZ / "datos" / "caducidades.yaml"
 
 AVISO, URGENTE = 0.80, 0.95
-LIMITE_BASE = inventario.LIMITE_GRATIS_MB * 1_048_576
+MIB = 1_048_576
 LIMITE_PUBLICADO = 100 * 1_048_576       # GitHub rechaza el push de un archivo de más de 100 MiB
 DIAS_SIN_COMMIT, DIAS_URGENTE_COMMIT = 30, 50  # GitHub apaga los horarios a los 60
 ANTELACION = {"soporte": 180, "clave": 30}
@@ -61,6 +67,8 @@ ESPERA_STORAGE = 30                      # segundos por petición a Storage (el 
 
 SOPORTE = "Avisa a soporte técnico con el enlace de este issue."
 PRO = "Entra en Supabase → Organization → Billing y cambia el plan a Pro (o pide a soporte técnico el traspaso a la cuenta Pro del cliente)."
+# P-18.6: en Pro, pasarse del espacio incluido no corta: Supabase cobra el exceso (o lo limita, con el tope de gasto).
+EXCESO = "Avisa a soporte técnico con el enlace de este issue: hay que liberar espacio o aceptar el costo extra."
 
 
 class Flujo(NamedTuple):
@@ -85,7 +93,7 @@ FLUJOS = {
 NO_MEDIDO = {"corridas": "el estado de las corridas", "flujos": "si los flujos están activos",
              "base": "el tamaño de la base", "storage": "el espacio de las copias",
              "publicado": "el tamaño de la rama «publicado»", "commit": "el último cambio de «main»",
-             "caducidades": "la lista de caducidades"}
+             "caducidades": "la lista de caducidades", "fuentes": "las vacantes de cada fuente"}
 
 # Lista blanca: lo único que puede salir. {n}/{pct}/{dias} = cifra entera, {fecha} = AAAA-MM-DD, {flujo} = nombre de
 # FLUJOS, {paso_flujo} = su paso, {que} = valor de NO_MEDIDO, {nombre}/{paso} = texto de caducidades.yaml que cumple
@@ -111,6 +119,14 @@ PLANTILLAS = {
     # P-18.2: la marca `ultima-buena` no existe o no se mueve aunque la Bodega termina bien (`de_marca`).
     "marca_parada": ("La Bodega no está guardando su última versión buena: si un cambio la rompe, no podrá volver "
                      "atrás sola.", "Llama a un desarrollador con el enlace de este issue."),
+    # P-18.6: los límites del plan Pro (`SUPABASE_PLAN=pro`); «base» y «storage» son los del plan gratuito.
+    "base_pro": ("La base de Supabase ocupa el {pct} % de los 8 GB que incluye el plan Pro: al pasarlos, Supabase "
+                 "empieza a cobrar el exceso.", EXCESO),
+    "storage_pro": ("Las copias de seguridad ocupan el {pct} % de los 100 GB de Storage que incluye el plan Pro: al "
+                    "pasarlos, Supabase empieza a cobrar el exceso.", EXCESO),
+    # P-18.6: una fuente que deja de traer vacantes sin dar error (`de_fuentes`).
+    "fuente_cero": ("La fuente «{fuente}» no trajo ninguna vacante en las últimas {n} búsquedas, sin dar error.",
+                    "Avisa a soporte técnico con el enlace de este issue: puede que ese portal haya cambiado."),
 }
 TEXTO_LIBRE = r"[A-Za-zÁÉÍÓÚÜÑáéíóúüñ0-9 .,;:()«»→_\-]{1,160}"  # sin @ ni «/»: ni correos ni enlaces
 
@@ -123,6 +139,7 @@ ANCLAS = {
     "base": "base", "storage": "storage", "publicado": "publicado", "commit": "commit",
     "caduca": "caduca-{clave}", "caducado": "caduca-{clave}", "no_medido": "no-medido-{que}",
     "version_anterior": "version-anterior", "marca_parada": "version-buena-sin-marca",  # P-18.2
+    "base_pro": "base-pro", "storage_pro": "storage-pro", "fuente_cero": "fuente-en-cero",  # P-18.6
 }
 OTRO_AVISO = "otro-aviso"
 GENERICO = ("AVISO: el Vigía encontró algo que no sabe describir. Paso: " + SOPORTE
@@ -141,6 +158,14 @@ class Aviso:
 
 
 # ---------------------------------------------------------------- comprobaciones (puras)
+def limites(nombre_plan=None):
+    """P-18.6: (código del aviso de la base, su límite en bytes, código del de Storage, su límite en bytes) según el
+    plan de Supabase (`inventario.plan`: la variable `SUPABASE_PLAN`, «free» si falta)."""
+    nombre = inventario.plan(nombre_plan)
+    datos, sufijo = inventario.PLANES[nombre], "_pro" if nombre == "pro" else ""
+    return "base" + sufijo, datos["base_mb"] * MIB, "storage" + sufijo, datos["storage"]
+
+
 def por_uso(codigo, usado, limite):
     """Aviso desde el 80 % del límite; urgente desde el 95 %."""
     fraccion = usado / limite
@@ -237,9 +262,22 @@ def _fecha(valor):
     return date.fromisoformat(str(valor))
 
 
-def de_caducidades(datos, hoy):
-    """Avisos de `datos/caducidades.yaml`. Una entrada con texto fuera de TEXTO_LIBRE o sin fecha válida no se usa:
-    se avisa de que la lista no se pudo comprobar (así nunca sale un texto no revisado)."""
+# P-18.6: condiciones que una entrada de caducidades.yaml puede pedir con `si:`. True = la entrada cuenta; False = no
+# aplica (no avisa); None = no se sabe (cuenta: lo prudente).
+CONDICIONES = ("clave_supabase_antigua",)
+
+
+def condiciones(entorno=None):
+    """`clave_supabase_antigua`: hay `SUPABASE_SECRET_KEY` y no es una `sb_secret_…` (es la `service_role` antigua, que
+    Supabase retira). Solo se mira cómo empieza; el valor no se guarda ni se imprime. Sin la clave: None."""
+    clave = str((os.environ if entorno is None else entorno).get("SUPABASE_SECRET_KEY") or "").strip()
+    return {"clave_supabase_antigua": not clave.startswith("sb_secret_") if clave else None}
+
+
+def de_caducidades(datos, hoy, condicion=None):
+    """Avisos de `datos/caducidades.yaml`. Una entrada con texto fuera de TEXTO_LIBRE, sin fecha válida o con un `si:`
+    desconocido no se usa: se avisa de que la lista no se pudo comprobar (así nunca sale un texto no revisado). Una
+    entrada cuyo `si:` vale False en `condicion` no aplica (p. ej. la clave antigua cuando ya se usa la nueva)."""
     salida, rota = [], False
     for e in (datos or {}).get("caducidades") or []:
         try:
@@ -247,8 +285,13 @@ def de_caducidades(datos, hoy):
             faltan = (_fecha(e["fecha"]) - hoy).days
             fecha = _fecha(e["fecha"]).isoformat()
             antelacion = int(e.get("aviso_dias", ANTELACION[tipo]))
+            si = e.get("si")
+            if si is not None and si not in CONDICIONES:
+                raise ValueError("si")
         except (KeyError, TypeError, ValueError, AttributeError):
             rota = True
+            continue
+        if si is not None and (condicion or {}).get(si) is False:
             continue
         if not (re.fullmatch(TEXTO_LIBRE, nombre) and re.fullmatch(TEXTO_LIBRE, paso)):
             rota = True
@@ -262,12 +305,90 @@ def de_caducidades(datos, hoy):
     return salida
 
 
+# P-18.6: fuente en cero. El reporte de cada búsqueda completa (`datos/salud_bodega.json` de `publicado`, ya agregado:
+# solo cifras y textos fijos por fuente) se pisa en cada Bodega y la rama no guarda historial, así que el Vigía lleva la
+# cuenta en una memoria pequeña (vigia.yml la guarda en la caché de Actions): la última búsqueda contada y, por fuente,
+# cuántas seguidas lleva con 0 avisos. Solo nombres fijos de fuentes y cifras.
+FUENTE_CERO = 3
+_FUENTE = r"[A-Za-zÁÉÍÓÚÜÑáéíóúüñ0-9 ()\-]{1,40}"
+_LITERAL = re.compile(r'"([^"\\\n]{1,40})"')
+_fijas = None
+
+
+def fuentes_fijas():
+    """Los textos escritos tal cual, entre comillas, en `buscador/fuentes/*.py` y `buscador/bodega.py` (donde se
+    nombran las fuentes: `NOMBRE = "Torre"`, `"Hireline": {…}`) que encajan en `_FUENTE`. El nombre de una fuente solo
+    sale en el aviso si es uno de ellos: así nunca sale un texto que no esté escrito ahí, y una fuente nueva queda
+    vigilada sin tocar ninguna lista."""
+    global _fijas
+    if _fijas is None:
+        textos = set()
+        for ruta in [*(RAIZ / "buscador" / "fuentes").glob("*.py"), RAIZ / "buscador" / "bodega.py"]:
+            textos.update(_LITERAL.findall(ruta.read_text(encoding="utf-8", errors="ignore")))
+        _fijas = frozenset(t for t in textos if re.fullmatch(_FUENTE, t))
+    return _fijas
+
+
+def _cifra(valor):
+    return isinstance(valor, int) and not isinstance(valor, bool)
+
+
+# «Buscar ahora» para quien falta (contrato v47) publica su reporte como uno «diario», pero solo busca para unos
+# perfiles: se reconoce porque deja fuentes con este motivo (`bodega.MOTIVO_FALTANTES`; una prueba lo comprueba).
+MOTIVO_FALTANTES = "búsqueda para quien falta"
+
+
+def _busqueda_completa(salud):
+    """La búsqueda completa del día: ni captura, ni búsqueda profunda, ni «para quien falta», ni AVERÍA."""
+    fuentes = salud.get("fuentes")
+    return (isinstance(fuentes, dict) and salud.get("modo") != "incremental" and not salud.get("consulta")
+            and salud.get("resultado") != "AVERÍA"
+            and not any(isinstance(s, dict) and str(s.get("omitida") or "").startswith(MOTIVO_FALTANTES)
+                        for s in fuentes.values()))
+
+
+def _sin_buscar_o_con_error(stats):
+    """La fuente no buscó (`omitida`, `busquedas` 0) o falló (`error`, `bloqueada`, o fallaron todas sus búsquedas):
+    eso no es «0 sin error» y su cuenta no cambia."""
+    busquedas, fallidas = stats.get("busquedas"), stats.get("fallidas")
+    return bool(stats.get("error") or stats.get("omitida") or stats.get("bloqueada") or busquedas == 0
+                or (_cifra(busquedas) and _cifra(fallidas) and fallidas >= busquedas))
+
+
+def de_fuentes(salud, memoria):
+    """Avisos de fuentes en cero y la memoria nueva. `salud`: el reporte público de la última búsqueda completa;
+    `memoria`: {"ejecucion": id de la última búsqueda contada, "ceros": {fuente: búsquedas seguidas con 0}}.
+    Una búsqueda cuenta una sola vez (por `ejecucion_id`) y solo si es completa (`_busqueda_completa`). Por cada
+    fuente que informa `avisos`: 0 sin error suma 1; más de 0 vuelve a 0; si no buscó o falló
+    (`_sin_buscar_o_con_error`), su cuenta no cambia. Una fuente que ya no sale en el reporte se olvida."""
+    memoria = memoria if isinstance(memoria, dict) else {}
+    previos = memoria.get("ceros") if isinstance(memoria.get("ceros"), dict) else {}
+    ceros = {k: v for k, v in previos.items() if k in fuentes_fijas() and _cifra(v) and v > 0}
+    ultima = str(memoria.get("ejecucion") or "")
+    salud = salud if isinstance(salud, dict) else {}
+    ejecucion = str(salud.get("ejecucion_id") or "")
+    if _busqueda_completa(salud) and re.fullmatch(r"\d{1,20}", ejecucion) and ejecucion != ultima:
+        siguientes = {}
+        for nombre, stats in salud["fuentes"].items():
+            if nombre not in fuentes_fijas() or not isinstance(stats, dict) or not _cifra(stats.get("avisos")):
+                continue
+            if _sin_buscar_o_con_error(stats):
+                cuenta = ceros.get(nombre, 0)
+            else:
+                cuenta = ceros.get(nombre, 0) + 1 if stats["avisos"] == 0 else 0
+            if cuenta:
+                siguientes[nombre] = cuenta
+        ceros, ultima = siguientes, ejecucion
+    avisos = [Aviso("fuente_cero", fuente=n, n=c) for n, c in sorted(ceros.items()) if c >= FUENTE_CERO]
+    return avisos, {"ejecucion": ultima, "ceros": ceros}
+
+
 # ---------------------------------------------------------------- texto (lista blanca)
 _TIPOS = {"n": r"\d+", "pct": r"\d+", "dias": r"\d+", "fecha": r"\d{4}-\d{2}-\d{2}",
           "flujo": "|".join(re.escape(f.nombre) for f in FLUJOS.values()),
           "paso_flujo": "|".join(re.escape(f.paso) for f in FLUJOS.values()),
           "que": "|".join(re.escape(v) for v in NO_MEDIDO.values()),
-          "nombre": TEXTO_LIBRE, "paso": TEXTO_LIBRE}
+          "nombre": TEXTO_LIBRE, "paso": TEXTO_LIBRE, "fuente": _FUENTE}
 _TIPOS_ANCLA = {"flujo": "|".join(FLUJOS), "que": "|".join(NO_MEDIDO), "clave": r"[a-z0-9]+(?:-[a-z0-9]+)*"}
 
 
@@ -314,6 +435,10 @@ def _valores(aviso):
             salida[clave], salida["paso_flujo"] = FLUJOS[valor].nombre, FLUJOS[valor].paso
         elif clave == "que":
             salida[clave] = NO_MEDIDO[valor]
+        elif clave == "fuente":
+            if valor not in fuentes_fijas():
+                raise ValueError(clave)
+            salida[clave] = valor
         elif clave in ("fecha", "nombre", "paso"):
             salida[clave] = str(valor)
         else:
@@ -324,6 +449,8 @@ def _valores(aviso):
 def linea(aviso):
     try:
         que, paso = PLANTILLAS[aviso.codigo]
+        if not set(aviso.valores) <= set(re.findall(r"\{(\w+)\}", que + paso)):
+            raise ValueError("campo que la plantilla no usa")  # P-18.6: ni un valor de más, aunque sea de otro tipo
         valores = _valores(aviso)
         return (f"{'URGENTE' if aviso.urgente else 'AVISO'}: {que.format(**valores)} Paso: {paso.format(**valores)}"
                 f" Qué hacer: {GUIA}#{ancla(aviso)}")
@@ -347,7 +474,7 @@ def firma(avisos):
     """Qué avisos hay (sin las cifras, que cambian cada día): vacía si no hay ninguno. Solo un sha256 corto."""
     if not avisos:
         return ""
-    claves = sorted(f"{a.codigo}:{a.urgente}:{a.valores.get('flujo') or a.valores.get('que') or a.valores.get('nombre') or ''}"
+    claves = sorted(f"{a.codigo}:{a.urgente}:{a.valores.get('flujo') or a.valores.get('que') or a.valores.get('nombre') or a.valores.get('fuente') or ''}"
                     for a in avisos)
     return hashlib.sha256("\n".join(claves).encode("utf-8")).hexdigest()[:16]
 
@@ -381,12 +508,13 @@ def medir_storage(almacen=None):
     return almacen_respaldos.ocupado(almacen or almacen_respaldos.Almacen(sesion=_SesionCorta(), pausa=2))
 
 
-def _medir(codigo, funcion, limite, avisos):
+def _medir(que, funcion, limite, avisos, codigo=None):
+    """Mide `que` («base» o «storage») y avisa con `codigo` (el del plan: «base_pro»…; por defecto, `que`)."""
     try:
-        avisos += por_uso(codigo, funcion(), limite)
+        avisos += por_uso(codigo or que, funcion(), limite)
     except Exception as e:  # noqa: BLE001 — nunca se cae ni imprime el error: solo su tipo
-        print(f"::warning::No se pudo medir {codigo} ({type(e).__name__}).", file=sys.stderr)
-        avisos.append(Aviso("no_medido", que=codigo))
+        print(f"::warning::No se pudo medir {que} ({type(e).__name__}).", file=sys.stderr)
+        avisos.append(Aviso("no_medido", que=que))
 
 
 # ---------------------------------------------------------------- aviso en GitHub (un issue)
@@ -508,12 +636,22 @@ def _texto(ruta):
         return None
 
 
+def _memoria(ruta):
+    try:
+        return json.loads(Path(ruta).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None  # la primera vez (o si la caché se perdió) se empieza a contar de cero
+
+
 def revisar(carpeta, ahora=None, base=medir_base, storage=medir_storage, caducidades=CADUCIDADES, pedir_bodegas=None,
-            pedir_marca=None):
+            pedir_marca=None, memoria_fuentes=None, entorno=None):
     """Todos los avisos de hoy. `carpeta` trae lo que reúne vigia.yml con `gh` (ver el flujo); `base` y `storage`
     miden en bytes (en las pruebas, funciones falsas); `pedir_bodegas` y `pedir_marca` (P-18.2) dan las Bodegas
     recientes de cualquier rama y el commit de la marca `ultima-buena`
-    (None = no se mira; si falla, solo se dice en el registro: el rojo de la Bodega ya se avisa por su lado)."""
+    (None = no se mira; si falla, solo se dice en el registro: el rojo de la Bodega ya se avisa por su lado).
+    P-18.6: `memoria_fuentes` es el archivo de la memoria de fuentes en cero (se lee y se reescribe; None = no se
+    mira); `entorno` (por defecto os.environ) da `SUPABASE_PLAN` y si la clave de Supabase es la antigua."""
+    entorno = os.environ if entorno is None else entorno
     ahora = ahora or datetime.now(timezone.utc)
     hoy = ahora.astimezone(BOGOTA).date()
     carpeta, avisos = Path(carpeta), []
@@ -532,13 +670,25 @@ def revisar(carpeta, ahora=None, base=medir_base, storage=medir_storage, caducid
         avisos.append(Aviso("no_medido", que="publicado"))
     else:
         avisos += de_publicado([int(x) for x in publicado.split() if x.isdigit()])
-    _medir("base", base, LIMITE_BASE, avisos)
-    _medir("storage", storage, almacen_respaldos.CUOTA_GRATUITA, avisos)
+    codigo_base, limite_base, codigo_storage, limite_storage = limites(entorno.get("SUPABASE_PLAN") or "")
+    _medir("base", base, limite_base, avisos, codigo_base)
+    _medir("storage", storage, limite_storage, avisos, codigo_storage)
     try:
         datos = yaml.safe_load(Path(caducidades).read_text(encoding="utf-8"))
     except (OSError, yaml.YAMLError):
         datos = None
-    avisos += de_caducidades(datos, hoy) if isinstance(datos, dict) else [Aviso("no_medido", que="caducidades")]
+    avisos += (de_caducidades(datos, hoy, condiciones(entorno)) if isinstance(datos, dict)
+               else [Aviso("no_medido", que="caducidades")])
+    if memoria_fuentes is not None:
+        ruta = carpeta / "salud_bodega.json"
+        salud = _leer_json(ruta)
+        if ruta.exists() and not isinstance(salud, dict):
+            avisos.append(Aviso("no_medido", que="fuentes"))
+        else:  # sin el archivo (aún no hay búsqueda completa, o no se pudo leer `publicado`: ya se avisa) no cuenta
+            nuevos, memoria = de_fuentes(salud, _memoria(memoria_fuentes))
+            avisos += nuevos
+            Path(memoria_fuentes).write_text(json.dumps(memoria, ensure_ascii=False, sort_keys=True),
+                                             encoding="utf-8")
     if pedir_bodegas is not None:
         try:
             bodegas = pedir_bodegas()
@@ -558,13 +708,15 @@ def _api(sesion=None):
 def main(argv=None, ahora=None, sesion=None, base=medir_base, storage=medir_storage, caducidades=CADUCIDADES):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--datos", required=True, help="Carpeta con lo que reúne vigia.yml (gh run list, etc.)")
+    ap.add_argument("--fuentes", help="P-18.6: archivo con la memoria de fuentes en cero (cifras y nombres fijos); se "
+                    "reescribe (vigia.yml lo guarda en la caché de Actions). Sin él no se mira esa comprobación.")
     ap.add_argument("--firma", help="Archivo con la firma de los avisos de la corrida anterior; se reescribe con la de "
                     "hoy (vigia.yml lo guarda en la caché de Actions). Sin él, unos avisos con el issue abierto se "
                     "comentan siempre.")
     args = ap.parse_args(argv)
     avisos, hoy = revisar(args.datos, ahora, base=base, storage=storage, caducidades=caducidades,
                           pedir_bodegas=lambda: _api(sesion).bodegas_recientes(),
-                          pedir_marca=lambda: _api(sesion).marca_buena())
+                          pedir_marca=lambda: _api(sesion).marca_buena(), memoria_fuentes=args.fuentes)
     texto = componer(avisos, hoy)
     print(texto)
     destino = os.environ.get("GITHUB_STEP_SUMMARY")

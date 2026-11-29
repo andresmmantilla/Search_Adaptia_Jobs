@@ -27,4 +27,5 @@ jobs:
         env:
           SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_PLAN: ${{ vars.SUPABASE_PLAN }} # P-18.6: «free» (por defecto) o «pro»: el límite del informe
         run: python -m buscador.inventario

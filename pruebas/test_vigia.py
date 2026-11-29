@@ -167,8 +167,9 @@ def test_lo_que_no_se_pudo_leer_se_avisa_como_no_comprobado(tmp_path):
     datos = _carpeta(tmp_path, corridas={"reloj": None}, publicado=None)
     (datos / "commit.txt").unlink()
     (datos / "flujos.json").write_text("no es json", encoding="utf-8")
+    (datos / "salud_bodega.json").write_text("no es json", encoding="utf-8")
     avisos, hoy = vigia.revisar(datos, AHORA, base=falla, storage=falla,
-                                caducidades=tmp_path / "no-existe.yaml")
+                                caducidades=tmp_path / "no-existe.yaml", memoria_fuentes=tmp_path / "fuentes.json")
     assert sorted(a.valores["que"] for a in avisos) == sorted(vigia.NO_MEDIDO)
     texto = vigia.componer(avisos, hoy)
     assert "postgres" not in texto and "clave" not in texto and "@" not in texto
@@ -233,7 +234,9 @@ def _todos():
             + [vigia.Aviso("commit", False, dias=31)]
             + [vigia.Aviso("caduca", False, nombre="Python 3.12", fecha="2028-10-31", dias=170, paso="Pide algo.")]
             + [vigia.Aviso("caducado", True, nombre="Token", fecha="2027-11-27", paso="Genera otro.")]
-            + [vigia.Aviso("no_medido", que=q) for q in vigia.NO_MEDIDO])
+            + [vigia.Aviso("no_medido", que=q) for q in vigia.NO_MEDIDO]
+            + [vigia.Aviso(c, True, pct=96) for c in ("base_pro", "storage_pro")]          # P-18.6
+            + [vigia.Aviso("fuente_cero", fuente="Torre", n=3)])
 
 
 def test_cada_plantilla_encaja_en_la_lista_blanca_y_da_un_solo_paso():
@@ -253,6 +256,9 @@ def test_cada_plantilla_encaja_en_la_lista_blanca_y_da_un_solo_paso():
     vigia.Aviso("caduca", nombre="ok", fecha="pronto", dias=3, paso="p"),
     vigia.Aviso("no_medido", que="el error: HTTP 400 en /rest/v1/clientes"),
     vigia.Aviso("desconocido"),
+    vigia.Aviso("fuente_cero", fuente="Ana Pérez", n=3),                # no es un texto escrito en el código
+    vigia.Aviso("fuente_cero", fuente="Torre", n="3"),
+    vigia.Aviso("caduca", nombre="ok", fecha="2027-01-01", dias=3, paso="p", fuente="Torre"),
 ])
 def test_nada_fuera_de_la_lista_blanca_sale(aviso):
     texto = vigia.componer([aviso], date(2026, 11, 28))
@@ -488,9 +494,9 @@ def test_toca_vigia(hora, vigias, esperado):
 def test_linea_de_comandos_del_reloj_para_el_vigia(tmp_path, capsys):
     (tmp_path / "v.json").write_text("[]", encoding="utf-8")
     arranque.main(["--avisos", str(tmp_path / "v.json"), "--rama", "main"], ahora=AHORA)
-    assert capsys.readouterr().out == "avisos=true\n"
+    assert capsys.readouterr().out == "avisos=true\natrasado=true\n"   # nunca corrió
     arranque.main(["--avisos", str(tmp_path / "no.json"), "--rama", "main"], ahora=AHORA)
-    assert capsys.readouterr().out == "avisos=false\n"
+    assert capsys.readouterr().out == "avisos=false\natrasado=true\n"  # no se sabe: no se pide a ciegas
 
 
 # ── Flujos ─────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -524,3 +530,240 @@ def test_el_reloj_pide_el_vigia_al_final_sin_cortar_la_cadena():
     assert orden.index("Pedir el siguiente relevo") < orden.index("Pedir el Vigía de avisos")
     assert paso["continue-on-error"] is True and paso["if"] == "steps.decidir.outputs.actuar == 'true'"
     assert "--avisos" in paso["run"] and "gh workflow run vigia.yml" in paso["run"] and "${{" not in paso["run"]
+
+
+# ── P-18.6: límites según el plan de Supabase ──────────────────────────────────────────────────────────────────────
+GB = 1024 * MB
+
+
+@pytest.mark.parametrize("plan,esperado", [
+    ("", ("base", 500 * MB, "storage", ar.CUOTA_GRATUITA)),
+    ("free", ("base", 500 * MB, "storage", ar.CUOTA_GRATUITA)),
+    ("PRO ", ("base_pro", 8 * GB, "storage_pro", 100 * 1000 ** 3)),
+    ("enterprise", ("base", 500 * MB, "storage", ar.CUOTA_GRATUITA)),   # desconocido: los límites más bajos
+])
+def test_limites_segun_el_plan(plan, esperado, capsys):
+    assert vigia.limites(plan) == esperado
+    assert ("SUPABASE_PLAN" in capsys.readouterr().err) is (plan == "enterprise")
+
+
+@pytest.mark.parametrize("plan,usado,esperado", [
+    ("free", 420 * MB, [("base", False)]),
+    ("pro", 420 * MB, []),                       # en Pro, 420 MB no es nada
+    ("pro", int(6.5 * GB), [("base_pro", False)]),
+    ("pro", int(7.7 * GB), [("base_pro", True)]),
+])
+def test_la_base_avisa_contra_el_limite_de_su_plan(tmp_path, plan, usado, esperado):
+    (tmp_path / "datos").mkdir()
+    avisos = vigia.revisar(_carpeta(tmp_path / "datos"), AHORA, base=lambda: usado, storage=lambda: 10,
+                           caducidades=_caducidades(tmp_path), entorno={"SUPABASE_PLAN": plan})[0]
+    assert _codigos(avisos) == esperado
+
+
+def test_las_copias_avisan_contra_el_storage_del_plan_pro(tmp_path):
+    (tmp_path / "datos").mkdir()
+    avisos = vigia.revisar(_carpeta(tmp_path / "datos"), AHORA, base=lambda: MB, storage=lambda: 85 * 1000 ** 3,
+                           caducidades=_caducidades(tmp_path), entorno={"SUPABASE_PLAN": "pro"})[0]
+    assert _codigos(avisos) == [("storage_pro", False)]
+
+
+def test_los_textos_dicen_el_limite_real_y_que_pro_cobra():
+    libre = vigia.linea(vigia.Aviso("base", pct=83))
+    pro = vigia.linea(vigia.Aviso("base_pro", pct=83))
+    copias = vigia.linea(vigia.Aviso("storage_pro", pct=83))
+    assert "500 MB" in libre and "8 GB" in pro and "100 GB" in copias
+    assert "empieza a cobrar" in pro and "empieza a cobrar" in copias and "cobrar" not in libre
+    assert pro.endswith("#base-pro") and copias.endswith("#storage-pro")
+    assert vigia.texto_seguro([libre, pro, copias]) == [libre, pro, copias]
+
+
+def test_el_inventario_usa_el_limite_del_plan(monkeypatch):
+    from buscador import inventario
+    filas = {"tablas": [], "tamano": [(400 * MB,)], "permisos_publicos": [], "funciones": [],
+             "indices_duplicados": [], "foraneas_sin_indice": [], "indices_sin_uso": [], "vistas": []}
+    monkeypatch.delenv("SUPABASE_PLAN", raising=False)
+    libre = inventario.informe(filas)
+    assert (libre["plan_supabase"], libre["limite_plan_mb"], libre["uso_del_limite"]) == ("free", 500, "80 %")
+    monkeypatch.setenv("SUPABASE_PLAN", "pro")
+    pro = inventario.informe(filas)
+    assert (pro["plan_supabase"], pro["limite_plan_mb"], pro["uso_del_limite"]) == ("pro", 8192, "5 %")
+
+
+# ── P-18.6: caducidades nuevas y la condición de la clave antigua ──────────────────────────────────────────────────
+def test_condicion_de_la_clave_antigua_sin_mirar_su_valor():
+    assert vigia.condiciones({"SUPABASE_SECRET_KEY": "sb_secret_ficticia"}) == {"clave_supabase_antigua": False}
+    assert vigia.condiciones({"SUPABASE_SECRET_KEY": "eyJficticia"}) == {"clave_supabase_antigua": True}
+    assert vigia.condiciones({}) == {"clave_supabase_antigua": None}   # no se sabe: cuenta
+
+
+def test_la_clave_antigua_solo_avisa_si_se_usa_la_antigua():
+    datos = {"caducidades": [{"nombre": "Clave antigua", "tipo": "clave", "fecha": "2027-01-01", "paso": "Cámbiala.",
+                              "si": "clave_supabase_antigua"}]}
+    hoy = date(2026, 12, 10)
+    assert vigia.de_caducidades(datos, hoy, {"clave_supabase_antigua": False}) == []
+    for valor in (True, None):
+        assert _codigos(vigia.de_caducidades(datos, hoy, {"clave_supabase_antigua": valor})) == [("caduca", True)]
+    datos["caducidades"][0]["si"] = "otra_cosa"                        # una condición inventada no se usa
+    assert [a.valores.get("que") for a in vigia.de_caducidades(datos, hoy)] == ["caducidades"]
+
+
+def test_las_caducidades_nuevas_estan_en_la_lista_real():
+    datos = yaml.safe_load(vigia.CADUCIDADES.read_text(encoding="utf-8"))
+    por_nombre = {e["nombre"]: e for e in datos["caducidades"]}
+    antigua = next(e for n, e in por_nombre.items() if "service_role" in n)
+    assert antigua["si"] == "clave_supabase_antigua" and antigua["tipo"] == "clave"
+    token = next(e for n, e in por_nombre.items() if "GITHUB_ACCIONES_TOKEN" in n)
+    # La fecha se cambia al renovar la llave: solo se comprueba que no sea anterior a la del traspaso.
+    assert str(token["fecha"]) >= "2027-12-01" and token["tipo"] == "clave"
+    # Con una sb_secret_ la clave antigua no avisa; el token avisa 30 días antes de su fecha.
+    sin_antigua = {"clave_supabase_antigua": False}
+    assert vigia.de_caducidades(datos, date(2026, 12, 2), sin_antigua) == []
+    assert token["nombre"] not in [a.valores["nombre"] for a in vigia.de_caducidades(datos, date(2027, 10, 30))]
+    assert token["nombre"] in [a.valores["nombre"] for a in vigia.de_caducidades(datos, date(2027, 11, 5), sin_antigua)]
+
+
+# ── P-18.6: fuente en cero ─────────────────────────────────────────────────────────────────────────────────────────
+def _salud(ejecucion, fuentes, **extra):
+    return {"ejecucion_id": str(ejecucion), "modo": "diario", "consulta": "", "resultado": "CORTA",
+            "fuentes": fuentes, **extra}
+
+
+def test_una_fuente_en_cero_tres_busquedas_seguidas_avisa():
+    memoria = None
+    for i in (1, 2):
+        avisos, memoria = vigia.de_fuentes(_salud(i, {"Torre": {"avisos": 0}, "Indeed": {"avisos": 900}}), memoria)
+        assert avisos == []
+    avisos, memoria = vigia.de_fuentes(_salud(3, {"Torre": {"avisos": 0}, "Indeed": {"avisos": 900}}), memoria)
+    assert [(a.codigo, a.valores) for a in avisos] == [("fuente_cero", {"fuente": "Torre", "n": 3})]
+    assert memoria == {"ejecucion": "3", "ceros": {"Torre": 3}}
+    linea = vigia.linea(avisos[0])
+    assert linea.startswith("AVISO: La fuente «Torre» no trajo ninguna vacante en las últimas 3 búsquedas")
+    assert linea.endswith("#fuente-en-cero") and vigia.texto_seguro([linea]) == [linea]
+
+
+def test_la_misma_busqueda_no_se_cuenta_dos_veces():
+    memoria = {"ejecucion": "7", "ceros": {"Torre": 2}}
+    avisos, nueva = vigia.de_fuentes(_salud(7, {"Torre": {"avisos": 0}}), memoria)
+    assert avisos == [] and nueva == memoria
+
+
+@pytest.mark.parametrize("stats,esperado", [
+    ({"avisos": 5}, {}),                                   # trajo vacantes: vuelve a cero
+    ({"avisos": 0}, {"Torre": 3}),
+    ({"avisos": 0, "error": "Timeout"}, {"Torre": 2}),     # con error: no es «en cero sin error», no cambia
+    ({"avisos": 0, "omitida": "sin cargos"}, {"Torre": 2}),
+    ({"avisos": 0, "busquedas": 0}, {"Torre": 2}),         # no buscó nada
+    ({"avisos": 0, "bloqueada": True}, {"Torre": 2}),      # el portal la bloqueó: es un error
+    ({"avisos": 0, "busquedas": 5, "fallidas": 5}, {"Torre": 2}),  # fallaron todas sus búsquedas
+    ({"avisos": 0, "busquedas": 5, "fallidas": 1}, {"Torre": 3}),
+    ({"busquedas": 4}, {}),                                # no informa avisos: no se vigila y se olvida
+])
+def test_que_cuenta_como_cero(stats, esperado):
+    _, memoria = vigia.de_fuentes(_salud(9, {"Torre": stats}), {"ejecucion": "8", "ceros": {"Torre": 2}})
+    assert memoria["ceros"] == esperado
+
+
+@pytest.mark.parametrize("extra", [{"resultado": "AVERÍA"}, {"modo": "incremental"}, {"consulta": "(privada)"},
+                                   {"ejecucion_id": ""}, {"ejecucion_id": "abc"}])
+def test_solo_cuentan_las_busquedas_completas_que_no_se_averiaron(extra):
+    memoria = {"ejecucion": "8", "ceros": {"Torre": 2}}
+    avisos, nueva = vigia.de_fuentes(_salud(9, {"Torre": {"avisos": 0}}, **extra), memoria)
+    assert avisos == [] and nueva == memoria
+
+
+def test_buscar_ahora_para_quien_falta_no_cuenta_como_busqueda_completa():
+    from buscador import bodega
+    assert bodega.MOTIVO_FALTANTES.startswith(vigia.MOTIVO_FALTANTES)
+    memoria = {"ejecucion": "8", "ceros": {"Torre": 2}}
+    fuentes = {"Torre": {"avisos": 0}, "Portales de empresas": {"omitida": bodega.MOTIVO_FALTANTES}}
+    avisos, nueva = vigia.de_fuentes(_salud(9, fuentes), memoria)
+    assert avisos == [] and nueva == memoria
+
+
+def test_una_fuente_con_un_nombre_que_no_esta_en_el_codigo_no_se_vigila():
+    memoria = {"ejecucion": "1", "ceros": {"Ana Pérez": 5, "Torre": 1}}
+    avisos, nueva = vigia.de_fuentes(_salud(2, {"Ana Pérez": {"avisos": 0}, "Torre": {"avisos": 0}}), memoria)
+    assert avisos == [] and nueva["ceros"] == {"Torre": 2}
+    assert "Torre" in vigia.fuentes_fijas() and "Portales de empresas" in vigia.fuentes_fijas()
+
+
+def test_el_reporte_real_de_publicado_no_tiene_fuentes_en_cero_con_su_forma_actual():
+    """La forma del reporte público (estado_privado.fuentes_publicas): LinkedIn (Apify) sin crédito sale con avisos 0
+    y `omitida`, y no debe contar."""
+    fuentes = {"LinkedIn (Apify)": {"busquedas": 0, "avisos": 0, "omitida": "presupuesto agotado"},
+               "Torre": {"avisos": 27}, "Open Seat": {"nuevos": 0}}
+    memoria = None
+    for i in range(1, 6):
+        avisos, memoria = vigia.de_fuentes(_salud(i, fuentes), memoria)
+    assert avisos == [] and memoria["ceros"] == {}
+
+
+def test_revisar_lleva_la_memoria_de_las_fuentes(tmp_path):
+    memoria = tmp_path / "fuentes.json"
+    for i in (1, 2, 3):
+        carpeta = tmp_path / f"d{i}"
+        carpeta.mkdir()
+        _carpeta(carpeta)
+        (carpeta / "salud_bodega.json").write_text(json.dumps(_salud(i, {"Torre": {"avisos": 0}})), encoding="utf-8")
+        avisos = vigia.revisar(carpeta, AHORA, base=lambda: MB, storage=lambda: 10,
+                               caducidades=_caducidades(tmp_path), memoria_fuentes=memoria)[0]
+    assert _codigos(avisos) == [("fuente_cero", False)]
+    assert json.loads(memoria.read_text(encoding="utf-8")) == {"ceros": {"Torre": 3}, "ejecucion": "3"}
+    sin_reporte = tmp_path / "d4"
+    sin_reporte.mkdir()
+    _carpeta(sin_reporte)                                   # sin el archivo (sin búsqueda completa): sigue el aviso
+    assert _codigos(vigia.revisar(sin_reporte, AHORA, base=lambda: MB, storage=lambda: 10,
+                                  caducidades=_caducidades(tmp_path), memoria_fuentes=memoria)[0]) == [
+        ("fuente_cero", False)]
+
+
+def test_el_aviso_de_la_fuente_no_se_repite_cada_dia_con_otra_cifra():
+    tres = [vigia.Aviso("fuente_cero", fuente="Torre", n=3)]
+    cuatro = [vigia.Aviso("fuente_cero", fuente="Torre", n=4)]
+    otra = [vigia.Aviso("fuente_cero", fuente="Indeed", n=3)]
+    assert vigia.firma(tres) == vigia.firma(cuatro) != vigia.firma(otra)
+
+
+# ── P-18.6: el Reloj pide el Vigía si lleva 2 días sin terminar bien ───────────────────────────────────────────────
+@pytest.mark.parametrize("vigias,esperado", [
+    ([_corrida(30)], (False, False)),                                  # terminó bien ayer
+    ([_corrida(50)], (True, True)),                                    # hace más de 2 días: se pide a cualquier hora
+    ([_corrida(50), _corrida(2, "failure")], (True, True)),            # los rojos no cuentan como «corrió bien»
+    ([_corrida(50), _corrida(0.1, estado="in_progress")], (False, True)),  # ya hay uno en marcha
+    ([_corrida(50)] + [_corrida(h, "failure") for h in (1, 2, 3)], (False, True)),  # hoy ya 3 veces: no insiste
+    ([], (True, True)),                                                # nunca corrió
+    ([_corrida(1, rama="otra")], (True, True)),                        # una prueba en otra rama no cuenta
+    (None, (False, None)),                                             # no se pudo leer: no se sabe
+])
+def test_vigia_atrasado(vigias, esperado):
+    assert arranque.vigia_atrasado(vigias, "main", AHORA)[:2] == esperado
+
+
+def test_linea_de_comandos_del_reloj_con_el_vigia_atrasado(tmp_path, capsys):
+    (tmp_path / "v.json").write_text(json.dumps([_corrida(60)]), encoding="utf-8")
+    arranque.main(["--avisos", str(tmp_path / "v.json"), "--rama", "main"], ahora=AHORA.replace(hour=12))
+    salida = capsys.readouterr()
+    assert salida.out == "avisos=true\natrasado=true\n" and "::warning::" in salida.err
+    (tmp_path / "v.json").write_text(json.dumps([_corrida(3)]), encoding="utf-8")
+    arranque.main(["--avisos", str(tmp_path / "v.json"), "--rama", "main"], ahora=AHORA)
+    assert capsys.readouterr().out == "avisos=false\natrasado=false\n"
+
+
+def test_el_reloj_avisa_en_su_registro_si_no_puede_comprobar_o_pedir_el_vigia():
+    trabajo = _flujo("reloj.yml")["jobs"]["relevo"]
+    paso = next(p for p in trabajo["steps"] if p.get("name") == "Pedir el Vigía de avisos")["run"]
+    assert "exit 0" in paso and "::warning::No se pudo leer la lista del Vigía" in paso
+    assert "atrasado=true" in paso and "::error::" in paso
+
+
+def test_el_flujo_del_vigia_lleva_el_plan_la_memoria_de_fuentes_y_queda_en_rojo_si_falla():
+    trabajo = _flujo("vigia.yml")["jobs"]["vigia"]
+    pasos = {p.get("name"): p for p in trabajo["steps"]}
+    revisar = pasos["Revisar y avisar"]
+    assert revisar["env"]["SUPABASE_PLAN"] == "${{ vars.SUPABASE_PLAN }}" and "continue-on-error" not in revisar
+    assert "--fuentes vigia-fuentes.json" in revisar["run"]
+    assert "datos/salud_bodega.json" in pasos["Reunir el estado de GitHub"]["run"]
+    assert pasos["Traer la cuenta de las fuentes en cero"]["with"]["path"] == "vigia-fuentes.json"
+    guardar = pasos["Guardar la cuenta de las fuentes en cero"]
+    assert guardar["with"]["path"] == "vigia-fuentes.json" and "always()" not in guardar.get("if", "")
+    assert all("continue-on-error" not in p for p in trabajo["steps"])

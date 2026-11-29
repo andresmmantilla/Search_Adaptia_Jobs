@@ -7,6 +7,11 @@ name: Vigía de avisos
 # nada ni escribe en la base. El repo es público: el texto solo tiene frases fijas, cifras y fechas (lista blanca).
 # Lo pide el Reloj una vez al día desde las 10:30 de Bogotá (buscador/arranque.py, toca_vigia); el horario de abajo es
 # el respaldo si el Reloj está parado. Sin la variable abre el issue sin mencionar a nadie.
+# P-18.6 (29 nov): los límites de la base y de las copias siguen la variable de repositorio SUPABASE_PLAN («free» por
+# defecto, «pro»); avisa también de una fuente de la Bodega que trae 0 vacantes sin error 3 búsquedas seguidas (lee el
+# reporte agregado de `publicado` y guarda la cuenta, solo cifras y nombres fijos, en la caché). Si no puede abrir ni
+# comentar el issue, la corrida termina en rojo: GitHub manda su correo de «Run failed» de los horarios a quien activó
+# el flujo por última vez (docs/TRASPASO_PASO_A_PASO.md, paso de los avisos).
 # Activarlo: docs/OPERACION_Y_RECUPERACION.md §1. A mano: Actions → Vigía de avisos → Run workflow.
 on:
   workflow_dispatch:
@@ -55,6 +60,8 @@ jobs:
           # Solo los tamaños de los archivos de `publicado`, sin sus nombres.
           if git fetch -q --depth 1 origin publicado; then
             git ls-tree -r -l FETCH_HEAD | awk '{print $4}' > "$datos/publicado.txt"
+            # P-18.6: el reporte público (ya agregado) de la última búsqueda completa, para las fuentes en cero.
+            git show FETCH_HEAD:datos/salud_bodega.json > "$datos/salud_bodega.json" 2>/dev/null || rm -f "$datos/salud_bodega.json"
           fi
       - name: Traer la firma de los avisos anteriores
         # Solo un sha256 corto de qué avisos había (sin textos ni cifras): si cambian, el aviso nuevo se reenvía aunque
@@ -64,16 +71,32 @@ jobs:
           path: vigia-firma.txt
           key: vigia-firma-${{ github.run_id }}
           restore-keys: vigia-firma-
+      - name: Traer la cuenta de las fuentes en cero
+        # P-18.6: por fuente, cuántas búsquedas seguidas lleva con 0 avisos, y la última búsqueda contada (solo cifras
+        # y nombres fijos de fuentes). Sin ella se empieza a contar de cero.
+        uses: actions/cache/restore@v4
+        with:
+          path: vigia-fuentes.json
+          key: vigia-fuentes-${{ github.run_id }}
+          restore-keys: vigia-fuentes-
       - name: Revisar y avisar
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
           SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
           AVISO_GITHUB_USUARIO: ${{ vars.AVISO_GITHUB_USUARIO }}
-        run: python -m buscador.vigia --datos "$RUNNER_TEMP/vigia" --firma vigia-firma.txt
+          SUPABASE_PLAN: ${{ vars.SUPABASE_PLAN }} # P-18.6: «free» (por defecto) o «pro»
+        # Sin `continue-on-error`: si el aviso no llega al issue, la corrida queda en rojo (P-18.6, B.e).
+        run: python -m buscador.vigia --datos "$RUNNER_TEMP/vigia" --firma vigia-firma.txt --fuentes vigia-fuentes.json
       - name: Guardar la firma de hoy
         if: hashFiles('vigia-firma.txt') != ''
         uses: actions/cache/save@v4
         with:
           path: vigia-firma.txt
           key: vigia-firma-${{ github.run_id }}
+      - name: Guardar la cuenta de las fuentes en cero
+        if: hashFiles('vigia-fuentes.json') != ''
+        uses: actions/cache/save@v4
+        with:
+          path: vigia-fuentes.json
+          key: vigia-fuentes-${{ github.run_id }}

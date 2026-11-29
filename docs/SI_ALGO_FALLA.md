@@ -171,8 +171,14 @@ Pásale (por correo o chat privado, no en el aviso público):
 
 ### Espacio y límites
 
+El Vigía mide contra el plan de Supabase que dice la variable `SUPABASE_PLAN` de GitHub (Settings → Secrets and
+variables → Actions → pestaña **Variables**): sin ella, o con `free`, usa los límites del plan gratuito (500 MB y
+1 GB); con `pro`, los del plan Pro (8 GB y 100 GB). Si el proyecto ya está en Pro y te llega un aviso de «sus 500 MB»
+o «1 GB», falta poner esa variable en `pro`: Variables → **New repository variable** (o el lápiz si ya existe) →
+nombre `SUPABASE_PLAN`, valor `pro`.
+
 <a id="base"></a>
-#### La base de Supabase ocupa el N % de sus 500 MB
+#### La base de Supabase ocupa el N % de sus 500 MB (plan gratuito)
 
 - **Qué significa:** la base de datos se está llenando. El plan gratuito de Supabase permite 500 MB.
 - **¿Afecta al cliente?** Todavía no. Si llega al 95 % o más, Supabase la deja en «solo lectura»: la búsqueda falla y
@@ -184,7 +190,7 @@ Pásale (por correo o chat privado, no en el aviso público):
 - Con **AVISO** tienes unas semanas; con **URGENTE**, hazlo esta misma semana.
 
 <a id="storage"></a>
-#### Las copias de seguridad ocupan el N % de 1 GB de Storage
+#### Las copias de seguridad ocupan el N % de 1 GB de Storage (plan gratuito)
 
 - **Qué significa:** las copias cifradas se guardan en Supabase, que en el plan gratuito da 1 GB.
 - **¿Afecta al cliente?** No directamente. Si se llena, la copia semanal falla y además puede fallar la instalación de
@@ -194,6 +200,29 @@ Pásale (por correo o chat privado, no en el aviso público):
   Dentro hay carpetas con nombre de fecha (`AAAA-MM-DD_…`). Normalmente hay solo dos y entonces **no borres nada**.
   Si hay **tres o más**, borra **solo la de fecha más antigua**, para que queden al menos dos. Nunca borres nada fuera de `semanal`.
   Si dudas, [llama a un desarrollador](#llamar-desarrollador).
+
+<a id="base-pro"></a>
+#### La base de Supabase ocupa el N % de los 8 GB que incluye el plan Pro
+
+- **Qué significa:** la base crece. El plan Pro incluye 8 GB de disco por proyecto. Al pasarlos, el disco **crece
+  solo** y Supabase **empieza a cobrar** lo que pase de 8 GB (unos USD 0,125 por GB al mes, según su
+  [documentación](https://supabase.com/docs/guides/platform/manage-your-usage/disk-size), consultada el 29 nov 2026).
+  Si en la organización está activado el **tope de gasto** («Spend Cap», en Organization → Billing → Cost Control),
+  en vez de cobrar Supabase avisa por correo y, si se sigue pasando, **limita el proyecto**.
+- **¿Afecta al cliente?** Con AVISO, no. Lo que cambia es la factura (o, con el tope de gasto, el riesgo de que el
+  proyecto quede limitado).
+- **El paso:** [llama a un desarrollador](#llamar-desarrollador) para ver si se puede liberar espacio. Si no, decide si
+  aceptas el costo extra. Con **AVISO** tienes semanas; con **URGENTE**, hazlo esta semana.
+
+<a id="storage-pro"></a>
+#### Las copias de seguridad ocupan el N % de los 100 GB de Storage que incluye el plan Pro
+
+- **Qué significa:** el plan Pro incluye 100 GB de Storage. Al pasarlos, Supabase **empieza a cobrar** el exceso
+  (unos USD 0,021 por GB al mes, [documentación](https://supabase.com/docs/guides/platform/manage-your-usage/storage-size),
+  consultada el 29 nov 2026), o limita el proyecto si el tope de gasto está activado.
+- **¿Afecta al cliente?** No directamente. Las copias crecen unos 23 MB por semana: este aviso no debería llegar en
+  muchos años. Si llega, algo raro pasa con las copias.
+- **El paso:** [llama a un desarrollador](#llamar-desarrollador). **No borres copias** por tu cuenta.
 
 <a id="publicado"></a>
 #### El archivo más grande de la rama «publicado» ocupa el N % de los 100 MB que admite GitHub
@@ -263,6 +292,42 @@ propio aviso.
   línea del archivo. Si sí se usa, quien tenga la suscripción de Claude genera una clave nueva (con la orden
   `claude setup-token`, en la terminal de su computador; si no sabes hacerlo, pídeselo a un desarrollador) y la pega en GitHub → **Settings** → **Secrets and variables** → **Actions** → `CLAUDE_CODE_OAUTH_TOKEN` → **Update**.
 
+<a id="caduca-clave-antigua-service-role-de-supabase-supabase-secret-key"></a>
+#### «Clave antigua service_role de Supabase (SUPABASE_SECRET_KEY)» caduca el 2027-01-01
+
+- **Qué significa:** Supabase retira las claves antiguas (`service_role`) «a principios de 2027», sin día exacto
+  ([documentación](https://supabase.com/docs/guides/api/api-keys), consultada el 29 nov 2026). Por prudencia se toma
+  el 1 de enero. El Vigía **solo** muestra este aviso si la clave que usa el sistema todavía es de las antiguas (las
+  nuevas empiezan por `sb_secret_`); si ya es nueva, no sale nunca.
+- **¿Afecta al cliente?** Ese día, **sí, y mucho**: la búsqueda y el panel dejan de poder leer la base. Antes, nada.
+- **El paso (unos 15 minutos, con calma):**
+  1. Supabase → el proyecto → **Project Settings** → **API Keys** → pestaña de las claves nuevas → en **Secret keys**,
+     **Add new secret key** (o copia la que ya exista, que empieza por `sb_secret_`). Guárdala **primero en el gestor**.
+  2. GitHub → **Settings** → **Secrets and variables** → **Actions** → `SUPABASE_SECRET_KEY` → **Update** → pega la
+     clave nueva.
+  3. Render → el servicio del panel → **Environment** → `SUPABASE_SECRET_KEY` → pega la **misma** clave → **Save
+     changes**. Las dos tienen que ser iguales: si cambias solo una, falla la otra parte.
+  4. Comprueba: abre el panel (se ven los clientes) y, en GitHub → Actions → **Vigía de avisos** → **Run workflow**:
+     al terminar, este aviso ya no sale. **Ojo:** el Vigía solo mira la clave de GitHub. El aviso se va aunque en
+     Render siga la antigua, así que no te saltes el paso 3.
+  5. **No desactives** la clave antigua en Supabase hasta que todo lleve unos días funcionando con la nueva.
+  Si algo no va bien, vuelve a pegar la clave anterior (la tienes en el gestor) y
+  [llama a un desarrollador](#llamar-desarrollador).
+
+<a id="caduca-llave-de-buscar-ahora-github-acciones-token"></a>
+#### «Llave de Buscar ahora (GITHUB_ACCIONES_TOKEN)» caduca el 2027-12-01
+
+- **Qué significa:** es la llave de GitHub que usa el botón **«Buscar ahora»** del panel. Se creó el día de la
+  entrega con caducidad de un año. Además, GitHub borra cualquier llave que pasa un año sin usarse
+  ([documentación](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/token-expiration-and-revocation)).
+  El aviso llega 30 días antes y ya sale como URGENTE (es una clave).
+- **¿Afecta al cliente?** Poco: solo deja de funcionar «Buscar ahora». La búsqueda de cada mañana sigue igual.
+- **El paso (10 minutos):** crea una llave nueva con los pasos de [«Buscar ahora» no aparece](#buscar-ahora)
+  (caducidad: un año) y pégala en Render. Después cambia la fecha de esta línea en `datos/caducidades.yaml` por la
+  nueva fecha de caducidad, igual que se cambia `revisado` en [días sin cambios](#commit) (lápiz → cambia solo la
+  línea `fecha:` debajo de «Llave de Buscar ahora» → **Commit changes**). Si no cambias la fecha, el aviso sigue
+  saliendo.
+
 ### «No se pudo comprobar…»
 
 El Vigía no pudo medir algo. No quiere decir que esté roto, sino que nadie lo está vigilando. Si sale **un solo día**,
@@ -314,6 +379,42 @@ abajo.
 - **El paso:** GitHub → **Code** → **datos** → **caducidades.yaml** → botón **History**: mira qué cambió en el último
   cambio y déjalo como estaba. Si no lo ves claro, [llama a un desarrollador](#llamar-desarrollador).
 
+<a id="no-medido-fuentes"></a>
+#### No se pudo comprobar las vacantes de cada fuente
+
+- **Qué significa:** el Vigía no pudo leer el resumen de la última búsqueda (cuántas vacantes trajo cada portal).
+- **El paso:** si se repite dos días, [llama a un desarrollador](#llamar-desarrollador). No toques la rama
+  `publicado`.
+
+<a id="fuente-en-cero"></a>
+### La fuente «…» no trajo ninguna vacante en las últimas N búsquedas, sin dar error
+
+- **Qué significa:** un portal de empleo (por ejemplo «Torre» o «Computrabajo») lleva al menos 3 búsquedas completas
+  seguidas sin traer ni una vacante, y sin dar error. Casi siempre es que **el portal cambió** su página y el sistema
+  ya no la entiende. El Vigía mira una vez al día la última búsqueda completa (no cuenta «Buscar ahora» para quien
+  falta), así que el aviso llega a los 3 días, más o menos. Si el portal la bloqueó o dio error, no cuenta: eso no es
+  «en cero sin error».
+- **¿Afecta al cliente?** Poco y poco a poco: los demás portales siguen funcionando. Afecta más a los clientes del
+  país de ese portal.
+- **El paso:** [llama a un desarrollador](#llamar-desarrollador) esta semana y dile el nombre de la fuente. Él usa
+  las herramientas `diagnostico` o `nueva-fuente`. Si el portal vuelve a traer vacantes, el aviso se va solo.
+
+<a id="vigia-callado"></a>
+### Si el Vigía deja de funcionar (correo «Run failed: Vigía de avisos»)
+
+- **Qué significa:** el Vigía no consiguió escribir su aviso en GitHub. Para que su silencio no parezca «todo bien»:
+  - si no puede abrir ni comentar el aviso, su corrida termina **en rojo** y GitHub manda un correo «Run failed» a
+    quien activó el flujo por última vez (en la entrega se deja a Andrés, ver
+    [TRASPASO_PASO_A_PASO.md](TRASPASO_PASO_A_PASO.md));
+  - si lleva **más de 2 días** sin terminar bien, el Reloj lo vuelve a pedir solo, a cualquier hora, hasta 3 veces al
+    día, y lo deja anotado en su registro.
+- **¿Afecta al cliente?** No directamente, pero mientras tanto nadie vigila: un fallo de la búsqueda podría pasar sin
+  aviso.
+- **El paso:** GitHub → **Actions** → **Vigía de avisos**. Si sale gris con «disabled», pulsa **«Enable workflow»**.
+  Si no, pulsa **Run workflow** → **Run workflow**. Si vuelve a salir en rojo,
+  [llama a un desarrollador](#llamar-desarrollador) con el enlace de esa corrida.
+- Mientras tanto, mira tú en **Actions** que «Bodega nocturna» tenga una corrida verde cada mañana.
+
 <a id="version-anterior"></a>
 ### La Bodega volvió a la versión anterior porque la nueva falló
 
@@ -357,12 +458,12 @@ Fechas aproximadas, calculadas el 28 nov 2026. El Vigía avisa antes de cada una
 
 | Cuándo (aprox.) | Qué pasa | Qué decidir | Costo |
 |---|---|---|---|
-| **~mediados de enero 2027** | Las copias de seguridad llenan 1 GB de Storage | Pasar a Supabase Pro (resuelve también la fila siguiente) | USD 25/mes |
-| **~16 de enero 2027** | La base llega a 500 MB (crece unos 23 MB por semana) | Lo mismo: Supabase Pro, o el traspaso a la cuenta Pro del cliente | USD 25/mes |
-| **Principios de 2027** | Supabase retira las claves antiguas `service_role`. Si `SUPABASE_SECRET_KEY` es de ese tipo, todo deja de funcionar | Que un desarrollador compruebe que la clave empieza por `sb_secret_` y, si no, la cambie en GitHub y en Render | Gratis |
+| **~mediados de enero 2027** (solo en el plan gratuito) | Las copias de seguridad llenan 1 GB de Storage | Pasar a Supabase Pro (resuelve también la fila siguiente). Con el traspaso a la organización Pro del cliente ya está resuelto: en Pro son 100 GB | USD 25/mes |
+| **~16 de enero 2027** (solo en el plan gratuito) | La base llega a 500 MB (crece unos 23 MB por semana) | Lo mismo. En Pro el límite incluido es 8 GB: a ese ritmo, muchos años | USD 25/mes |
+| **Principios de 2027** (se toma el 1 ene) | Supabase retira las claves antiguas `service_role`. Si `SUPABASE_SECRET_KEY` es de ese tipo, todo deja de funcionar | El Vigía avisa desde diciembre **solo si** la clave es antigua: [ver su sección](#caduca-clave-antigua-service-role-de-supabase-supabase-secret-key) | Gratis |
 | **Cada mes** | Se repone solo el crédito de Apify (USD 5 en la cuenta gratuita). Al acabarse, el sistema deja de pedir posts de LinkedIn hasta el mes siguiente, sin romperse | Si quieres más posts para quien va corto: Apify Starter | USD 19/mes |
 | **Cada vez que pasan 30 días sin cambios** | Aviso de [días sin cambios](#commit); a los 60 GitHub apaga todo | Dar ese paso (2 minutos) | Gratis |
-| **Cada año** | GitHub revoca la llave de «Buscar ahora» (`GITHUB_ACCIONES_TOKEN`) si pasa un año sin usarse, o en la fecha con que se creó | Ver [«Buscar ahora» no aparece](#buscar-ahora) | Gratis |
+| **1 dic 2027** (y cada año) | Caduca la llave de «Buscar ahora» (`GITHUB_ACCIONES_TOKEN`); GitHub también la borra si pasa un año sin usarse | El Vigía avisa 30 días antes: [ver su sección](#caduca-llave-de-buscar-ahora-github-acciones-token) | Gratis |
 | **27 nov 2027** | Caduca el token de Claude (solo revisión de cambios, no afecta al cliente) | [Ver su sección](#caduca-token-de-claude-claude-code-oauth-token) | — |
 | **Nov 2027 – oct 2028** | Fin de soporte de Node 24 (abr 2028), Debian 12 (jun 2028) y Python 3.12 (oct 2028) | Un desarrollador actualiza las versiones, una vez | Horas de desarrollador |
 
@@ -374,13 +475,26 @@ Fechas aproximadas, calculadas el 28 nov 2026. El Vigía avisa antes de cada una
 Estos no los detecta nadie solo. Así se reconocen desde el panel y esto es lo que se hace.
 
 <a id="fuente-rota"></a>
-### Un portal de empleo cambia y deja de traer vacantes
+### Un portal de empleo cambia y trae menos vacantes (pero no cero)
 
+- Si un portal deja de traer **ninguna** vacante, el Vigía ya avisa: [fuente en cero](#fuente-en-cero). Lo que no
+  avisa es cuando trae **menos** de lo normal.
 - **Cómo se nota:** en el panel → **Historial** → **«Cobertura por persona»**, una o varias personas del mismo país
   llegan a menos vacantes de lo normal varios días seguidos, sin que hayas cambiado sus perfiles.
 - **Qué hacer:** no es urgente: el resto de portales sigue funcionando. [Llama a un desarrollador](#llamar-desarrollador)
   y dile el país y desde qué día lo notas. Él usa las herramientas `diagnostico` o `nueva-fuente`. Los nombres de los
   clientes, solo por un canal privado.
+
+<a id="egress"></a>
+### El tráfico de salida de Supabase («Egress»)
+
+- **Qué es:** cuántos datos salen de Supabase hacia el panel y la búsqueda. El Vigía **no** lo mide: haría falta una
+  clave nueva de la cuenta de Supabase, y se decidió no pedirla.
+- **Límites** ([documentación](https://supabase.com/docs/guides/platform/manage-your-usage/egress), consultada el
+  29 nov 2026): 5 GB al mes en el plan gratuito; 250 GB en Pro, y lo que pase se cobra (unos USD 0,09 por GB).
+- **Dónde mirarlo, si quieres:** Supabase → tu organización → **Usage** (o directamente
+  `supabase.com/dashboard/org/_/usage`) → elige el proyecto → sección **Egress**. No hace falta mirarlo de forma
+  regular: Supabase manda un correo al de facturación cuando una organización se acerca a su límite.
 
 <a id="cliente-sin-vacantes"></a>
 ### Un cliente dice que no le llegan vacantes
@@ -441,7 +555,8 @@ Revisa en este orden:
 - Supabase avisa por correo **antes de pausar** un proyecto gratuito y cuando hay un **problema de pago**: ábrelo y
   pulsa el botón que indique (por ejemplo «Restore project») o actualiza la tarjeta en **Billing**.
 - GitHub puede mandar correos de «Run failed» de algunos flujos. Si el Vigía no dice nada, no hay que hacer nada: el
-  Vigía es el que manda.
+  Vigía es el que manda. **La excepción es «Run failed: Vigía de avisos»:** quiere decir que el propio Vigía no pudo
+  avisar. Sigue [esta sección](#vigia-callado).
 
 ---
 
