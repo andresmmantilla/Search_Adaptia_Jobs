@@ -55,6 +55,13 @@ export function PorConfirmar({
   const [iguales, setIguales] = useState<Record<string, boolean>>({});
   const [ocupado, setOcupado] = useState("");
   const panel = useRef<HTMLElement>(null);
+  // Marca «reenfocar»: se pone al decidir con el teclado y se atiende tras el render de la siguiente tarjeta.
+  const reenfocar = useRef(false);
+  useEffect(() => {
+    if (!reenfocar.current) return;
+    reenfocar.current = false;
+    panel.current?.focus();
+  }, [datos, elegida]);
   async function cargar(p = pagina, c = cliente, indice = -1) {
     try {
       const q = new URLSearchParams({
@@ -133,8 +140,8 @@ export function PorConfirmar({
         (x) => x.vacante_id === r.vacante_id,
       );
       const conTeclado = panel.current?.contains(document.activeElement);
+      reenfocar.current = Boolean(conTeclado);
       await cargar(pagina, cliente, indice ?? 0);
-      if (conTeclado) requestAnimationFrame(() => panel.current?.focus());
     } catch (e) {
       notify((e as Error).message, true);
     } finally {

@@ -145,6 +145,7 @@ OMITIDAS_FALTANTES = {"Tableros remotos", "Portales de empresas"}
 # P-11.1b: segundos de la comprobación de enlaces que la búsqueda de la mañana deja a cada ronda de refuerzo (de los 600
 # de `verificacion_enlaces.segundos_corrida`). Unos 20 s de cada llamada se van en armar las colas por persona.
 SEGUNDOS_POR_REFUERZO = 120
+SUMAS_COMPROBACION = ("descripciones", "cola_por_persona")  # cifras de cada comprobación sumadas en la corrida
 
 
 def _topes_apify(cfg):
@@ -651,7 +652,7 @@ def _correr(salida, modo, consulta, pais, hoy, prueba):
     cfg_revision.setdefault(clave_s, 90 if modo == "incremental" else 240)
     resumen_revision = {}
     revision_corrida = {"llamadas": 0, "programadas": 0,  # contrato v51: toda la corrida, no solo la última llamada
-                        "descripciones": Counter()}  # P-17.7: textos de las fichas de LinkedIn abiertas (cifras)
+                        **{clave: Counter() for clave in SUMAS_COMPROBACION}}  # P-17.7 y P-19.9 (cifras)
     from buscador import entrega
     config_entrega = entrega.config()
     roles_actuales = config_entrega["roles"]
@@ -689,7 +690,8 @@ def _correr(salida, modo, consulta, pais, hoy, prueba):
         cfg_revision[clave_n] = max(0, cfg_revision[clave_n] - resumen_revision["candidatas_programadas"])
         revision_corrida["llamadas"] += 1
         revision_corrida["programadas"] += resumen_revision["candidatas_programadas"]
-        revision_corrida["descripciones"].update(resumen_revision.get("descripciones", {}))
+        for clave in SUMAS_COMPROBACION:
+            revision_corrida[clave].update(resumen_revision.get(clave, {}))
         cifras["descripciones_ganadas"] = resumen_revision.get("descripciones", {}).get("ganadas", 0)
         cfg_revision[clave_s] = max(0, cfg_revision[clave_s] - (time.monotonic() - t0))
         _guardar_json(trabajo / "verificacion_enlaces.json", cache_enlaces)
@@ -896,7 +898,8 @@ def _correr(salida, modo, consulta, pais, hoy, prueba):
     resumen_revision["vistas_infojobs_incorporadas"] = infojobs_incorporadas
     resumen_revision["vistas_portales_incorporadas"] = portales_incorporadas
     # Contrato v51: `candidatas_programadas` y `por_necesidad` son de la última llamada; esto suma toda la corrida.
-    resumen_revision.pop("descripciones", None)  # P-17.7: solo era de la última llamada; la suma va en `en_la_corrida`
+    for clave in SUMAS_COMPROBACION:  # solo eran de la última llamada; la suma va en `en_la_corrida`
+        resumen_revision.pop(clave, None)
     resumen_revision["en_la_corrida"] = {**revision_corrida,
                                          **medicion.enlaces_de_la_corrida(cache_enlaces, inicio_utc)}
     seleccion_actual = {"fecha": lote_actual.get("fecha"), "roles": {}}
