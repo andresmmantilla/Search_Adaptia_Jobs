@@ -580,8 +580,9 @@ puede comprobar (v50). Presupuestos en `datos/config.yaml`.
     GitHub manda el correo «Run failed» de sus horarios a quien activó el flujo por última vez (en el traspaso, Andrés).
   - Fuente en cero (`de_fuentes`): una fuente del reporte público `datos/salud_bodega.json` que informa `avisos` y da
     0, sin `error`, en 3 búsquedas completas seguidas (cada una cuenta una vez por `ejecucion_id`; no cuentan capturas,
-    búsquedas profundas ni AVERÍAs; `omitida`, `busquedas` 0 o `error` dejan la cuenta igual; más de 0 la vuelve a
-    cero). La cuenta vive en la caché de Actions (`vigia-fuentes.json`: nombres y cifras). El nombre solo sale si es un
+    búsquedas profundas, «Buscar ahora» para quien falta ni AVERÍAs; `omitida`, `busquedas` 0, `error`, `bloqueada` o
+    todas las búsquedas fallidas dejan la cuenta igual; más de 0 la vuelve a cero). El Vigía lee una vez al día el
+    último reporte, así que el aviso llega hacia el tercer día. La cuenta vive en la caché de Actions (`vigia-fuentes.json`: nombres y cifras). El nombre solo sale si es un
     texto escrito entre comillas en `buscador/` (`fuentes_fijas`) y encaja en un patrón corto; el aviso no es urgente.
   - Caducidades nuevas: la clave antigua `service_role` de Supabase (retiro «a principios de 2027», sin día exacto,
     https://supabase.com/docs/guides/api/api-keys: se toma el 2027-01-01) solo avisa si `SUPABASE_SECRET_KEY` no es

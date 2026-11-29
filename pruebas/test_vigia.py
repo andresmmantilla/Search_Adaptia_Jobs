@@ -613,7 +613,8 @@ def test_las_caducidades_nuevas_estan_en_la_lista_real():
     antigua = next(e for n, e in por_nombre.items() if "service_role" in n)
     assert antigua["si"] == "clave_supabase_antigua" and antigua["tipo"] == "clave"
     token = next(e for n, e in por_nombre.items() if "GITHUB_ACCIONES_TOKEN" in n)
-    assert str(token["fecha"]) == "2027-12-01" and token["tipo"] == "clave"
+    # La fecha se cambia al renovar la llave: solo se comprueba que no sea anterior a la del traspaso.
+    assert str(token["fecha"]) >= "2027-12-01" and token["tipo"] == "clave"
     # Con una sb_secret_ la clave antigua no avisa; el token avisa 30 días antes de su fecha.
     sin_antigua = {"clave_supabase_antigua": False}
     assert vigia.de_caducidades(datos, date(2026, 12, 2), sin_antigua) == []
@@ -652,6 +653,9 @@ def test_la_misma_busqueda_no_se_cuenta_dos_veces():
     ({"avisos": 0, "error": "Timeout"}, {"Torre": 2}),     # con error: no es «en cero sin error», no cambia
     ({"avisos": 0, "omitida": "sin cargos"}, {"Torre": 2}),
     ({"avisos": 0, "busquedas": 0}, {"Torre": 2}),         # no buscó nada
+    ({"avisos": 0, "bloqueada": True}, {"Torre": 2}),      # el portal la bloqueó: es un error
+    ({"avisos": 0, "busquedas": 5, "fallidas": 5}, {"Torre": 2}),  # fallaron todas sus búsquedas
+    ({"avisos": 0, "busquedas": 5, "fallidas": 1}, {"Torre": 3}),
     ({"busquedas": 4}, {}),                                # no informa avisos: no se vigila y se olvida
 ])
 def test_que_cuenta_como_cero(stats, esperado):
@@ -664,6 +668,15 @@ def test_que_cuenta_como_cero(stats, esperado):
 def test_solo_cuentan_las_busquedas_completas_que_no_se_averiaron(extra):
     memoria = {"ejecucion": "8", "ceros": {"Torre": 2}}
     avisos, nueva = vigia.de_fuentes(_salud(9, {"Torre": {"avisos": 0}}, **extra), memoria)
+    assert avisos == [] and nueva == memoria
+
+
+def test_buscar_ahora_para_quien_falta_no_cuenta_como_busqueda_completa():
+    from buscador import bodega
+    assert bodega.MOTIVO_FALTANTES.startswith(vigia.MOTIVO_FALTANTES)
+    memoria = {"ejecucion": "8", "ceros": {"Torre": 2}}
+    fuentes = {"Torre": {"avisos": 0}, "Portales de empresas": {"omitida": bodega.MOTIVO_FALTANTES}}
+    avisos, nueva = vigia.de_fuentes(_salud(9, fuentes), memoria)
     assert avisos == [] and nueva == memoria
 
 

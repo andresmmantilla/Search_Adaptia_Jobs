@@ -316,13 +316,14 @@ _fijas = None
 
 
 def fuentes_fijas():
-    """Los textos escritos tal cual, entre comillas, en el código de `buscador/` (p. ej. `NOMBRE = "Torre"`) que
-    encajan en `_FUENTE`. El nombre de una fuente solo sale en el aviso si es uno de ellos: así nunca sale un texto que
-    no esté en el código, y una fuente nueva queda vigilada sin tocar ninguna lista."""
+    """Los textos escritos tal cual, entre comillas, en `buscador/fuentes/*.py` y `buscador/bodega.py` (donde se
+    nombran las fuentes: `NOMBRE = "Torre"`, `"Hireline": {…}`) que encajan en `_FUENTE`. El nombre de una fuente solo
+    sale en el aviso si es uno de ellos: así nunca sale un texto que no esté escrito ahí, y una fuente nueva queda
+    vigilada sin tocar ninguna lista."""
     global _fijas
     if _fijas is None:
         textos = set()
-        for ruta in (RAIZ / "buscador").rglob("*.py"):
+        for ruta in [*(RAIZ / "buscador" / "fuentes").glob("*.py"), RAIZ / "buscador" / "bodega.py"]:
             textos.update(_LITERAL.findall(ruta.read_text(encoding="utf-8", errors="ignore")))
         _fijas = frozenset(t for t in textos if re.fullmatch(_FUENTE, t))
     return _fijas
@@ -332,26 +333,46 @@ def _cifra(valor):
     return isinstance(valor, int) and not isinstance(valor, bool)
 
 
+# «Buscar ahora» para quien falta (contrato v47) publica su reporte como uno «diario», pero solo busca para unos
+# perfiles: se reconoce porque deja fuentes con este motivo (`bodega.MOTIVO_FALTANTES`; una prueba lo comprueba).
+MOTIVO_FALTANTES = "búsqueda para quien falta"
+
+
+def _busqueda_completa(salud):
+    """La búsqueda completa del día: ni captura, ni búsqueda profunda, ni «para quien falta», ni AVERÍA."""
+    fuentes = salud.get("fuentes")
+    return (isinstance(fuentes, dict) and salud.get("modo") != "incremental" and not salud.get("consulta")
+            and salud.get("resultado") != "AVERÍA"
+            and not any(isinstance(s, dict) and str(s.get("omitida") or "").startswith(MOTIVO_FALTANTES)
+                        for s in fuentes.values()))
+
+
+def _sin_buscar_o_con_error(stats):
+    """La fuente no buscó (`omitida`, `busquedas` 0) o falló (`error`, `bloqueada`, o fallaron todas sus búsquedas):
+    eso no es «0 sin error» y su cuenta no cambia."""
+    busquedas, fallidas = stats.get("busquedas"), stats.get("fallidas")
+    return bool(stats.get("error") or stats.get("omitida") or stats.get("bloqueada") or busquedas == 0
+                or (_cifra(busquedas) and _cifra(fallidas) and fallidas >= busquedas))
+
+
 def de_fuentes(salud, memoria):
     """Avisos de fuentes en cero y la memoria nueva. `salud`: el reporte público de la última búsqueda completa;
     `memoria`: {"ejecucion": id de la última búsqueda contada, "ceros": {fuente: búsquedas seguidas con 0}}.
-    Una búsqueda cuenta una sola vez (por `ejecucion_id`) y solo si es completa (ni captura, ni búsqueda profunda, ni
-    AVERÍA). Por cada fuente que informa `avisos`: 0 sin error suma 1; más de 0 vuelve a 0; si no buscó (`omitida`,
-    `busquedas` 0) o dio `error`, su cuenta no cambia. Una fuente que ya no sale en el reporte se olvida."""
+    Una búsqueda cuenta una sola vez (por `ejecucion_id`) y solo si es completa (`_busqueda_completa`). Por cada
+    fuente que informa `avisos`: 0 sin error suma 1; más de 0 vuelve a 0; si no buscó o falló
+    (`_sin_buscar_o_con_error`), su cuenta no cambia. Una fuente que ya no sale en el reporte se olvida."""
     memoria = memoria if isinstance(memoria, dict) else {}
     previos = memoria.get("ceros") if isinstance(memoria.get("ceros"), dict) else {}
     ceros = {k: v for k, v in previos.items() if k in fuentes_fijas() and _cifra(v) and v > 0}
     ultima = str(memoria.get("ejecucion") or "")
     salud = salud if isinstance(salud, dict) else {}
     ejecucion = str(salud.get("ejecucion_id") or "")
-    if (re.fullmatch(r"\d{1,20}", ejecucion) and ejecucion != ultima and salud.get("modo") != "incremental"
-            and not salud.get("consulta") and salud.get("resultado") != "AVERÍA"
-            and isinstance(salud.get("fuentes"), dict)):
+    if _busqueda_completa(salud) and re.fullmatch(r"\d{1,20}", ejecucion) and ejecucion != ultima:
         siguientes = {}
         for nombre, stats in salud["fuentes"].items():
             if nombre not in fuentes_fijas() or not isinstance(stats, dict) or not _cifra(stats.get("avisos")):
                 continue
-            if stats.get("error") or stats.get("omitida") or stats.get("busquedas") == 0:
+            if _sin_buscar_o_con_error(stats):
                 cuenta = ceros.get(nombre, 0)
             else:
                 cuenta = ceros.get(nombre, 0) + 1 if stats["avisos"] == 0 else 0

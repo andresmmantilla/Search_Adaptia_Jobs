@@ -308,7 +308,8 @@ propio aviso.
   3. Render → el servicio del panel → **Environment** → `SUPABASE_SECRET_KEY` → pega la **misma** clave → **Save
      changes**. Las dos tienen que ser iguales: si cambias solo una, falla la otra parte.
   4. Comprueba: abre el panel (se ven los clientes) y, en GitHub → Actions → **Vigía de avisos** → **Run workflow**:
-     al terminar, este aviso ya no sale.
+     al terminar, este aviso ya no sale. **Ojo:** el Vigía solo mira la clave de GitHub. El aviso se va aunque en
+     Render siga la antigua, así que no te saltes el paso 3.
   5. **No desactives** la clave antigua en Supabase hasta que todo lleve unos días funcionando con la nueva.
   Si algo no va bien, vuelve a pegar la clave anterior (la tienes en el gestor) y
   [llama a un desarrollador](#llamar-desarrollador).
@@ -390,8 +391,9 @@ abajo.
 
 - **Qué significa:** un portal de empleo (por ejemplo «Torre» o «Computrabajo») lleva al menos 3 búsquedas completas
   seguidas sin traer ni una vacante, y sin dar error. Casi siempre es que **el portal cambió** su página y el sistema
-  ya no la entiende. El Vigía cuenta las búsquedas que ve (normalmente una o dos al día), así que el aviso llega a los
-  2 o 3 días.
+  ya no la entiende. El Vigía mira una vez al día la última búsqueda completa (no cuenta «Buscar ahora» para quien
+  falta), así que el aviso llega a los 3 días, más o menos. Si el portal la bloqueó o dio error, no cuenta: eso no es
+  «en cero sin error».
 - **¿Afecta al cliente?** Poco y poco a poco: los demás portales siguen funcionando. Afecta más a los clientes del
   país de ese portal.
 - **El paso:** [llama a un desarrollador](#llamar-desarrollador) esta semana y dile el nombre de la fuente. Él usa

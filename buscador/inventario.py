@@ -25,7 +25,6 @@ PLANES = {
     "free": {"base_mb": 500, "storage": 1000 ** 3, "cobra": False},
     "pro": {"base_mb": 8 * 1024, "storage": 100 * 1000 ** 3, "cobra": True},
 }
-LIMITE_GRATIS_MB = PLANES["free"]["base_mb"]
 
 
 def plan(valor=None):
