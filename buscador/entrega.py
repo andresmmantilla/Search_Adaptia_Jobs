@@ -283,10 +283,27 @@ def _por_turnos(listas):
     return cola
 
 
-def colas_por_persona(vacantes, hoy, cfg=None):
+def _recibida_en_el_cargo(v, rol, entregadas, roles, memo):
+    """P-19.9: si las personas de `rol` ya recibieron `v`, con lo que la búsqueda ya tiene (`entregadas`, huella →
+    fecha, sin leer nada más): alguna de sus huellas se entregó y el lote la registró en este cargo (el de mejor
+    coincidencia, o uno de los empatados; el ejecutor la da a quienes la cumplen ahí). Si su mejor cargo es otro, a
+    estas personas solo pudo llegarles por el cruce entre cargos: no se sabe y sigue en su cola, como antes."""
+    if v["id"] not in memo:
+        memo[v["id"]] = ({r["id"] for r in roles_de(v, roles)[0]}
+                         if any(h in entregadas for h in huellas(v)) else set())
+    return rol["id"] in memo[v["id"]]
+
+
+def colas_por_persona(vacantes, hoy, cfg=None, entregadas=None, contador=None):
     """Contrato v49 (solo modo panel): las candidatas de cada persona —las de su cargo que cumplen SU idioma y SU
     ubicación, aunque otro cliente ya las haya recibido—, por turnos. Sirve para decidir qué enlaces se comprueban
-    primero. Devuelve (con tope, resto); sin panel, ([], []).
+    primero. Devuelve (con tope, resto, ya recibidas); sin panel, ([], [], []).
+
+    P-19.9 (29 nov): lo que la persona ya recibió (`_recibida_en_el_cargo`, con `entregadas`) no cuenta para ella: ni
+    como comprobada (no le sirve para su meta), ni en su tope ni en su resto; va en la tercera lista, que se abre al
+    final. Si es candidata no recibida de otra persona, sigue en la cola de esa otra. La Bodega del 29 abrió 251 fichas
+    de LinkedIn: 245 eran re-comprobaciones a 24 h de candidatas ya conocidas. `contador["ya_recibidas"]` (solo para
+    medir) cuenta las vacantes que habrían estado en algún tope y salieron de todos por ya recibidas.
 
     P-11.1 (28 nov): va primero quien tiene menos candidatas con el enlace ya comprobado (antes: menos candidatas en
     total, y quien tenía muchas en español sin comprobar quedaba al final), y el tope de `POR_PLAZA` por vacante de su
@@ -296,12 +313,16 @@ def colas_por_persona(vacantes, hoy, cfg=None):
     cfg = cfg or config()
     roles = [r for r in cfg["roles"] if r.get("_perfiles")]
     if not roles:
-        return [], []
+        return [], [], []
     from buscador.verificar_enlaces import sin_comprobacion_directa
     from panel.afinidad import MINIMO_POR_PERFIL, evaluar
     from panel.modelos import Perfil
     idiomas = tuple(cfg.get("idiomas", ["es", "en"]))
-    por_persona = []
+    entregadas = entregadas or {}
+    por_persona, memo, antes = [], {}, set()
+
+    def se_puede_abrir(v):  # Indeed (y InfoJobs sin clave) valen por verse hoy, no por comprobarlas
+        return not all(sin_comprobacion_directa(u) for u in (v.get("enlace"), v.get("enlace_directo")) if u)
     for rol in roles:
         del_rol = [v for v in vacantes
                    if any(f.get("familia") in rol["familias"] and f.get("coincidencia") in GRADOS
@@ -313,18 +334,26 @@ def colas_por_persona(vacantes, hoy, cfg=None):
             # P-11.3b: el tope son las plazas que puede recibir (la selección la completa hasta 5 aunque su meta sea
             # menor), así que sigue en max(5, meta); el orden ya va por candidatas comprobadas (P-11.1).
             cuantas = max(MINIMO_POR_PERFIL, int(p.meta_diaria or 0)) * POR_PLAZA
-            suyas = [v for v in del_rol if evaluar(v, p, hoy)["compatible"]]
-            estados = [(v.get("verificacion") or {}).get("estado") for v in suyas]
-            comprobadas = estados.count("verificada")
+            todas = [v for v in del_rol if evaluar(v, p, hoy)["compatible"]]
+            estado = {v["id"]: (v.get("verificacion") or {}).get("estado") for v in todas}
+            recibio = [v for v in todas if _recibida_en_el_cargo(v, rol, entregadas, cfg["roles"], memo)]
+            ids_recibio = {v["id"] for v in recibio}
             # Solo las que se pueden abrir: Indeed (y InfoJobs sin clave) valen por verse hoy, no por comprobarlas.
-            por_abrir = [v for v, e in zip(suyas, estados) if e not in ("verificada", "rechazada")
-                         and not all(sin_comprobacion_directa(u) for u in (v.get("enlace"), v.get("enlace_directo")) if u)]
-            if por_abrir:
+            abribles = [v for v in todas if estado[v["id"]] not in ("verificada", "rechazada") and se_puede_abrir(v)]
+            if contador is not None and recibio:  # el tope de antes (P-11.1), solo para medir lo que se quitó
+                tope_antes = max(0, cuantas - list(estado.values()).count("verificada"))
+                antes.update(v["id"] for v in abribles[:tope_antes] if v["id"] in ids_recibio)
+            comprobadas = sum(estado[v["id"]] == "verificada" for v in todas if v["id"] not in ids_recibio)
+            por_abrir = [v for v in abribles if v["id"] not in ids_recibio]
+            ya_recibidas = [v for v in abribles if v["id"] in ids_recibio]
+            if por_abrir or ya_recibidas:
                 tope = max(0, cuantas - comprobadas)
-                por_persona.append(((comprobadas, len(suyas)), por_abrir[:tope], por_abrir[tope:]))
+                por_persona.append(((comprobadas, len(todas) - len(recibio)), por_abrir[:tope], por_abrir[tope:], ya_recibidas))
     por_persona.sort(key=lambda fila: fila[0])
-    return (_por_turnos([con_tope for _, con_tope, _ in por_persona]),
-            _por_turnos([resto for _, _, resto in por_persona]))
+    con_tope = _por_turnos([fila[1] for fila in por_persona])
+    if contador is not None:
+        contador["ya_recibidas"] = len(antes - {v["id"] for v in con_tope})
+    return con_tope, _por_turnos([fila[2] for fila in por_persona]), _por_turnos([fila[3] for fila in por_persona])
 
 
 def sobrante_para_comunidad(salida, por_rol, roles, cfg, hoy):

@@ -542,13 +542,33 @@ def cola_de_seleccion(vacantes, entregadas, hoy, cache, iniciales, maximo, ahora
     return cola
 
 
-def cola_por_necesidad(vacantes, hoy):
+def cola_por_necesidad(vacantes, hoy, entregadas=None):
     """Contrato v49 (solo modo panel): las candidatas de cada persona, por turnos y primero quien tiene menos
     candidatas con el enlace comprobado (P-11.1), hasta `entrega.POR_PLAZA` por plaza de su meta. Antes la cola salía
     solo de lo que elegiría el lote: de 21 remotas en español abiertas a Colombia para un cargo, 1 tenía el enlace
-    comprobado, y sin enlace comprobado no se completa a nadie."""
+    comprobado, y sin enlace comprobado no se completa a nadie. P-19.9: sin lo que cada persona ya recibió."""
     from buscador import entrega
-    return entrega.colas_por_persona(vacantes, hoy)[0]
+    return entrega.colas_por_persona(vacantes, hoy, entregadas=entregadas)[0]
+
+
+def _con_reserva(cola, reservadas, parte):
+    """P-19.9: `cola` con `reservadas` (LinkedIn sin descripción, todas de LinkedIn) intercaladas en `parte` de los
+    turnos de LinkedIn, empezando por una de ellas; las que sobran van detrás. LinkedIn se abre de una en una, en el
+    orden de la cola y hasta que se acaba su tiempo: así esa parte de lo que se alcance a abrir es suya, sea cuanto
+    sea. Los demás sitios no cambian de orden (van en paralelo con su propio cupo)."""
+    try:
+        parte = min(1.0, max(0.0, float(parte or 0)))
+    except (TypeError, ValueError):  # un valor mal escrito en datos/config.yaml deja el orden de antes, no la fase
+        parte = 0.0
+    salida, i, turnos = [], 0, 0
+    for v in cola:
+        if any(aviso_linkedin(u) for u in urls(v)):
+            while i < len(reservadas) and i < parte * (turnos + 1):
+                salida.append(reservadas[i])
+                i, turnos = i + 1, turnos + 1
+            turnos += 1
+        salida.append(v)
+    return salida + reservadas[i:]
 
 
 def cola_sin_descripcion(vacantes):
@@ -598,6 +618,12 @@ def cola_pendientes(vacantes, ahora=None):
     return salida
 
 
+def _abierta_desde(v, cache, desde):
+    """P-19.9 (solo para medir): si algún enlace de `v` recibió respuesta desde `desde` (`comprobar` anota en segundos y
+    en UTC con «Z»: comparar el texto basta)."""
+    return any((cache.get(u, {}).get("comprobada_en") or "") >= desde for u in urls(v))
+
+
 def _sin_repetir(vacantes):
     """La primera aparición de cada vacante (por `id`), en el mismo orden."""
     return list({v["id"]: v for v in reversed(vacantes)}.values())[::-1]
@@ -643,7 +669,11 @@ def preparar(vacantes, entregadas, hoy, cache, *, lote=None, incremental=False, 
         revisadas_n += n_lote
     revisadas = set()
     por_necesidad = 0
-    necesidad, con_personas = [], False
+    necesidad, con_personas, primero = [], False, []
+    inicio_necesidad = datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")  # como `comprobar`
+    # P-19.9, solo para medir: vacantes que salieron de los topes por ya recibidas, cuántas de LinkedIn sin descripción
+    # tienen la reserva (`primero`) y cuántas de ellas se abrieron en esta llamada (solo la cola por persona las abre).
+    cola_persona = {"ya_recibidas": 0, "primero_candidatas": 0, "primero_abiertas": 0}
     # Contrato v49: primero las candidatas de cada persona, con la mitad del presupuesto que queda. Contrato v50: esa
     # mitad es para los sitios en paralelo; las de LinkedIn van aparte, hasta donde alcance su parte del tiempo.
     # P-11.1 (28 nov): detrás del tope de cada persona va el resto de sus candidatas por abrir. LinkedIn, de una en una,
@@ -653,11 +683,17 @@ def preparar(vacantes, entregadas, hoy, cache, *, lote=None, incremental=False, 
         from buscador import entrega
         # Modo panel con personas activas (la búsqueda; la captura horaria sigue como antes).
         con_personas = not incremental and any(r.get("_perfiles") for r in entrega.config()["roles"])
-        con_tope, resto = entrega.colas_por_persona(vacantes, hoy)
+        # P-19.9: sin lo que cada persona ya recibió (va al final de todo); `entregadas` es lo que ya trae la búsqueda.
+        con_tope, resto, ya_recibidas = entrega.colas_por_persona(vacantes, hoy, entregadas=entregadas,
+                                                                  contador=cola_persona)
         # P-11.1b (17.7b): las de LinkedIn sin descripción de alguna persona, detrás de su tope (las remotas hispanas de
         # quien solo acepta español, antes que el resto). Solo en la búsqueda: la captura horaria ya abre lo reciente.
+        # P-19.9: `primero` tiene reservada una parte de los turnos de LinkedIn dentro del tope (`_con_reserva`): el 29
+        # nov el tope ocupó todo el tiempo de LinkedIn (245 de 251 fichas ya tenían descripción) y solo se ganaron 6.
         primero, despues = cola_sin_descripcion(vacantes) if con_personas else ([], [])
-        necesidad = _sin_repetir(con_tope + primero + resto + despues)
+        reserva = cfg.get("reserva_sin_descripcion", 0.33)  # `verificacion_enlaces` en datos/config.yaml
+        necesidad = _sin_repetir(_con_reserva(con_tope, primero, reserva) + resto + despues + ya_recibidas)
+        cola_persona["primero_candidatas"] = len(primero)
         if necesidad and revisadas_n < maximo:
             parte = 3 if incremental else 2
             cupo = max(1, (maximo - revisadas_n) // parte)
@@ -667,6 +703,7 @@ def preparar(vacantes, entregadas, hoy, cache, *, lote=None, incremental=False, 
                                         comprobar_url=con_textos, contador=cifras)
                 guardar_textos()
                 cifras["programadas"] = por_necesidad
+                cifras["ya_recibidas"] = cola_persona["ya_recibidas"]
             revisadas_n += min(por_necesidad, cupo)  # las de LinkedIn, que van aparte, no le quitan cupo al lote
     except Exception as e:  # noqa: BLE001 — sin esta cola, la comprobación sigue con la del lote, como antes
         from buscador import registro
@@ -720,6 +757,8 @@ def preparar(vacantes, entregadas, hoy, cache, *, lote=None, incremental=False, 
     except Exception as e:  # noqa: BLE001 — lo ya comprobado queda; solo se pierde este repaso
         from buscador import registro
         registro.aviso("verificar_enlaces:necesidad_resto", e)
+    if primero:  # P-19.9: fichas de `primero` que se abrieron en esta llamada (solo para medir)
+        cola_persona["primero_abiertas"] = sum(1 for v in primero if _abierta_desde(v, cache, inicio_necesidad))
     for v in vacantes:
         anotar(v, cache)
     actuales = [dict(por_id.get(v["id"], v)) for lista in iniciales.values() for v, _ in lista]
@@ -732,7 +771,8 @@ def preparar(vacantes, entregadas, hoy, cache, *, lote=None, incremental=False, 
                 seleccion_del_dia=resumen(actuales),
                 descripciones={"ganadas": len(ganadas), "en_espanol": len(en_espanol),
                                "en_espanol_de_solo_espanol": sum(
-                                   1 for v in en_espanol if {f.get("familia") for f in v.get("familias") or []} & solo_es)})
+                                   1 for v in en_espanol if {f.get("familia") for f in v.get("familias") or []} & solo_es)},
+                cola_por_persona=cola_persona)
 
 
 def main():
