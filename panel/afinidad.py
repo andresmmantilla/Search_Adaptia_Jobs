@@ -67,6 +67,20 @@ def _umbrales_cobertura():
 
 
 AVISO_BAJO, RESCATE_BAJO = _umbrales_cobertura()
+
+
+def umbral_aviso(perfil):
+    """P-11.3b (decisión de Oscar, 28 nov): desde cuántas vacantes al día esta persona deja de «ir corta» =
+    min(su meta, `AVISO_BAJO`). Quien tiene una meta propia menor que 10 (y la Comunidad, con la suya) cumple al llegar a
+    su meta. Lo usan los avisos de cobertura y las PRIORIDADES (orden de comprobación de enlaces, doble turno y lugares
+    primero, «Por confirmar»): solo cambia el orden. Lo que relaja requisitos o cuesta dinero sigue en
+    `MINIMO_POR_PERFIL` / `RESCATE_BAJO`. `perfil`: un `Perfil` o su dict; sin meta, el umbral de aviso."""
+    meta = perfil.get("meta_diaria") if isinstance(perfil, dict) else getattr(perfil, "meta_diaria", None)
+    try:
+        meta = int(meta or 0)
+    except (TypeError, ValueError):
+        meta = 0
+    return min(meta, AVISO_BAJO) if meta > 0 else AVISO_BAJO
 AVISO_RESTRICCION = {"salario menor al aceptado": "Salario menor al que pide",
                      "menciona algo que el perfil no acepta": "Menciona algo que no acepta",
                      "tipo de contrato no aceptado": "Tipo de contrato que no acepta"}

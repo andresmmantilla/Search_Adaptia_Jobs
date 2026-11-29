@@ -74,8 +74,9 @@ def aviso_al_guardar(anterior, nueva):
 
 
 def es_hueco_por_fuentes(fila, minimo):
-    """Un perfil de `cobertura()` que quedó bajo el mínimo en una búsqueda medida porque faltan vacantes en las fuentes."""
-    if fila["hoy"] >= minimo or not fila["dias_medidos"] or fila["listas"] or fila["por_comprobar"]:
+    """Un perfil de `cobertura()` que quedó bajo el mínimo en una búsqueda medida porque faltan vacantes en las fuentes.
+    P-11.3b: el mínimo es el de la fila (min(meta, aviso_bajo)) si lo trae; si no, `minimo`."""
+    if fila["hoy"] >= fila.get("minimo", minimo) or not fila["dias_medidos"] or fila["listas"] or fila["por_comprobar"]:
         return False
     return fila.get("causa_codigo") in CAUSAS_HUECO
 
@@ -122,7 +123,7 @@ def por_pais(cob, cfg):
             g = filas.setdefault(codigo, {"pais": codigo, "nombre": nombres.get(codigo, codigo), "perfiles": 0,
                                           "bajo_minimo": 0, "huecos": 0, "todos": _Pedido(), "hueco": _Pedido()})
             g["perfiles"] += 1
-            if f["dias_medidos"] and f["hoy"] < minimo:
+            if f["dias_medidos"] and f["hoy"] < f.get("minimo", minimo):
                 g["bajo_minimo"] += 1
             g["todos"].sumar(p, familia, modos)
             if hueco and codigo in marcados:

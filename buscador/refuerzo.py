@@ -58,7 +58,7 @@ def completar(vacantes, entregadas, hoy, cfg_entrega, cfg_refuerzo, mapa, recoge
         # Contrato v11: también refuerza un cargo con cupo cubierto si alguno de sus perfiles no llega al umbral del
         # rescate (`cobertura.rescate_bajo`; P-11.3).
         faltantes = {rid: r["faltan"] or r.get("faltan_para_minimo", 0) for rid, r in evaluacion["roles"].items()
-                     if r["faltan"] or r.get("perfiles_bajo_minimo")}
+                     if r["faltan"] or entrega.bajo_rescate(r)}
         if not faltantes:
             break
         familias = {f for rol in cfg_entrega["roles"] if rol["id"] in faltantes for f in rol["familias"]}

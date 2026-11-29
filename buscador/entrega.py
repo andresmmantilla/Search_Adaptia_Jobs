@@ -142,7 +142,8 @@ def variadas(candidatas, cuantas, max_por_empresa, hoy, preferir_remotas=False, 
             break
         # Contrato v27: primero las que más encajan; cada cosa que no cumple pesa como un grado de coincidencia menos.
         # Contrato v27: antes, cualquier perfil del cargo que aún no llega al mínimo de 5 (así nadie queda en cero
-        # mientras otro acumula); después, las que más encajan.
+        # mientras otro acumula); después, las que más encajan. P-11.3b: sigue en 5, porque decide QUÉ se elige del cupo
+        # del cargo (no solo en qué orden se mira).
         mejor = min(resto, key=lambda item: (
                     0 if any(atendidos[k] < MINIMO_POR_PERFIL for k in item[2]["_destinatarios"]) else 1,
                     GRADOS.index(item[1]) + item[2]["_faltas"],
@@ -261,6 +262,12 @@ def deficit_por_perfil(elegidas, roles, hoy):
     return salida
 
 
+def bajo_rescate(rol):
+    """P-11.3b: cuántos perfiles del cargo quedaron bajo el umbral del rescate en un resumen de `elegir`. Acepta el
+    nombre de antes (`perfiles_bajo_minimo`) para los reportes guardados antes del cambio."""
+    return rol.get("perfiles_bajo_rescate", rol.get("perfiles_bajo_minimo", 0)) or 0
+
+
 POR_PLAZA = 2  # candidatas por cada vacante de la meta de una persona (contrato v49)
 
 
@@ -302,6 +309,8 @@ def colas_por_persona(vacantes, hoy, cfg=None):
         del_rol.sort(key=lambda v: v.get("fecha_publicacion") or "", reverse=True)  # las más recientes primero
         for crudo in rol["_perfiles"]:
             p = Perfil.model_validate(crudo)  # una sola vez por persona (validarlo en cada vacante era lo lento)
+            # P-11.3b: el tope son las plazas que puede recibir (la selección la completa hasta 5 aunque su meta sea
+            # menor), así que sigue en max(5, meta); el orden ya va por candidatas comprobadas (P-11.1).
             cuantas = max(MINIMO_POR_PERFIL, int(p.meta_diaria or 0)) * POR_PLAZA
             suyas = [v for v in del_rol if evaluar(v, p, hoy)["compatible"]]
             estados = [(v.get("verificacion") or {}).get("estado") for v in suyas]
@@ -433,7 +442,9 @@ def elegir(vacantes, entregadas, hoy, cfg=None, iniciales=None, omitir_verificac
         }
         if panel:
             perfiles_rol = [p["id"] for p in rol.get("_perfiles") or []]
-            resumen[rol["id"]]["perfiles_bajo_minimo"] = sum(1 for pid in perfiles_rol if pid in deficit)
+            # P-11.3b: bajo el umbral del RESCATE (5), no del aviso (el panel cuenta bajo 10 en su `perfiles_bajo_minimo`).
+            # Antes se llamaba `perfiles_bajo_minimo`: quien lee reportes guardados acepta los dos (`bajo_rescate`).
+            resumen[rol["id"]]["perfiles_bajo_rescate"] = sum(1 for pid in perfiles_rol if pid in deficit)
             resumen[rol["id"]]["faltan_para_minimo"] = sum(deficit.get(pid, 0) for pid in perfiles_rol)
     return salida, {"roles": resumen, "descartadas": dict(motivos)}
 

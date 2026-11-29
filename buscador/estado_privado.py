@@ -57,8 +57,9 @@ COPIA = "privado/estado_trabajo"               # copia completa local, fuera de 
 _ID_CARGO = re.compile(r"^(cargo:|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})", re.I)
 CAMPOS_ENTREGA = ("fecha", "vacantes", "vacantes_unicas", "copias_en_lote", "enlaces_comprobados", "filas",
                   "archivos", "meta_cumplida", "supabase", "registro_seleccion", "descartadas")
+# P-11.3b: `perfiles_bajo_rescate` (bajo 5) se llamaba `perfiles_bajo_minimo` en el reporte de la Bodega.
 SUMABLES = ("candidatas", "entregadas", "unicas", "duplicadas", "faltan", "faltan_para_minimo", "remotas",
-            "remotas_amplias", "perfiles_bajo_minimo", "reserva_sin_entregar")
+            "remotas_amplias", "perfiles_bajo_rescate", "reserva_sin_entregar")
 
 
 # ---------------------------------------------------------------- versión pública (solo cifras agregadas)
@@ -102,7 +103,9 @@ def entrega_publica(entrega):
     roles = [r for r in (entrega.get("roles") or {}).values() if isinstance(r, dict)]
     totales, idiomas, fuentes = Counter(), Counter(), Counter()
     for r in roles:
-        _sumar(totales, {k: r.get(k) for k in SUMABLES})
+        # P-11.3b: un reporte guardado antes del cambio trae el nombre viejo.
+        _sumar(totales, {**{k: r.get(k) for k in SUMABLES},
+                         "perfiles_bajo_rescate": r.get("perfiles_bajo_rescate", r.get("perfiles_bajo_minimo"))})
         _sumar(idiomas, r.get("idiomas"))
         _sumar(fuentes, r.get("fuentes"))
     metas = entrega.get("metas_por_rol") or {}

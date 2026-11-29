@@ -16,7 +16,7 @@ from datetime import datetime, timedelta, timezone
 
 from buscador import entrega, normalizar, paises, vacante
 from buscador import registro
-from panel.afinidad import MINIMO_POR_PERFIL, MOTIVO_OTRO_PAIS, evaluar
+from panel.afinidad import MINIMO_POR_PERFIL, MOTIVO_OTRO_PAIS, evaluar, umbral_aviso
 from panel.contenido import MOTIVO_OTRO_OFICIO
 from panel.repositorio import nombres as nombres_de, numeros
 from panel.terminos import grado
@@ -213,8 +213,9 @@ def _dudas_de_cargo(repo, perfiles, recibidas, estrictas, fecha, desde, grado_du
             if not evaluar(datos, p, fecha)["compatible"]:
                 continue
             pista = pista or pista_de(cargo, datos)
+            # P-11.3b: «faltan» (prioridad 100 en vez de 10) = va corta, bajo min(meta, 10); solo ordena la bandeja.
             sirve.append({"perfil_id": str(p.id), "cliente_id": str(p.cliente_id), "cargo_id": str(cargo.id),
-                          "faltan": estrictas.get(p.id, 0) < MINIMO_POR_PERFIL})
+                          "faltan": estrictas.get(p.id, 0) < umbral_aviso(p)})
         if sirve:
             salida.append({"vacante_id": fila["id"], "motivo": motivo, "pista": pista,
                            "ubicacion": clave_ubicacion(datos.get("ubicacion", "")), "sugerencia": [],
@@ -510,7 +511,7 @@ def preparar_cola(repo, cfg, fecha, estrictas, filas_hoy=(), completa=False, ava
             if set(evaluar(datos, p, fecha)["motivos"]) - MOTIVOS_PAIS:
                 continue
             sirve.append({"perfil_id": str(p.id), "cliente_id": str(p.cliente_id), "cargo_id": str(cargo.id),
-                          "faltan": estrictas.get(p.id, 0) < MINIMO_POR_PERFIL})
+                          "faltan": estrictas.get(p.id, 0) < umbral_aviso(p)})
         if sirve or completa:
             texto = pista(datos.get("_descripcion", ""), datos.get("ubicacion", ""))
             # Contrato v32: si el aviso lo dice claro (países cubiertos sin extranjeros, o solo extranjeros), la

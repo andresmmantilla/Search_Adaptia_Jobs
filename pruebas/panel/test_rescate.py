@@ -65,7 +65,7 @@ def test_clave_de_apify_rechazada_se_marca_y_se_detiene():
 
 def test_deficit_por_perfil_y_conteos_sin_datos_de_clientes(cfg):
     _, resumen, roles, _ = _elegir(cfg, [_oferta("Product Designer", n, CON_DATO) for n in range(2)])
-    assert resumen["perfiles_bajo_minimo"] == 1 and resumen["faltan_para_minimo"] == 3
+    assert resumen["perfiles_bajo_rescate"] == 1 and "perfiles_bajo_minimo" not in resumen and resumen["faltan_para_minimo"] == 3
     assert cfg["perfiles"][0]["id"] not in str(resumen) and cfg["clientes"][0]["id"] not in str(resumen)  # solo conteos
 
 
