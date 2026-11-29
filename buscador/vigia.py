@@ -107,7 +107,9 @@ PLANTILLAS = {
     "storage": ("Las copias de seguridad ocupan el {pct} % de 1 GB de Storage.", PRO),
     "publicado": ("El archivo más grande de la rama «publicado» ocupa el {pct} % de los 100 MB que admite GitHub.",
                   SOPORTE),
-    "commit": ("Hace {dias} días que no hay cambios en «main»: a los 60 GitHub apaga los horarios.",
+    # P-18.7: normalmente el flujo «Repo vivo» lo evita solo; si llega este aviso, falló y se hace a mano.
+    "commit": ("Hace {dias} días que no hay cambios en «main»: a los 60 GitHub apaga los horarios. Normalmente esto "
+               "se hace solo; si te llega este aviso, el flujo «Repo vivo» falló.",
                "Entra en GitHub → datos/caducidades.yaml → lápiz, cambia «revisado» por la fecha de hoy y pulsa "
                "«Commit changes»."),
     "caduca": ("«{nombre}» caduca el {fecha} (faltan {dias} días).", "{paso}"),

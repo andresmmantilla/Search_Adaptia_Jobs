@@ -6,9 +6,10 @@
 # tipo: soporte (fin de soporte de una pieza: aviso 180 días antes) · clave (una credencial que caduca: 30 días antes).
 # `aviso_dias` cambia esa antelación para una entrada concreta.
 #
-# `revisado`: la fecha en que una persona miró esta lista por última vez. Cambiarla es además la forma más simple de
-# hacer un commit en `main` desde la web de GitHub cuando el Vigía avisa de que faltan días para que GitHub apague los
-# horarios por falta de actividad (regla de los 60 días de los repositorios públicos).
+# `revisado`: la marca de actividad de `main`. El Vigía NO la lee (no oculta ningún aviso de esta lista). P-18.7: el
+# flujo «Repo vivo» (.github/workflows/repo-vivo.yml) la pone solo, con la fecha de hoy, cuando `main` lleva más de 20
+# días sin commits, para que GitHub no apague los horarios a los 60 días (repositorios públicos). Si el Vigía avisa
+# de que falló, se cambia a mano desde la web de GitHub (docs/SI_ALGO_FALLA.md#commit).
 revisado: 2026-11-28
 
 caducidades:

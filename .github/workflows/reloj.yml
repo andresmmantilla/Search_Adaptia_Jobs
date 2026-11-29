@@ -15,6 +15,8 @@ name: Reloj
 # P-18.2 (29 nov): si la búsqueda de hoy terminó en rojo con un código nuevo, el siguiente intento (la segunda pasada o
 # UN reintento) se pide con la última versión buena (etiqueta `ultima-buena`), salvo que desde ella cambiaran las
 # migraciones o el formato del estado privado (buscador/arranque.py, version_para_reintento). Nunca un tercer intento.
+# P-18.7 (29 nov): si pasan más de 25 días sin commit en la rama principal pide, como mucho una vez al día, el flujo «Repo
+# vivo» (repo-vivo.yml), que pone la marca de actividad que evita que GitHub apague los horarios a los 60 días.
 # Si la cadena se corta la reanudan el horario de abajo (cuando GitHub lo dispare) y cualquier búsqueda real, incluida
 # «Buscar ahora» (trabajo «reloj» de bodega.yml). Para detenerlo: Actions → Reloj → «Disable workflow».
 
@@ -74,6 +76,9 @@ jobs:
           # P-18.1: si estas dos no se pueden leer, no se piden (la cadena sigue igual).
           pedir gh run list --workflow mensajes.yml --limit 20 --json "$campos" > "$datos/mensajes.json" || echo null > "$datos/mensajes.json"
           pedir gh run list --workflow respaldo.yml --limit 20 --json "$campos" > "$datos/respaldos.json" || echo null > "$datos/respaldos.json"
+          # P-18.7: la fecha del último commit y las corridas de «Repo vivo»: si faltan, no se pide (el Vigía avisa).
+          pedir gh api "repos/$GH_REPO/commits/$rama" -q .commit.committer.date > "$datos/commit.txt" || rm -f "$datos/commit.txt"
+          pedir gh run list --workflow repo-vivo.yml --limit 20 --json "$campos" > "$datos/repovivo.json" || echo null > "$datos/repovivo.json"
           # Una búsqueda «cancelled» puede no haber empezado (GitHub la quitó de la cola: no tiene trabajos) o haberse
           # cortado en marcha (tope de tiempo, o alguien la canceló). Solo la primera se vuelve a pedir. Si no se
           # puede saber, se cuenta como empezada (lo prudente).
@@ -171,6 +176,14 @@ jobs:
           if [ "$RESPALDO" = "true" ]; then
             gh workflow run respaldo.yml --ref "$RAMA" || echo "::warning::No se pudo pedir la copia semanal."
           fi
+      - name: Pedir «Repo vivo»
+        # P-18.7: si pasaron más de 25 días sin commit en la rama principal (su horario también se apagaría a los 60) y
+        # hoy no se pidió ya. Al final y sin poner el relevo en rojo; el aviso del Vigía a los 30/50 días es el respaldo.
+        if: steps.decidir.outputs.repo_vivo == 'true'
+        continue-on-error: true
+        env:
+          RAMA: ${{ steps.decidir.outputs.rama }}
+        run: gh workflow run repo-vivo.yml --ref "$RAMA" || echo "::warning::No se pudo pedir «Repo vivo» (¿está desactivado?)."
       - name: Avisar si falta el temporizador
         # En rojo solo cuando lo arrancó una persona: antes de configurar el entorno, los intentos automáticos no
         # deben llenar el historial de fallos.
