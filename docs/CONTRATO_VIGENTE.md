@@ -6,7 +6,7 @@ no el país donde vive: si pide español, solo en español aunque viva en un pa�
 le llegan en inglés aunque viva en un país hispanohablante, en Brasil o en cualquier otro. El origen LATAM/España es
 histórico. Los idiomas de aviso aceptados siguen siendo solo español e inglés.
 
-Fuente principal de las reglas del proyecto (estado al 28 nov 2026, hasta v52 y las decisiones del 27 y 28 nov). Cada regla dice cómo es **hoy**; entre
+Fuente principal de las reglas del proyecto (estado al 29 nov 2026, hasta v52 y las decisiones del 27 al 29 nov). Cada regla dice cómo es **hoy**; entre
 paréntesis va el contrato de donde sale, por si hace falta el detalle. Si una versión posterior corrigió a otra, aquí
 solo queda la posterior. Los `docs/CONTRATO_DATOS_vNN.md` son históricos: se conservan porque el código y las pruebas
 los citan, pero no se editan ni se crean nuevos.
@@ -508,6 +508,30 @@ puede comprobar (v50). Presupuestos en `datos/config.yaml`.
   A mano («Buscar ahora», `pasada=manual` o vacía) trabaja siempre. Si la primera falló sin registrar nada, la rescatan
   un horario de respaldo de la primera que llegue antes de las 7:00 p. m. o «Buscar ahora» (el Reloj no repite una que
   falló); el horario de las 8:30 que llega por la tarde ya no.
+- **Volver a la última versión buena** (P-18.2, 29 nov, aprobado por Oscar: degradación elegante). Cada búsqueda
+  diaria **completa** (`modo=diario`, `enfoque=completo`, no de prueba) que termina COMPLETA o CORTA en la rama principal
+  mueve la etiqueta git **`ultima-buena`** a su commit (paso «Marcar la última versión buena» de `bodega.yml`, con el
+  `GITHUB_TOKEN` y el `contents: write` de siempre; va después de la comprobación, así que una AVERÍA no marca). Se
+  eligió una etiqueta y no un archivo en `publicado` porque la Bodega se puede pedir directamente con
+  `--ref ultima-buena` (flujo y código de la misma versión, sin mezclar) y porque `publicado` se publica antes de la
+  comprobación. Si hoy una búsqueda terminó en rojo (`failure`, `timed_out` o `startup_failure`) con un commit distinto
+  de la marca, el **siguiente intento del día** va con `--ref ultima-buena`: la segunda pasada que pide el Reloj (si la
+  que falló registró su búsqueda) o **un reintento** que el Reloj pide una sola vez entre las 6:30 a. m. y las 7:00 p. m.
+  si hoy no terminó ninguna y la única que llegó a buscar es la fallida (`toca_reintento`, `pasada=reintento`, que la
+  Bodega decide con la regla de la primera). Con el mismo commit que la marca, o sin marca, no se vuelve atrás ni se
+  reintenta (no es un cambio de código: se revisa, como antes). **Como mucho un intento más tras un rojo:** si el
+  reintento o la segunda también fallan, el Reloj no pide nada más ese día (`_reintentada`). «Buscar ahora» sigue
+  usando la rama principal. Las corridas con la versión anterior salen en GitHub con la etiqueta como rama y cuentan
+  como la búsqueda de hoy (`con_version_anterior`).
+  **Salvaguarda de esquema:** no se vuelve atrás si entre la marca y la rama principal de hoy cambió algo en
+  `supabase/migraciones/` (lo que aplica «Preparar Supabase») o en `buscador/estado_privado.py` (formato del estado
+  privado), o si no se pudo comparar: un código viejo contra una base nueva puede dañar datos. Entonces el intento va con
+  la rama principal, como hasta ahora, y el relevo lo avisa en su registro (`version_para_reintento`). Por eso las
+  entradas `modo`, `prueba` y `pasada` de `bodega.yml` y sus opciones no se quitan ni se renombran.
+  **Registro y aviso:** la corrida con la versión anterior dice en su resumen «Corrió con la versión anterior <commit
+  corto>» y la razón (texto fijo). El Vigía de avisos lo dice en su issue con la plantilla `version_anterior`: «La Bodega
+  volvió a la versión anterior porque la nueva falló; el cliente sigue recibiendo vacantes. Paso: Hace falta que un
+  desarrollador revise el último cambio.» El rojo de la versión nueva se sigue avisando aparte.
 - **Borradores y copia semanal por el Reloj** (P-18.1, `toca_flujo`, la misma regla del Vigía de avisos): el respaldo
   de borradores (`mensajes.yml`) una vez al día desde las 10:15 a. m. si hoy no corrió y no hay una Bodega en marcha
   (`toca_mensajes`); la copia semanal (`respaldo.yml`) el **lunes** desde las 6:00 a. m. si en 7 días no corrió ni está en
@@ -515,7 +539,8 @@ puede comprobar (v50). Presupuestos en `datos/config.yaml`.
   ~12 h tarde (17:41) pero nunca el lunes, así que no sale doble (se guardan solo las 2 últimas). Si sus listas no se pueden leer, no se piden. Sin permisos nuevos.
 - Seguros: sin temporizador (espera < 20 min) no sigue; de los relevos vivos solo sigue el de número más alto; una
   búsqueda que falló o se cortó **no** se repite sola; una que GitHub quitó de la cola se pide como mucho 3 veces al
-  día; no usa el grupo `publicar`; solo lee fechas y estados, sin datos de clientes ni claves (v51).
+  día (tras un rojo, como mucho un intento más: ver «Volver a la última versión buena»); no usa el grupo
+  `publicar`; solo lee fechas, estados, commits y nombres de archivos cambiados, sin datos de clientes ni claves (v51).
 - El vigía de la captura horaria usa la misma `toca_diaria` desde las 7:00 a. m., una vez al día. Si la cadena se corta,
   la reanudan el horario propio del Reloj y cualquier búsqueda real (`hace_falta_revivir`). Una corrida de prueba en la
   rama principal cuenta como «ya corrió»: las pruebas se lanzan desde otra rama (v51).

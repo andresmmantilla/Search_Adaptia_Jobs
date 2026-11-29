@@ -12,6 +12,9 @@ name: Reloj
 # Una vez al día pide también el «Vigía de avisos» (vigia.yml, P-13.1). P-18.1 (29 nov): pide además la SEGUNDA pasada
 # (8:30 a 12:00, si la primera quedó corta), el respaldo de borradores (mensajes.yml, desde las 10:15) y, el lunes si
 # su horario del domingo no llegó, la copia semanal (respaldo.yml): sus horarios también llegan 8 a 12 h tarde.
+# P-18.2 (29 nov): si la búsqueda de hoy terminó en rojo con un código nuevo, el siguiente intento (la segunda pasada o
+# UN reintento) se pide con la última versión buena (etiqueta `ultima-buena`), salvo que desde ella cambiaran las
+# migraciones o el formato del estado privado (buscador/arranque.py, version_para_reintento). Nunca un tercer intento.
 # Si la cadena se corta la reanudan el horario de abajo (cuando GitHub lo dispare) y cualquier búsqueda real, incluida
 # «Buscar ahora» (trabajo «reloj» de bodega.yml). Para detenerlo: Actions → Reloj → «Disable workflow».
 
@@ -54,7 +57,17 @@ jobs:
           fi
           campos=databaseId,status,conclusion,createdAt,startedAt,updatedAt,event,headBranch
           pedir gh run list --workflow reloj.yml --limit 60 --json "$campos" > "$datos/relojes.json"
-          pedir gh run list --workflow bodega.yml --limit 40 --json "$campos" > "$datos/diarias.json"
+          pedir gh run list --workflow bodega.yml --limit 40 --json "$campos,headSha" > "$datos/diarias.json"
+          # P-18.2: la última versión buena (etiqueta que mueve bodega.yml) y qué archivos cambiaron desde ella hasta
+          # la rama principal de hoy (solo nombres; sin cambios.txt = no se pudo comparar y no se vuelve atrás).
+          : > "$datos/buena.txt"
+          if buena=$(pedir git ls-remote origin refs/tags/ultima-buena) && [ -n "$buena" ]; then
+            buena=${buena%%[[:space:]]*}
+            echo "$buena" > "$datos/buena.txt"
+            if pedir git fetch -q --depth 1 origin refs/tags/ultima-buena; then
+              git diff --name-only --no-renames FETCH_HEAD HEAD > "$datos/cambios.txt" || rm -f "$datos/cambios.txt"
+            fi
+          fi
           pedir gh run list --workflow incremental.yml --limit 20 --json "$campos" > "$datos/capturas.json"
           # P-18.1: si estas dos no se pueden leer, no se piden (la cadena sigue igual).
           pedir gh run list --workflow mensajes.yml --limit 20 --json "$campos" > "$datos/mensajes.json" || echo null > "$datos/mensajes.json"
@@ -90,13 +103,20 @@ jobs:
         env:
           RAMA: ${{ steps.decidir.outputs.rama }}
           SEGUNDA: ${{ steps.decidir.outputs.segunda }}
+          REINTENTO: ${{ steps.decidir.outputs.reintento }}
+          ANTERIOR: ${{ steps.decidir.outputs.anterior }}
         run: |
           # Si no se puede pedir (p. ej. alguien desactivó «Bodega nocturna» para no buscar hoy) se avisa sin poner
           # el relevo en rojo, y la captura de la hora se pide igual. La segunda pasada (P-18.1) va con
           # `pasada=segunda`: la Bodega vuelve a decidir con la regla de la segunda (completa el mismo lote del día).
+          # P-18.2: tras una búsqueda en rojo, el reintento va con `pasada=reintento` y, si es seguro volver atrás,
+          # la Bodega entera (flujo y código) corre con la última versión buena: `--ref ultima-buena`.
           pasada=manual
           if [ "$SEGUNDA" = "true" ]; then pasada=segunda; fi
-          if ! gh workflow run bodega.yml --ref "$RAMA" -f modo=diario -f prueba=false -f pasada="$pasada"; then
+          if [ "$REINTENTO" = "true" ]; then pasada=reintento; fi
+          ref="$RAMA"
+          if [ "$ANTERIOR" = "true" ]; then ref=ultima-buena; fi
+          if ! gh workflow run bodega.yml --ref "$ref" -f modo=diario -f prueba=false -f pasada="$pasada"; then
             echo "::warning::No se pudo pedir la búsqueda diaria (¿el flujo «Bodega nocturna» está desactivado?)."
             echo "fallo=true" >> "$GITHUB_OUTPUT"
           fi

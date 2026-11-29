@@ -130,7 +130,8 @@ def test_reanudar_la_cadena_solo_cuando_no_queda_ningun_relevo_vivo():
 
 
 # ── Línea de comandos y flujos ───────────────────────────────────────────────────────────────────────────────────────
-NADA_MAS = {"segunda": "false", "mensajes": "false", "respaldo": "false"}  # 7:00 de un viernes
+NADA_MAS = {"segunda": "false", "reintento": "false", "anterior": "false", "mensajes": "false",
+            "respaldo": "false"}  # 7:00 de un viernes
 
 
 def _salidas(texto):
