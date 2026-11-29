@@ -777,14 +777,11 @@ def _correr(salida, modo, consulta, pais, hoy, prueba):
 
                 def _buscar_posts(consultas, validas, empresas_pais=None):
                     # P-16.6: completar gratis cada post con su ficha formal (enlace, catálogo o portal de la empresa).
-                    completador = posts_completar.preparar(Cliente(pausa=(0, 0), timeout=10), vacantes, hoy, trabajo, cfg["apify"])
-                    try:
+                    with posts_completar.de_corrida(vacantes, hoy, trabajo, cfg["apify"]) as completador:
                         return publicaciones_apify.buscar_posts(Cliente(), cfg["apify"].get("actor_publicaciones", ""),
                                                                 consultas, validas, hoy, maximo=maximo_posts,
                                                                 control_gasto=control, max_dias=cfg["dias_maximos"],
                                                                 empresas_pais=empresas_pais, completador=completador)
-                    finally:
-                        posts_completar.guardar_cache(trabajo, completador.cache)
                 try:  # los posts traen el perfil o correo de quien publicó: solo van a Supabase, nunca a `trabajo/`
                     fase["motivo"] = "posts"
                     with tramo("Posts de LinkedIn"):

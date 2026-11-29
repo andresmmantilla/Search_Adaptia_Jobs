@@ -90,6 +90,10 @@ def test_la_ficha_ya_esta_en_el_catalogo_y_el_post_sobra():
     catalogo = [{"titulo": "Product Designer Sr", "empresa": "Rappi S.A.S.", "visto_ultima_vez": hoy()}]
     formales, posts, stats = _buscar([_post(BUENO)], _completador(catalogo))
     assert formales == [] and posts == [] and stats["completados"] == {"ficha_en_catalogo": 1}
+    assert stats["descartadas"] == {"ficha formal ya en el catálogo": 1}
+    # Si el post dice su país y la ficha del catálogo es de otro, no es la misma vacante: el post sigue.
+    en_ar = [{"titulo": "Product Designer", "empresa": "Rappi", "visto_ultima_vez": hoy(), "paises": ["AR"]}]
+    assert len(_buscar([_post(BUENO)], _completador(en_ar))[1]) == 1
     # Una ficha vieja (vista hace más de 7 días) o de otro cargo no cuenta: el post sigue.
     viejo = [{"titulo": "Product Designer", "empresa": "Rappi", "visto_ultima_vez": "2000-01-01"},
              {"titulo": "QA Analyst", "empresa": "Rappi", "visto_ultima_vez": hoy()}]
@@ -174,8 +178,10 @@ def test_remote_us_es_estados_unidos_no_sin_confirmar():
         p = _post_de(texto)
         assert not p["ubicacion_sin_confirmar"] and p["paises_mundo"] == ["US"] and p["paises"] == []
         assert contrato.entregable_post(p) == ""  # lugar claro: el panel decide con él
-    # «JOIN US» o «contact us» no son un país.
-    assert pa._EEUU.search("JOIN US! We are hiring") is None and pa._EEUU.search("contact us at") is None
+    # «JOIN US», «contact us», «CONTACT (US)», «non-US based» o «WORK REMOTE. US TEAM» no son el país.
+    for texto in ("JOIN US! We are hiring", "contact us at", "CONTACT (US)", "non-US based candidates",
+                  "WORK REMOTE. US TEAM", "we work in the US market"):
+        assert pa._EEUU.search(texto) is None, texto
 
 
 def test_lugar_claro_fuera_de_latam_pasa_y_el_panel_lo_da_solo_a_quien_sirve():
@@ -197,3 +203,20 @@ def test_detalle_de_elegibilidad_solo_trae_textos_fijos():
                           None)
     assert stats["descartadas"] == {"elegibilidad regional por confirmar": 1}
     assert stats["detalle_elegibilidad"] == {"remoto: confirmar región": 1}
+
+
+def test_pasado_el_plazo_no_se_pide_nada_a_la_red():
+    leidos = []
+    comp = _completador(leer_corto=lambda u: leidos.append(u) or "", leer_ficha=lambda u: leidos.append(u),
+                        cliente=ClientePortal())
+    comp.fin = comp.reloj() - 1
+    assert comp.expandir("https://lnkd.in/eAbC123") == [] and comp.portal("Rappi") == {}
+    assert comp.ficha(["https://job-boards.greenhouse.io/rappi/jobs/1"], "Product Designer", "Rappi", VALIDAS) is None
+    assert leidos == [] and comp.cliente.pedidos == []
+
+
+def test_si_no_se_puede_preparar_los_posts_siguen_sin_completar(tmp_path, monkeypatch):
+    monkeypatch.setattr(pc, "preparar", lambda *a, **k: (_ for _ in ()).throw(ValueError("csv dañado")))
+    with pc.de_corrida([], hoy(), tmp_path, {}) as comp:
+        assert comp is None
+    assert not (tmp_path / pc.ARCHIVO).exists()

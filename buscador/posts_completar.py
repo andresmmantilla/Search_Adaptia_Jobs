@@ -18,6 +18,8 @@ Solo cifras en los registros: nunca el autor, su perfil ni su correo.
 import hashlib
 import json
 import re
+import time
+from contextlib import contextmanager
 from datetime import date, timedelta
 from pathlib import Path
 
@@ -57,7 +59,7 @@ def expandir(texto, leer_corto, maximo=MAX_CORTOS):
             destino = leer_corto(corto)
         except Exception as e:  # noqa: BLE001 — un enlace caído no impide el post
             from buscador import registro
-            registro.aviso("posts_completar:lnkd", e)
+            registro.aviso("posts_completar:lnkd", RuntimeError(type(e).__name__))
             continue
         if destino and destino.startswith(("http://", "https://")) and enlaces.host(destino) != "lnkd.in":
             salida.append(destino)
@@ -106,7 +108,7 @@ def ficha_enlazada(urls, titulo, empresa, validas, hoy, leer_ficha, maximo=MAX_F
             html = leer_ficha(url)
         except Exception as e:  # noqa: BLE001
             from buscador import registro
-            registro.aviso("posts_completar:ficha", e)
+            registro.aviso("posts_completar:ficha", RuntimeError(type(e).__name__))
             continue
         datos = jobposting.ficha(html, hoy, "") if html else None
         if not datos or datos["cerrada"] or len(datos["descripcion"]) < 200 or not datos["titulo"]:
@@ -125,7 +127,7 @@ def ficha_enlazada(urls, titulo, empresa, validas, hoy, leer_ficha, maximo=MAX_F
 
 
 def indice_catalogo(vacantes, hoy, dias=VIGENCIA_CATALOGO_DIAS):
-    """{empresa normalizada: [títulos]} de las fichas formales del catálogo vistas en los últimos `dias`."""
+    """{empresa normalizada: [(título, países)]} de las fichas formales del catálogo vistas en los últimos `dias`."""
     limite = (date.fromisoformat(hoy) - timedelta(days=dias)).isoformat()
     indice = {}
     for v in vacantes or ():
@@ -133,13 +135,17 @@ def indice_catalogo(vacantes, hoy, dias=VIGENCIA_CATALOGO_DIAS):
             continue
         clave = normalizar.empresa(v.get("empresa") or "")
         if clave:
-            indice.setdefault(clave, []).append(v.get("titulo") or "")
+            lugar = frozenset(v.get("paises") or []) | frozenset(v.get("paises_mundo") or [])
+            indice.setdefault(clave, []).append((v.get("titulo") or "", lugar))
     return indice
 
 
-def en_catalogo(indice, empresa, titulo, validas):
+def en_catalogo(indice, empresa, titulo, validas, paises_post=frozenset()):
+    """La empresa ya tiene en el catálogo una ficha del mismo cargo y, si el post dice su país, en ese país (un QA de
+    Argentina no es la vacante de QA en México que anuncia el post)."""
     clave = normalizar.empresa(empresa or "")
-    return any(mismo_cargo(titulo, t, validas) for t in indice.get(clave, ()))
+    return any(mismo_cargo(titulo, t, validas) and (not paises_post or not lugar or bool(lugar & paises_post))
+               for t, lugar in indice.get(clave, ()))
 
 
 def _clave(empresa):
@@ -179,6 +185,10 @@ class Completador:
         self.conocidas = {normalizar.empresa(f.get("empresa") or ""): f for f in conocidas or ()
                           if f.get("sistema") and f.get("slug")}
         self.cifras = {}
+        self.reloj, self.fin = time.monotonic, None  # `fin`: instante (del reloj) en que se deja de pedir a la red
+
+    def a_tiempo(self):
+        return self.fin is None or self.reloj() < self.fin
 
     def contar(self, clave, n=1):
         self.cifras[clave] = self.cifras.get(clave, 0) + n
@@ -186,7 +196,7 @@ class Completador:
     def expandir(self, texto):
         if not self.leer_corto:
             return []
-        destinos = expandir(texto, self.leer_corto)
+        destinos = expandir(texto, lambda u: self.leer_corto(u) if self.a_tiempo() else "")
         if destinos:
             self.contar("enlaces_cortos_expandidos", len(destinos))
         return destinos
@@ -194,13 +204,16 @@ class Completador:
     def ficha(self, urls, titulo, empresa, validas):
         if not self.leer_ficha:
             return None
-        formal = ficha_enlazada(urls, titulo, empresa, validas, self.hoy, self.leer_ficha)
+        if not self.a_tiempo():
+            return None
+        formal = ficha_enlazada(urls, titulo, empresa, validas, self.hoy,
+                                lambda u: self.leer_ficha(u) if self.a_tiempo() else None)
         if formal:
             self.contar("ficha_enlazada")
         return formal
 
-    def ya_en_catalogo(self, empresa, titulo, validas):
-        if en_catalogo(self.indice, empresa, titulo, validas):
+    def ya_en_catalogo(self, empresa, titulo, validas, paises_post=frozenset()):
+        if en_catalogo(self.indice, empresa, titulo, validas, paises_post):
             self.contar("ficha_en_catalogo")
             return True
         return False
@@ -216,7 +229,7 @@ class Completador:
         huella = _clave(empresa)
         if huella in self.cache:
             return {k: self.cache[huella][k] for k in ("sistema", "slug") if self.cache[huella].get(k)}
-        if self.probadas >= self.max_empresas or self.cliente is None:
+        if self.probadas >= self.max_empresas or self.cliente is None or not self.a_tiempo():
             return {}
         self.probadas += 1
         self.contar("empresas_probadas")
@@ -227,13 +240,14 @@ class Completador:
     def en_portal(self, empresa, titulo, validas):
         """Fichas formales del mismo cargo en el portal de la empresa (hasta `MAX_POR_EMPRESA`)."""
         portal = self.portal(empresa)
-        if portal.get("sistema") not in SISTEMAS_CON_DESCRIPCION:
+        if portal.get("sistema") not in SISTEMAS_CON_DESCRIPCION or not self.a_tiempo():
             return []
-        try:
-            datos = self.cliente.json(ats.url_api(portal["sistema"], portal["slug"]), pausar=False)
+        try:  # sin esperar ante un 429: el portal se prueba otro día
+            datos = self.cliente.json(ats.url_api(portal["sistema"], portal["slug"]), pausar=False,
+                                      reintentar_429=False)
         except Exception as e:  # noqa: BLE001 — un portal caído no impide el post
             from buscador import registro
-            registro.aviso("posts_completar:portal", e)
+            registro.aviso("posts_completar:portal", RuntimeError(type(e).__name__))
             return []
         if not ats.respuesta_valida(portal["sistema"], datos):
             return []
@@ -251,22 +265,31 @@ class Completador:
         formal = self.ficha(urls, cruda["titulo"], cruda["empresa"], validas)
         if formal:
             return [formal]
-        if self.ya_en_catalogo(cruda["empresa"], cruda["titulo"], validas):
+        from buscador import paises
+        lugar = frozenset(paises.paises_en_texto(normalizar.texto(cruda.get("ubicacion") or "")))
+        if self.ya_en_catalogo(cruda["empresa"], cruda["titulo"], validas, lugar):
             return []
+        if not self.a_tiempo():
+            return None
         if etiquetas.idioma(f"{cruda['titulo']}\n{cruda['descripcion']}") not in ("es", "en"):
             return None  # no se gasta una prueba de portal en un post que no se puede entregar
         return self.en_portal(cruda["empresa"], cruda["titulo"], validas) or None
 
-    def fichas_de_lista(self, item, validas, maximo=5):
-        """Fichas formales de una lista de vacantes (post con muchos enlaces): ofertas de LinkedIn y fichas de
-        sistemas de postulación conocidos, de cargos buscados. Nunca el post."""
+    def fichas_de_lista(self, item, validas, cliente_linkedin=None, maximo=5):
+        """Fichas formales de una lista de vacantes (post con muchos enlaces): ofertas de LinkedIn (con el cliente
+        pausado de la fuente, `cliente_linkedin`) y fichas de sistemas de postulación conocidos, de cargos buscados.
+        Se leen como mucho `2 × MAX_FICHAS` fichas de sistemas de postulación. Nunca el post."""
         from buscador.fuentes.publicaciones_apify import _campo, resolver_oferta
         texto = str(_campo(item, "content", "text", "postText"))
         destinos = self.expandir(texto)
-        halladas = resolver_oferta(self.cliente, item, validas, extra=destinos, maximo=maximo) if self.cliente else []
+        cliente = cliente_linkedin or self.cliente
+        halladas = (resolver_oferta(cliente, item, validas, extra=destinos, maximo=maximo)
+                    if cliente and self.a_tiempo() else [])
         if self.leer_ficha:
-            for url in [*urls_de(texto), *destinos]:
-                if len(halladas) >= maximo:
+            from buscador.ficha import dominio_conocido
+            conocidas = [u for u in [*urls_de(texto), *destinos] if not enlaces.es_linkedin(u) and dominio_conocido(u)]
+            for url in conocidas[:2 * MAX_FICHAS]:
+                if len(halladas) >= maximo or not self.a_tiempo():
                     break
                 ficha = ficha_enlazada([url], None, "", validas, self.hoy, self.leer_ficha, maximo=1)
                 if ficha and ficha["enlace"] not in {h["enlace"] for h in halladas}:
@@ -287,3 +310,21 @@ def preparar(cliente, catalogo, hoy, trabajo, cfg):
                        leer_ficha=lambda url: leer_acotado(url, sesion),
                        max_empresas=int(cfg.get("posts_empresas_portal", 10)),
                        conocidas=ats.leer_lista(ats.RUTA, Path(trabajo) / "empresas_ats.csv"))
+
+
+@contextmanager
+def de_corrida(catalogo, hoy, trabajo, cfg):
+    """El completador de una corrida (`preparar`), que guarda la caché al terminar. Si no se puede preparar (p. ej. un
+    `empresas_ats.csv` dañado), los posts se buscan igual, sin completar: es una ayuda, nunca un requisito."""
+    from buscador import registro
+    from buscador.http import Cliente
+    try:
+        completador = preparar(Cliente(pausa=(0, 0), timeout=10), catalogo, hoy, trabajo, cfg)
+    except Exception as e:  # noqa: BLE001
+        registro.aviso("posts_completar:preparar", RuntimeError(type(e).__name__))
+        completador = None
+    try:
+        yield completador
+    finally:
+        if completador is not None:
+            guardar_cache(trabajo, completador.cache)

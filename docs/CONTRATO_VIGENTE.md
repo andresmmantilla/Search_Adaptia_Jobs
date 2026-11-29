@@ -413,8 +413,8 @@ puede comprobar (v50). Presupuestos en `datos/config.yaml`.
   en este orden: (1) sus enlaces `lnkd.in` se expanden (GET acotado solo a lnkd.in); (2) una oferta de LinkedIn o una
   ficha con `JobPosting` en un dominio de la lista fija (`ficha.dominio_conocido`), del mismo cargo (misma familia y
   título casi igual) y abierta, entra como ficha formal con todos sus datos y su enlace original, que se comprueba como
-  siempre; (3) si el catálogo ya tiene esa ficha de la misma empresa (vista en 7 días), el post se descarta: manda la
-  ficha; (4) si no, se prueba el portal público de la empresa (Greenhouse, Lever, Ashby, Recruitee con `ats.probar`;
+  siempre; (3) si el catálogo ya tiene esa ficha de la misma empresa (vista en 7 días y, si el post dice su país, en
+  ese país), el post se descarta («ficha formal ya en el catálogo»): manda la ficha; (4) si no, se prueba el portal público de la empresa (Greenhouse, Lever, Ashby, Recruitee con `ats.probar`;
   hasta `apify.posts_empresas_portal` empresas nuevas por corrida, solo posts en español o inglés) y entran hasta 3
   fichas del mismo cargo. Lo aprendido de cada empresa se recuerda 30 días en `trabajo/posts_empresas.json` (portal y
   su identificador público; de las que no tienen, solo una huella). Una lista de vacantes (más de 3 enlaces) nunca se

@@ -110,10 +110,11 @@ _OFICINA = re.compile(r"\b(presencial|hibrid[oa]|hybrid|semipresencial|on ?site|
                       r"oficinas?|desde (?:la|nuestra|nuestras) oficinas?)\b")
 
 
-# P-16.6: «US» en mayúsculas junto a remoto o a un lugar es Estados Unidos («Remote - US», «(US)», «US-based»); en
-# minúsculas es «nosotros» y `paises_en_texto` no lo puede leer. Solo con ese contexto (un «JOIN US» no cuenta).
-_EEUU = re.compile(r"(?:\b(?:[Rr]emote|REMOTE|[Rr]emoto|[Bb]ased in|in the|within the)\W{1,3}(?:US|U\.S\.)(?![\w.])"
-                   r"|\((?:US|U\.S\.)\)|\bUS[- ](?:[Oo]nly|[Bb]ased)\b)")
+# P-16.6: «US» en mayúsculas junto a remoto es Estados Unidos («Remote - US», «Remote (US)», «US-based»); en
+# minúsculas es «nosotros» y `paises_en_texto` no lo puede leer. Solo junto a «remote» o como «US only/based» (un
+# «JOIN US», un «CONTACT (US)» o un «non-US based» no cuentan), y solo en un post remoto.
+_EEUU = re.compile(r"(?<![Nn]on-)(?<![Nn]on )(?:\b(?:[Rr]emote|REMOTE|[Rr]emoto|REMOTO)[ \t\-–:(,]{1,3}(?:US|U\.S\.)(?![\w.])"
+                   r"|\b(?:US|U\.S\.)[- ](?:[Oo]nly|ONLY|[Bb]ased|BASED)\b)")
 
 
 def remoto_sin_region(t, texto=""):
@@ -232,7 +233,7 @@ def a_vacante(item, familias_validas, hoy=None, max_dias=30, empresas_pais=None)
     if not nombrados and not remoto:
         # Contrato v28: un país de fuera nombrado («New York», «Madrid») es una ubicación, no una duda. Si no nombra
         # ninguno, se buscan pistas antes de rendirse.
-        nombrados = sorted(paises.paises_en_texto(t))[:3] or (["US"] if _EEUU.search(texto) else [])
+        nombrados = sorted(paises.paises_en_texto(t))[:3]
         if not nombrados:
             nombrados, deducida = pistas_ubicacion(texto, item, empresa, empresas_pais)
         sin_confirmar = not nombrados
@@ -267,7 +268,7 @@ def resolver_oferta(cliente, item, familias_validas, extra=(), maximo=1):
     lista de hasta `maximo` fichas distintas (la lista de vacantes de un post, P-16.6)."""
     texto = str(_campo(item, "content", "text", "postText"))
     urls = re.findall(r"https?://[^\s<>\"']+", texto)
-    urls += [str(_campo(item, "externalUrl", "article.url", "link.url")), *extra]
+    urls = [*extra, *urls, str(_campo(item, "externalUrl", "article.url", "link.url"))]
     halladas, vistas = [], set()
     for url in urls[:10 + len(extra)]:
         url = url.rstrip(".,;:!?)")
@@ -446,6 +447,8 @@ def buscar_posts(cliente, actor, consultas, familias_validas, hoy, maximo=30, to
         return [], [], {k: ejecucion[k] for k in ("error", "clave_invalida") if k in ejecucion}
     formales, posts, motivos, vistos, elegibilidad = [], [], {}, set(), {}
     completar = completador  # P-16.6: None = sin completar (pruebas y corridas sin red)
+    if completar is not None:
+        completar.reloj, completar.fin = reloj, inicio + 200  # nada de red para completar pasados los 200 s
     for item in items if isinstance(items, list) else []:
         if reloj() - inicio >= 240:
             break
@@ -456,7 +459,7 @@ def buscar_posts(cliente, actor, consultas, familias_validas, hoy, maximo=30, to
         if not cruda:
             if motivo == "lista de vacantes de terceros" and a_tiempo:
                 # P-16.6: una lista de vacantes no es un post entregable, pero sus enlaces pueden ser fichas formales.
-                lista = completar.fichas_de_lista(item, familias_validas)
+                lista = completar.fichas_de_lista(item, familias_validas, cliente)
                 if lista:
                     formales.extend(lista)
                     continue
@@ -471,7 +474,10 @@ def buscar_posts(cliente, actor, consultas, familias_validas, hoy, maximo=30, to
             # P-16.6: antes de entregar el post, la ficha formal de la misma vacante (enlazada, en el catálogo o en el
             # portal de la empresa) con todos sus datos.
             completa = completar.formales(cruda, destinos, familias_validas)
-            if completa is not None:
+            if completa == []:  # la ficha formal ya está en el catálogo: el post sobra
+                motivos["ficha formal ya en el catálogo"] = motivos.get("ficha formal ya en el catálogo", 0) + 1
+                continue
+            if completa:
                 formales.extend(completa)
                 continue
         if cruda["ubicacion_sin_confirmar"] and reloj() - inicio < 200:
