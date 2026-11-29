@@ -120,12 +120,13 @@ def sirve_a_corta(v):
     return any(p.get("corto") and _le_sirve(p, familias_v, paises_v, mundial, idioma) for p in _PERSONAS)
 
 
-def por_necesidad(vacantes):
+def por_necesidad(vacantes, con_resto=True):
     """Contrato v50: el orden en que se releen las vacantes guardadas sin descripción. Por turnos entre las personas
     (la primera de cada una, luego la segunda…), primero quien va corta y quien tiene menos de dónde elegir, mirando su
     cargo y su ubicación (y su idioma, si ya se sabe). Después las de un cargo buscado que hoy no le sirven a nadie y,
     al final, las que no son de ningún cargo. Dentro de cada persona se conserva el orden en que llegan (lo más
-    reciente primero). Antes solo se adelantaba lo de quien iba corto: el 25 nov se releyeron 100 de 1.581 en espera."""
+    reciente primero). Antes solo se adelantaba lo de quien iba corto: el 25 nov se releyeron 100 de 1.581 en espera.
+    Con `con_resto=False` (P-11.1b) solo las que le sirven a alguna persona."""
     vacantes = list(vacantes)
     datos = []
     for v in vacantes:
@@ -144,6 +145,8 @@ def por_necesidad(vacantes):
             if i < len(suyas) and id(suyas[i]) not in vistas:
                 vistas.add(id(suyas[i]))
                 salida.append(suyas[i])
+    if not con_resto:
+        return salida
     resto = [v for v in vacantes if id(v) not in vistas]
     resto.sort(key=lambda v: not v.get("familias"))  # estable
     return salida + resto
