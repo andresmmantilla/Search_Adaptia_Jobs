@@ -102,10 +102,11 @@ def entrega_publica(entrega):
     salida = {k: entrega[k] for k in CAMPOS_ENTREGA if k in entrega}
     roles = [r for r in (entrega.get("roles") or {}).values() if isinstance(r, dict)]
     totales, idiomas, fuentes = Counter(), Counter(), Counter()
+    from buscador import entrega as entrega_mod  # el parámetro `entrega` es el resumen, no el módulo
     for r in roles:
-        # P-11.3b: un reporte guardado antes del cambio trae el nombre viejo.
+        # P-11.3b: un reporte guardado antes del cambio trae el nombre viejo (`bajo_rescate` lee los dos).
         _sumar(totales, {**{k: r.get(k) for k in SUMABLES},
-                         "perfiles_bajo_rescate": r.get("perfiles_bajo_rescate", r.get("perfiles_bajo_minimo"))})
+                         "perfiles_bajo_rescate": entrega_mod.bajo_rescate(r, None)})
         _sumar(idiomas, r.get("idiomas"))
         _sumar(fuentes, r.get("fuentes"))
     metas = entrega.get("metas_por_rol") or {}

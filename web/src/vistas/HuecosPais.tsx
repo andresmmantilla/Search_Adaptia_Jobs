@@ -61,7 +61,7 @@ export function HuecosPorPais({
             <tr>
               <th scope="col">País</th>
               <th scope="col">Perfiles</th>
-              <th scope="col">Bajo su meta hoy</th>
+              <th scope="col">Bajo su meta (máx. {minimo}) hoy</th>
               <th scope="col">Fuentes que lo buscan</th>
               <th scope="col">Estado</th>
             </tr>

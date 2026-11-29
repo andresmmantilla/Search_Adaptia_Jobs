@@ -159,7 +159,8 @@ PESO_SOLO_ESPANOL = 2
 
 def persona_de_busqueda(p, rid, nombres=None, corto=False):
     """Contrato v40: {familia, perfil, lugares, peso} de una persona para repartir las búsquedas. Peso = meta del día,
-    ×2 si quedó corta (`perfiles_cortos`, P-11.3b: bajo min(meta, 10)) o es nueva y ×2 si ninguno de sus países tiene fuentes propias. Sus lugares incluyen
+    ×2 si quedó corta (`perfiles_cortos`, P-11.3b: bajo min(meta, 10)) o es nueva y ×2 si ninguno de sus países
+    tiene fuentes propias. Sus lugares incluyen
     sus países, para casar también con Indeed y Computrabajo («CO», «CO:REMOTO»)."""
     lugares = lugares_perfil(p, nombres)
     codigos = paises_de_lugares(lugares) or [p.vive_en]
@@ -221,8 +222,8 @@ RESERVA_REFUERZO = 60  # contrato v48: segundos de la comprobación que la prime
 
 
 def preparar(version, fecha, aprendidos=None, cortos=(), enfocar=None, huellas=None):
-    """`cortos` (contrato v37): ids de perfiles que en la última búsqueda quedaron cortos (`perfiles_cortos`; o no recibieron
-    nada, como los nuevos). Sus lugares van primero en cada fuente y sus avisos reciben ficha primero.
+    """`cortos` (contrato v37): ids de perfiles que en la última búsqueda quedaron cortos (`perfiles_cortos`; o no
+    recibieron nada, como los nuevos). Sus lugares van primero en cada fuente y sus avisos reciben ficha primero.
     `enfocar` (contrato v45/v47, «Buscar ahora» para quien falta): ids de los perfiles que hoy no llegan a su meta. Solo
     ellos tienen turnos de búsqueda y sus lugares van primero; lo ya buscado hoy no se repite y la búsqueda es corta
     (`MINUTOS_FALTANTES`). El mapa y los cargos son los de siempre: la clasificación y el lote del día no cambian."""

@@ -1,6 +1,6 @@
 """Contrato v16: bandeja «Por confirmar». Vacantes cuya ubicación no se pudo confirmar sola (ni por el texto ni por la
-ficha) y que le servirían a algún cliente si se confirma su país. Se priorizan las que ayudan a perfiles con menos de 5
-y se muestran como mucho `tope` (10) a la vez. Sin IA: la persona decide con un clic y el código aplica la decisión.
+ficha) y que le servirían a algún cliente si se confirma su país. Se priorizan las que ayudan a perfiles que van cortos
+(bajo min(meta, 10), P-11.3b) y se muestran como mucho `tope` (10) a la vez. Sin IA: la persona decide con un clic y el código aplica la decisión.
 P-15.1: la bandeja se vacía sola (`aceptar_solas`, `comprobar_pendientes`, `rechazos_aprendidos`; contrato §11).
 
 - «Sirve para…» (con países cubiertos): se asigna a los perfiles a los que ayuda, hasta su meta diaria y sin repetir a

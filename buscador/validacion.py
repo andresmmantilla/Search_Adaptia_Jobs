@@ -150,7 +150,7 @@ def resumen(reporte, fallos, faltas):
         metas = [m for m in (e.get("metas_por_rol") or {}).values() if m is not None]
         # P-11.3b: bajo el umbral del rescate (5); antes `perfiles_bajo_minimo` (los reportes guardados lo traen así).
         from buscador import entrega
-        perfiles = any(k in r for r in roles.values() for k in ("perfiles_bajo_rescate", "perfiles_bajo_minimo"))
+        perfiles = any(entrega.bajo_rescate(r, None) is not None for r in roles.values())
         lineas += ["| Cargos | Meta total | Logradas | Faltan |" + (" Perfiles bajo el rescate |" if perfiles else ""),
                    "|---|---|---|---|" + ("---|" if perfiles else "")]
         fila = (f"| {len(roles)} | {sum(metas) if metas else '—'} | "

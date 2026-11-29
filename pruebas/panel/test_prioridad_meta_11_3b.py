@@ -21,6 +21,14 @@ def _sin_personas():
     cobertura.configurar_primero()
 
 
+@pytest.fixture
+def cfg_un_perfil():
+    c = configuracion_demo()
+    for p in c["perfiles"][1:3]:
+        p["activo"] = False
+    return c
+
+
 def test_el_umbral_es_la_meta_si_es_menor_que_el_aviso():
     assert afinidad.umbral_aviso({"meta_diaria": 6}) == 6
     assert afinidad.umbral_aviso({"meta_diaria": 17}) == afinidad.AVISO_BAJO == 10
@@ -52,12 +60,12 @@ def test_meta_propia_baja_y_comunidad_dejan_de_salir_pendiente_al_cumplir_su_met
     filas = {f["perfil_id"]: f for f in cob["perfiles"]}
     for pid, meta in ((propia["id"], 6), (comunidad["id"], 4)):
         f = filas[pid]
-        assert (f["estado"], f["minimo"], f["dias_con_minimo"], f["dias_seguidos_bajo"]) == ("cubierto", meta, 4, 0)
+        assert (f["estado"], f["umbral"], f["dias_con_minimo"], f["dias_seguidos_bajo"]) == ("cubierto", meta, 4, 0)
         assert f["causa"] == ""
         assert not huecos.es_hueco_por_fuentes(f, cob["minimo"])
     # Quien tiene meta 30 y recibió 6 sigue «pendiente» bajo 10 (P-11.3), y es el único de la alerta de 3 días.
     f = filas[normal["id"]]
-    assert (f["estado"], f["minimo"], f["dias_seguidos_bajo"]) == ("pendiente", 10, 4)
+    assert (f["estado"], f["umbral"], f["dias_seguidos_bajo"]) == ("pendiente", 10, 4)
     assert cob["minimo"] == afinidad.AVISO_BAJO and any(a.startswith("1 persona lleva") for a in cob["alertas"])
     # La tabla de huecos cuenta a cada persona con su propio umbral.
     tabla = {x["pais"]: x for x in huecos.por_pais(cob, validar_version({"configuracion": cfg}))}
@@ -82,14 +90,6 @@ def test_los_lectores_entienden_el_nombre_nuevo_y_el_de_antes():
         assert publica["totales"]["perfiles_bajo_rescate"] == 2 and "perfiles_bajo_minimo" not in publica["totales"]
 
 
-@pytest.fixture
-def cfg_un_perfil():
-    c = configuracion_demo()
-    for p in c["perfiles"][1:3]:
-        p["activo"] = False
-    return c
-
-
 # ── 3. Prioridades: 6 de 10 cuenta como corta igual que 3; ampliadas y posts no cambian ────────────────────────────
 
 def _con_cortos(cfg, conteo):
@@ -102,7 +102,7 @@ def _con_cortos(cfg, conteo):
     return ejecutor.perfiles_cortos(Repo(), {"revision": 1, "configuracion": cfg}, hoy())
 
 
-def _de(cfg, perfil):
+def _de(perfil):
     """Una vacante remota en Colombia del cargo de `perfil`, en español."""
     return {"familias": [{"familia": "cargo:" + perfil["cargo_id"], "coincidencia": "exacto"}], "paises": ["CO"],
             "idioma": "es"}
@@ -111,19 +111,22 @@ def _de(cfg, perfil):
 def test_seis_de_diez_tiene_la_misma_prioridad_de_comprobacion_que_tres():
     cfg = configuracion_demo()
     seis, tres, doce = cfg["perfiles"][0], cfg["perfiles"][3], cfg["perfiles"][4]  # metas 17, 40 y 30
+    meta_seis = cfg["perfiles"][2]
+    meta_seis["meta_diaria"] = 6  # con meta propia de 6, recibir 6 ya es cumplir
     cortos = _con_cortos(cfg, {seis["id"]: 6, tres["id"]: 3, doce["id"]: 12,
-                               cfg["perfiles"][1]["id"]: 10, cfg["perfiles"][2]["id"]: 10})
+                               cfg["perfiles"][1]["id"]: 10, meta_seis["id"]: 6})
     assert cortos == {seis["id"], tres["id"]}  # antes (bajo 5) solo la de 3
     _, _, motor = ejecutor.preparar({"revision": 1, "configuracion": cfg}, hoy(), cortos=cortos)
     personas = {p["perfil"]: p for p in motor["personas_busqueda"]}
     # Doble turno y lugares primero, igual para las dos; la de 12 (sobre 10) no.
     assert personas[seis["id"]]["corto"] and personas[tres["id"]]["corto"] and not personas[doce["id"]]["corto"]
-    assert personas[seis["id"]]["peso"] == ejecutor.PESO_CORTO * float(seis["meta_diaria"])
+    peso = {k: personas[p["id"]]["peso"] / p["meta_diaria"] for k, p in (("seis", seis), ("tres", tres), ("doce", doce))}
+    assert peso["seis"] == peso["tres"] == ejecutor.PESO_CORTO * peso["doce"]  # mismo país e idiomas
     assert "cargo:" + seis["cargo_id"] in motor["lugares_primero"]
     assert "cargo:" + doce["cargo_id"] not in motor["lugares_primero"]
     # El orden de comprobación de enlaces (`sirve_a_corta`) y de relectura (`por_necesidad`).
     cobertura.configurar_personas(motor["personas_busqueda"])
-    v_seis, v_tres, v_doce = _de(cfg, seis), _de(cfg, tres), _de(cfg, doce)
+    v_seis, v_tres, v_doce = _de(seis), _de(tres), _de(doce)
     assert cobertura.sirve_a_corta(v_seis) and cobertura.sirve_a_corta(v_tres) and not cobertura.sirve_a_corta(v_doce)
     assert cobertura.por_necesidad([v_doce, v_seis, v_tres])[-1] is v_doce
 
@@ -153,7 +156,7 @@ def presencial(cfg_un_perfil):
     return cfg_un_perfil
 
 
-def test_con_6_de_10_ni_ampliadas_ni_posts_ni_apify(presencial, cfg_un_perfil):
+def test_con_6_de_10_ni_ampliadas_ni_posts_ni_apify(presencial):
     """Ir «corta» con 6 de 10 solo adelanta su turno: ampliadas, posts y Apify siguen bajo 5 (como antes)."""
     remotas = [(10 + n, ("Remote - Colombia", True)) for n in range(8)]
 

@@ -634,7 +634,7 @@ puede comprobar (v50). Presupuestos en `datos/config.yaml`.
   cuenta como logrado con al menos el umbral de aviso (`cobertura.aviso_bajo`, **10**; antes 5): «cubierto», «Días
   con 10», «3 o más días seguidos…», la causa y «Cobertura limitada» usan esa cifra (P-11.3). **Con la meta del perfil
   si es menor** (min(meta, 10), P-11.3b): quien tiene meta propia baja y la Comunidad (con su meta) salen «cubierto»
-  al cumplirla; cada fila trae su `minimo` y el panel muestra «hoy / su mínimo». El conteo `perfiles_bajo_minimo` del
+  al cumplirla; cada fila trae su `umbral` y el panel muestra «hoy / su umbral». El conteo `perfiles_bajo_minimo` del
   resumen del panel también. El del reporte de la Bodega (`entrega.roles`, público solo como total) se llama
   **`perfiles_bajo_rescate`** (P-11.3b; antes `perfiles_bajo_minimo`, que los lectores siguen aceptando en reportes
   guardados) y sigue con el umbral del rescate pagado, porque decide el refuerzo.

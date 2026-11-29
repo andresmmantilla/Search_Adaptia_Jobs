@@ -794,7 +794,7 @@ CAUSA_POCAS_EN_FUENTES = "pocas_en_fuentes"        # pocas vacantes nuevas en la
 
 def cobertura(repo, fecha=None):
     """Por cada perfil activo: si hoy llegó al umbral de aviso (`AVISO_BAJO`, `cobertura.aviso_bajo` = 10, la meta;
-    P-11.3; P-11.3b: su meta si es menor, `umbral_aviso`, en `minimo` de cada fila), cuántos de sus últimos días lo
+    P-11.3; P-11.3b: su meta si es menor, `umbral_aviso`, en `umbral` de cada fila), cuántos de sus últimos días lo
     logró (con su denominador), cuántas
     vacantes tiene listas para mañana (comprobadas y que nunca recibió) y cuántas esperan comprobación, por qué le
     faltan y totales por cargo, país e idioma. Solo cuenta lo medido: nunca reparte el inventario en días."""
@@ -914,7 +914,7 @@ def cobertura(repo, fecha=None):
                       "listas": listas, "por_comprobar": pendientes, "causa": causa, "causa_codigo": codigo,
                       # Contrato v40: páginas buscadas para esta persona en la última búsqueda, por fuente.
                       "busquedas_hoy": busquedas_ultima.get(pid, {}), "pocas_fuentes": pocas_fuentes,
-                      "minimo": umbral})  # P-11.3b: su umbral de aviso (lo usa la tabla de huecos)
+                      "umbral": umbral})  # P-11.3b: su umbral de aviso (lo usan la tabla de huecos y el panel)
     orden = {"pendiente": 0, "sin_datos": 1, "cubierto": 2}
     filas.sort(key=lambda f: (orden[f["estado"]], f["hoy"], f["cliente"]))
 
