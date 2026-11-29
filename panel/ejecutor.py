@@ -11,7 +11,7 @@ import yaml
 from buscador import bodega, entrega, familias, paises, normalizar
 from buscador import registro
 from panel.afinidad import (AMPLIACIONES, MINIMO_POR_PERFIL, TOPE_POSTS_SIN_CONFIRMAR, evaluar, evaluar_ampliada,
-                            evaluar_post, post_ubicacion, umbral_aviso, umbrales_aviso, zonas_del_perfil)
+                            evaluar_post, post_ubicacion, umbrales_aviso, zonas_del_perfil)
 from panel.acciones import CLAVE_PEDIDA, ENFOQUE_COMPLETO, ENFOQUE_FALTANTES, ENFOQUE_PEDIDO
 from panel import contenido
 from panel.modelos import Configuracion
@@ -159,7 +159,7 @@ PESO_SOLO_ESPANOL = 2
 
 def persona_de_busqueda(p, rid, nombres=None, corto=False):
     """Contrato v40: {familia, perfil, lugares, peso} de una persona para repartir las búsquedas. Peso = meta del día,
-    ×2 si quedó corta (`perfiles_cortos`, P-11.3b: bajo min(meta, 10)) o es nueva y ×2 si ninguno de sus países
+    ×2 si quedó corta (`perfiles_cortos`, P-11.3b: bajo min(meta, 10); la Comunidad, bajo 5) o es nueva y ×2 si ninguno de sus países
     tiene fuentes propias. Sus lugares incluyen
     sus países, para casar también con Indeed y Computrabajo («CO», «CO:REMOTO»)."""
     lugares = lugares_perfil(p, nombres)
@@ -821,6 +821,7 @@ def registrar(repo, version, fecha, reporte=None, reglas_info=None, vacantes=Non
     ejecucion = iniciar(repo, version, fecha)
     cfg = validar_version(version)
     clientes = {str(c.id): c for c in cfg.clientes}
+    umbrales = umbrales_aviso(cfg)  # P-11.3b: para `perfiles_bajo_minimo` del resumen
 
     def de_comunidad(p):
         return bool(getattr(clientes.get(str(p.cliente_id)), "comunidad", False))
@@ -991,7 +992,7 @@ def registrar(repo, version, fecha, reporte=None, reglas_info=None, vacantes=Non
                           # min(meta, aviso_bajo) por persona (quien tiene meta propia baja cuenta al llegar a ella; la
                           # Comunidad, bajo 5).
                           "perfiles_bajo_minimo": sum(1 for c in cfg.cargos if c.activo for p in cfg.perfiles_activos(str(c.id))
-                                                      if estrictas.get(p.id, 0) < umbral_aviso(p, de_comunidad(p))),
+                                                      if estrictas.get(p.id, 0) < umbrales[p.id]),
                           **({"embudo": embudo} if (embudo := _embudo_por_nombre(reporte) or
                                                     (ejecucion.get("resumen") or {}).get("embudo")) else {})},
               "terminada_en": datetime.now().astimezone().isoformat()})

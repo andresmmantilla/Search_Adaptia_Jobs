@@ -14,7 +14,7 @@ from buscador.normalizar import titulo_base
 from panel.afinidad import (AMPLIACIONES, AVISO_BAJO, ETIQUETAS_AMPLIACION, MINIMO_POR_PERFIL, MOTIVO_OTRO_PAIS,
                             encaja_asignada, enlace_utilizable,
                             evaluar, evaluar_ampliada, evaluar_asignada, post_ubicacion,
-                            titulo_del_cargo, umbral_aviso)
+                            titulo_del_cargo, umbrales_aviso)
 from panel.modelos import Perfil
 from panel.repositorio import ErrorRepositorio, hoy, numeros
 from panel.terminos import grado, sugerir
@@ -794,7 +794,8 @@ CAUSA_POCAS_EN_FUENTES = "pocas_en_fuentes"        # pocas vacantes nuevas en la
 
 def cobertura(repo, fecha=None):
     """Por cada perfil activo: si hoy llegó al umbral de aviso (`AVISO_BAJO`, `cobertura.aviso_bajo` = 10, la meta;
-    P-11.3; P-11.3b: su meta si es menor y 5 para la Comunidad, `umbral_aviso`, en `umbral` de cada fila), cuántos de sus últimos días lo
+    P-11.3; P-11.3b: su meta si es menor y 5 para la Comunidad, `umbral_aviso`, en `umbral` de cada fila), cuántos de
+    sus últimos días lo
     logró (con su denominador), cuántas
     vacantes tiene listas para mañana (comprobadas y que nunca recibió) y cuántas esperan comprobación, por qué le
     faltan y totales por cargo, país e idioma. Solo cuenta lo medido: nunca reparte el inventario en días."""
@@ -818,13 +819,13 @@ def cobertura(repo, fecha=None):
     recibidas = repo.recibidas([str(p.id) for _, p in perfiles]) if perfiles else {}
     nombres = {x["codigo"]: x["nombre"] for x in paises.mundo()["lista"]}
     ampliaciones = {}  # por cargo: se calculan una vez
+    umbrales = umbrales_aviso(cfg)
     candidatos_ampliar, titulos_ampliar = {}, None  # P-19.2: por cargo, y los títulos una sola vez
     filas = []
     for cargo, p in perfiles:
         pid = str(p.id)
         dias = [e for e in ejecuciones if pid in presentes.get(e.get("revision"), set())]
-        # P-11.3b: min(meta, aviso_bajo), y las metas bajas cumplen con la suya; la Comunidad, con 5 (opción A, 29 nov).
-        umbral = umbral_aviso(p, clientes[p.cliente_id].comunidad)
+        umbral = umbrales[p.id]  # P-11.3b: min(meta, aviso_bajo); la Comunidad, 5 (opción A, 29 nov)
         con_minimo = sum(1 for e in dias if conteo.get((str(e["id"]), pid), 0) >= umbral)
         hoy_n = conteo.get((str(ejecuciones[0]["id"]), pid), 0) if ejecuciones else 0
         raw = cargo.model_dump(mode="json")
@@ -933,7 +934,7 @@ def cobertura(repo, fecha=None):
     largos = [f for f in filas if f["dias_seguidos_bajo"] >= 3]
     if largos:
         alertas.append(f"{len(largos)} {'persona lleva' if len(largos) == 1 else 'personas llevan'} 3 o más días "
-                       f"seguidos sin llegar a su meta (o a {AVISO_BAJO}, si su meta es mayor): revisa su cargo y su "
+                       f"seguidos sin llegar a su umbral (ver «hoy / umbral»): revisa su cargo y su "
                        "ubicación.")
     return {"fecha": fecha, "minimo": AVISO_BAJO, "dias_ventana": DIAS_COBERTURA, "perfiles": filas,
             "grupos": {"cargo": agrupar("cargo"), "pais": agrupar("vive_en"), "idioma": agrupar("idiomas")},

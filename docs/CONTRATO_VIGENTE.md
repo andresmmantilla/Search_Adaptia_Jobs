@@ -248,7 +248,7 @@ título al cargo · *Comunidad* = el cliente que es el grupo de WhatsApp.
 - Las rescatadas no cuentan en el cupo ni van a `ofertas` (marca `rescatada`) (v36).
 - Turnos de búsqueda por persona: peso = meta, ×2 si va corta o es nueva, ×2 si su país no tiene fuentes propias, ×2
   si solo acepta español; una búsqueda compartida cuenta para todas; sus lugares principales y los de quien va corto
-  van primero (v37, v40, v49). «Va corta» aquí = en la última búsqueda recibió menos que min(su meta, 10)
+  van primero (v37, v40, v49). «Va corta» aquí = en la última búsqueda recibió menos que min(su meta, 10) (la Comunidad, menos de 5)
   (`ejecutor.perfiles_cortos`; antes, menos de 5): una persona con 6 de 10 tiene el mismo doble turno que una con 3
   (P-11.3b). Solo cambia el orden: ampliadas, posts, Apify y refuerzo siguen bajo 5. Una búsqueda repetida pide solo lo nuevo desde la vez anterior, salvo que esa vez no
   dejara nada útil: entonces pide los 30 días; una combinación con 3 búsquedas seguidas sin nada útil pasa al final de
@@ -312,7 +312,7 @@ título al cargo · *Comunidad* = el cliente que es el grupo de WhatsApp.
 - LinkedIn se comprueba con su ficha pública, de una en una, con pausa, en su propia fila; tras 3 bloqueos descansa la
   ronda. Los demás sitios van en paralelo. Primero lo de quien va corto (`cola_por_necesidad`) (v39, v41, v49, v50).
   En la selección del día, la relectura y la cola sin descripción, «va corto» es `cobertura.sirve_a_corta` /
-  `por_necesidad`: bajo min(su meta, 10) en la última búsqueda (P-11.3b; antes 5).
+  `por_necesidad`: bajo min(su meta, 10) en la última búsqueda; la Comunidad, bajo 5 (P-11.3b; antes 5 para todos).
   «Quien va corto» = quien tiene menos candidatas con el enlace ya comprobado; el tope de 2 por plaza de su meta cuenta
   las ya comprobadas, salta las rechazadas y las que solo valen por verse hoy (Indeed), y detrás va el resto de sus
   candidatas por abrir en la misma fase: así los demás sitios avanzan en paralelo mientras LinkedIn va de una en una
@@ -447,7 +447,7 @@ puede comprobar (v50). Presupuestos en `datos/config.yaml`.
 
 - Entra lo que le serviría a alguien pero tiene una duda que el código no resuelve: el país, «coincide por funciones» u
   «otro oficio». La cola guarda hasta 300; el panel muestra todas por páginas y marca las 10 más útiles; prioridad para
-  quien va corto: hoy bajo min(su meta, 10) (v16, v17, v29, v49; P-11.3b, antes 5). Asignar sigue con los topes de §7.
+  quien va corto: hoy bajo min(su meta, 10), la Comunidad bajo 5 (v16, v17, v29, v49; P-11.3b, antes 5). Asignar sigue con los topes de §7.
 - «Sirve» asigna hasta la meta y aprende el título o la ubicación; «No sirve» en una duda de cargo retira solo para ese
   cargo; «Aplicar a las iguales» nunca con ubicaciones genéricas (v16, v25, v49).
 - Antes, el sistema intenta confirmar solo con el `JobPosting` de la ficha (300 fichas en 480 s por noche) (v16, v29).
@@ -643,7 +643,7 @@ puede comprobar (v50). Presupuestos en `datos/config.yaml`.
   guardados) y sigue con el umbral del rescate pagado, porque decide el refuerzo.
 - **Huecos por país** (decisiones del cliente, 27 nov; sección 8.1), bajo «Cobertura por persona»: (1) puede haber
   clientes en cualquier país, sin lista de países prioritarios; (2) hueco = un perfil que recibe menos del umbral de aviso (**10**, la meta; decisión de Oscar del 28 nov,
-  antes 5; o su meta si es menor, P-11.3b), sin
+  antes 5; o su meta si es menor, y 5 para la Comunidad, P-11.3b), sin
   porcentajes ni días de gracia; (3) la fuente nueva se añade el mismo día, semiautomática (skill `nueva-fuente` + PR
   revisado, nunca se activa sola); (4) el cliente no ve avisos de cobertura, solo el operador. Al guardar, un país
   nuevo de un perfil (donde vive, o donde acepta híbrido/presencial; la remota no crea país) sin fuente local —solo
