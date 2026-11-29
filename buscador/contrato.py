@@ -309,8 +309,13 @@ def entregable_post(v, idiomas=("es", "en")):
     # Contrato v28: un post sin ninguna pista de ubicación puede mostrarse igual, marcado «ubicación sin confirmar»;
     # el panel solo lo asigna a perfiles bajo el mínimo y con un tope diario (`panel.ejecutor._posts`).
     sin_pistas = v.get("ubicacion_sin_confirmar") and v.get("confianza_pais") not in {"alta", "media"}
-    if not sin_pistas and (not v.get("paises") or v.get("confianza_pais") not in {"alta", "media"}
-                           or v.get("nota_pais") == "por zona horaria"):
+    # P-16.6 (objetivo mundial): un lugar claro de cualquier país («São Paulo», «Remote - US») es una ubicación
+    # positiva; el panel decide con ella para cada perfil (`panel.afinidad.lugar`), como con cualquier vacante. Y una
+    # remota que solo pide una franja horaria pasa: el panel la da solo a quien vive a 3 h o menos (P-16.5).
+    sabe_lugar = (bool(v.get("paises") or v.get("paises_mundo")) and v.get("confianza_pais") in {"alta", "media"}
+                  and v.get("nota_pais") != "por zona horaria")
+    franja = v.get("modalidad") == "remoto" and bool(v.get("franja_utc"))
+    if not (sin_pistas or sabe_lugar or franja):
         return "elegibilidad regional por confirmar"
     if not v.get("fecha_publicacion") or v.get("fecha_estimada"):
         return "fecha de publicación sin confirmar"

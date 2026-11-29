@@ -409,6 +409,23 @@ puede comprobar (v50). Presupuestos en `datos/config.yaml`.
   para él (no dicen a quién contrata en remoto) y, si la ficha enlazada dice la región, manda eso. A un post «sin
   confirmar» la modalidad solo se le perdona si no la dice y la persona acepta remoto: **si el perfil no acepta
   remoto, no le llega** (y si el post dice remoto, presencial o híbrido, se compara como en cualquier vacante) (P-16.2).
+- **Completar posts gratis (P-16.6):** antes de dejar un post como post se busca su ficha formal, sin Apify ni IA y
+  en este orden: (1) sus enlaces `lnkd.in` se expanden (GET acotado solo a lnkd.in); (2) una oferta de LinkedIn o una
+  ficha con `JobPosting` en un dominio de la lista fija (`ficha.dominio_conocido`), del mismo cargo (misma familia y
+  título casi igual) y abierta, entra como ficha formal con todos sus datos y su enlace original, que se comprueba como
+  siempre; (3) si el catálogo ya tiene esa ficha de la misma empresa (vista en 7 días), el post se descarta: manda la
+  ficha; (4) si no, se prueba el portal público de la empresa (Greenhouse, Lever, Ashby, Recruitee con `ats.probar`;
+  hasta `apify.posts_empresas_portal` empresas nuevas por corrida, solo posts en español o inglés) y entran hasta 3
+  fichas del mismo cargo. Lo aprendido de cada empresa se recuerda 30 días en `trabajo/posts_empresas.json` (portal y
+  su identificador público; de las que no tienen, solo una huella). Una lista de vacantes (más de 3 enlaces) nunca se
+  entrega como post, pero sus enlaces pueden aportar fichas formales de cargos buscados. El enriquecimiento pagado
+  (actores de perfil o empresa) queda **apagado**: lo que falta casi siempre es a quién contrata una remota, y la sede de
+  la empresa no lo dice.
+- **Lugar claro de cualquier país (P-16.6, objetivo mundial):** un post cuyo lugar se lee con confianza aunque sea de
+  fuera de LATAM y España («Remote - US», «(US)», «US-based», «São Paulo») ya no se descarta como «elegibilidad
+  regional por confirmar»: el panel lo evalúa con ese lugar como a cualquier vacante (no es «sin confirmar» ni cuenta
+  para el tope). Igual una remota que solo pide franja horaria (`franja_utc`): la recibe solo quien vive a 3 h o menos
+  (P-16.5). Una región sin países («Remote within Europe») sigue descartada.
 
 ## 11. «Por confirmar» y aprendizaje
 
