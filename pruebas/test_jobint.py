@@ -267,3 +267,92 @@ def test_el_motivo_queda_en_el_registro_aunque_ningun_portal_llegue_a_descansar(
     for pais in stats["motivos_por_pais"]:
         assert f"{pais} (" in aviso
 
+
+
+# ── P-17.8: remotas por cargo (filtro «Remoto» de la API) ──────────────────────────────────────────────────────────
+def _con_remoto(**cambios):
+    return [dict(MAPA[0], **cambios)]
+
+
+def test_turno_remoto_solo_donde_alguien_acepta_remoto():
+    # Remoto en AR; en CL solo presencial; las regiones y «REMOTO_MUNDO» no son un portal; CO no tiene portal.
+    mapa = _con_remoto(lugares=[("REMOTO_AR", {}), ("CL", {}), ("REMOTO_CO", {}), ("REMOTO_REGION_EUROPA", {}),
+                                ("REMOTO_MUNDO", {})])
+    assert [c[2] for c in jobint.combinaciones(mapa, {})] == ["AR:ES", "AR", "AR:REMOTO", "CL"]
+    assert [c[2] for c in jobint.combinaciones(MAPA, {})] == ["AR:ES", "AR", "CL"]  # sin lugares: igual que antes
+
+
+def test_turno_remoto_en_espanol_y_con_todos_los_titulos_en_espanol():
+    mapa = _con_remoto(lugares=[("REMOTO_AR", {}), ("REMOTO_CL", {})], lugares_es=[("REMOTO_AR", {}), ("CL", {})])
+    assert [c[2] for c in jobint.combinaciones(mapa, {})] == ["AR:ES", "AR", "AR:ES:REMOTO", "AR:REMOTO", "CL", "CL:REMOTO"]
+    solo_es = _con_remoto(consultas=["analista qa"], consultas_es=["analista qa"], paises_es=[],
+                          lugares=[("REMOTO_AR", {})])
+    assert [c[2] for c in jobint.combinaciones(solo_es, {})] == ["AR", "AR:REMOTO", "CL"]
+
+
+def _llena(n=100):
+    """Una primera página llena: n avisos distintos (la búsqueda general quedó truncada)."""
+    return {"content": [_aviso(100 + i, f"Cargo {i}") for i in range(n)]}
+
+
+class ClienteFiltro(Cliente):
+    def __init__(self, general):
+        super().__init__()
+        self.general, self.cuerpos = general, []
+
+    def post_json(self, url, cuerpo, headers=None, timeout=None):
+        self.cuerpos.append(cuerpo)
+        if cuerpo["filtros"]:
+            return {"content": [_aviso(3, "Backend Remoto", modalidad="Remoto"), _aviso(2, "Product Manager Textil", modalidad="Remoto")]}
+        return self.general
+
+
+MAPA_REMOTO = _con_remoto(consultas=["qa"], consultas_es=[], paises_objetivo=["AR"], paises_es=[], lugares=[("REMOTO_AR", {})])
+
+
+def _con_filtro(general, estado=None):
+    cliente = ClienteFiltro(general)
+    return cliente, jobint.buscar(cliente, MAPA_REMOTO, PAISES, {} if estado is None else estado, 10, hoy="2026-11-26",
+                                  dormir=lambda s: None)
+
+
+def test_si_la_general_se_llena_pide_el_turno_remoto_con_el_filtro_en_la_misma_corrida():
+    cliente, (crudas, stats) = _con_filtro(_llena())
+    assert [c["filtros"] for c in cliente.cuerpos] == [[], [{"id": "modalidad_trabajo", "value": "remoto"}]]  # general y luego remota
+    assert stats["busquedas"] == 2 and stats["busquedas_remoto"] == 1 and stats["remoto_omitidas"] == 0
+    assert stats["avisos_remoto"] == 2  # «Backend Remoto» y «Product Manager Textil» (ya no estaba entre los 100)
+    assert next(c for c in crudas if c["titulo"] == "Backend Remoto")["remoto"] is True
+
+
+def test_si_la_general_no_se_llena_no_pide_turno_remoto_ni_gasta_presupuesto():
+    cliente, (_, stats) = _con_filtro({"content": [_aviso(1), _aviso(2, "Product Manager Textil", modalidad="Remoto")]})
+    assert [c["filtros"] for c in cliente.cuerpos] == [[]]
+    assert stats["busquedas"] == 1 and stats["busquedas_remoto"] == 0 and stats["remoto_omitidas"] == 1
+
+
+def test_la_truncada_de_la_ultima_corrida_adelanta_el_turno_remoto_y_se_recuerda():
+    estado = {}
+    _con_filtro(_llena(), estado)
+    assert estado[jobint.TRUNCADAS] == {"cargo:qa@AR": True}
+    # Otro día la general ya no se llena, pero el turno remoto de hoy se decide con lo de ayer… y la general de hoy lo corrige.
+    cliente, (_, stats) = _con_filtro({"content": [_aviso(1)]}, estado)
+    assert stats["busquedas_remoto"] == 1 and estado[jobint.TRUNCADAS] == {"cargo:qa@AR": False}
+    cliente, (_, stats) = _con_filtro({"content": [_aviso(1)]}, estado)
+    assert [c["filtros"] for c in cliente.cuerpos] == [[]] and stats["remoto_omitidas"] == 1
+
+
+def test_el_filtro_no_marca_remoto_lo_que_el_aviso_no_dice():
+    class ClienteHibrido(Cliente):
+        def post_json(self, url, cuerpo, headers=None, timeout=None):
+            return {"content": [_aviso(5, modalidad="Híbrido")]}
+
+    mapa = _con_remoto(consultas=["qa"], consultas_es=[], paises_objetivo=["AR"], paises_es=[], lugares=[("REMOTO_AR", {})])
+    crudas, _ = jobint.buscar(ClienteHibrido(), mapa, PAISES, {}, 10, hoy="2026-11-26", dormir=lambda s: None)
+    assert [c["remoto"] for c in crudas] == [None] and crudas[0]["ubicacion"].endswith("(Híbrido)")
+
+
+def test_el_turno_remoto_no_sube_el_presupuesto():
+    mapa = _con_remoto(lugares=[("REMOTO_AR", {}), ("REMOTO_CL", {})])
+    cliente = ClienteFiltro(_llena())
+    _, stats = jobint.buscar(cliente, mapa, PAISES, {}, 4, hoy="2026-11-26", dormir=lambda s: None)
+    assert stats["busquedas"] == len(cliente.cuerpos) == 4

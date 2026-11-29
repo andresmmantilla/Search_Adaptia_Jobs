@@ -39,8 +39,11 @@ sigue pidiendo la captura de cada hora.
 
 ## Qué hace exactamente
 Cada 30 minutos: pide el siguiente relevo; si pasó una hora desde la última captura, pide la captura horaria; y desde
-las 6:30 a. m. de Bogotá (y hasta las 7:00 p. m.), si hoy no hay búsqueda diaria hecha ni en marcha, la pide. No usa claves ni lee datos de
-clientes. Deja unas 48 corridas cortas al día en Actions y en «Deployments»; la espera no gasta minutos.
+las 6:30 a. m. de Bogotá (y hasta las 7:00 p. m.), si hoy no hay búsqueda diaria hecha ni en marcha, la pide. Entre
+las 8:30 a. m. y las 12:00, si la de hoy quedó corta, pide una vez la segunda pasada. Pide también, una vez al día desde
+las 10:15 a. m., el respaldo de los borradores de WhatsApp y, el lunes desde las 6:00 a. m. si el domingo no corrió,
+la copia de seguridad. Los horarios que GitHub lanza tarde ya no buscan fuera de su hora (p. ej. la segunda pasada a las
+4 p. m.); «Buscar ahora» funciona siempre. No usa claves ni lee datos de clientes. Deja unas 48 corridas cortas al día en Actions y en «Deployments»; la espera no gasta minutos.
 
 ## Si el proyecto se traspasa
 El entorno `reloj` se crea igual en el repositorio nuevo (pasos 1 a 4). Si ese repositorio fuera **privado** en un plan
