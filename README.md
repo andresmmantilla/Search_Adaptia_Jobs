@@ -44,6 +44,7 @@ Instalación privada, Docker, configuración y guía detallada: [Panel de contro
 | Configurar una vez y aplicar SQL/activación automáticamente | [Instalación automática](docs/INSTALACION_AUTOMATICA.md) |
 | **Entregar al cliente: pruebas manuales, traspaso a su Supabase y primera semana** | [Entrega al cliente](docs/ENTREGA_AL_CLIENTE.md) |
 | Cambiar propietario/cuentas conservando historial y presupuesto | [Traspaso](docs/TRASPASO.md) |
+| **Llegó un aviso del Vigía o algo falla (para quien no es programador)** | [Si algo falla](docs/SI_ALGO_FALLA.md) |
 | Operar, resolver incidentes, respaldar y restaurar | [Operación y recuperación](docs/OPERACION_Y_RECUPERACION.md) |
 | Decidir qué está comprobado y qué falta antes de aceptar/automatizar | [Aceptación y estado](docs/ACEPTACION_Y_ESTADO.md) |
 | Entender lo que cambió en las revisiones | [Historial de cambios](docs/HISTORIAL_CAMBIOS.md) |

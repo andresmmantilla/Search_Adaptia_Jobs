@@ -319,3 +319,11 @@ def test_si_no_se_puede_mirar_la_version_anterior_el_vigia_sigue(tmp_path, capsy
     avisos, _ = vigia.revisar(datos, AHORA_VIGIA, base=lambda: 1, storage=lambda: 1,
                               caducidades=tmp_path / "no.yaml", pedir_bodegas=lambda: [_api(2)])
     assert "version_anterior" in [a.codigo for a in avisos]
+
+
+def test_los_avisos_nuevos_enlazan_su_seccion_de_la_guia():
+    guia = (RAIZ / "docs" / "SI_ALGO_FALLA.md").read_text(encoding="utf-8")
+    for codigo, ancla in (("version_anterior", "version-anterior"), ("marca_parada", "version-buena-sin-marca")):
+        linea = vigia.linea(vigia.Aviso(codigo))
+        assert linea.endswith(f" Qué hacer: docs/SI_ALGO_FALLA.md#{ancla}") and vigia.texto_seguro([linea]) == [linea]
+        assert f'<a id="{ancla}"></a>' in guia
