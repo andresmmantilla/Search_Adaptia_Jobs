@@ -1,0 +1,265 @@
+# Traspaso paso a paso (día de la entrega)
+
+Lista de comprobación para el **martes 1 de diciembre de 2026 a las 11:30 (hora de Bogotá)**. Ese día Oscar entrega el
+proyecto a Andrés (cuenta de GitHub `andresmmantilla`). Al terminar, **Andrés es el dueño de todo** y Oscar conserva
+solo accesos limitados, para corregir errores si Andrés se lo pide.
+
+Se usa el camino de **ceder sin copiar**: la base de Supabase se **transfiere** (no se copia), el repositorio cambia de
+dueño y el panel se crea de nuevo en la cuenta de Render de Andrés. Para este día, esta lista manda sobre
+[CEDER_EL_PROYECTO.md](CEDER_EL_PROYECTO.md) (que es la explicación general) y sobre la sección 6 de
+[ENTREGA_AL_CLIENTE.md](ENTREGA_AL_CLIENTE.md) (que es para *copiar* a un Supabase nuevo, y **no** se usa).
+
+**Cómo leerla:** cada paso dice **quién** lo hace (Oscar o Andrés) y **cuánto tarda**. Marca la casilla al terminar.
+Si un paso sale mal, **para** y mira la sección 8. Los nombres de los menús de Supabase, GitHub y Render pueden cambiar
+un poco con el tiempo.
+
+**Duración total:** unas 2 h 30 min el martes (más 1 hora el lunes). Conviene hacerlo juntos, en una videollamada.
+
+**Reglas que valen para todo el traspaso:**
+
+- **Nunca** se pegan claves en el chat, en un correo ni en un documento. Se pasan solo por el gestor de contraseñas.
+- **No** se desactiva ningún flujo de GitHub salvo que un paso lo pida (es fácil olvidar volver a activarlo).
+- **No** se hace privado el repositorio: el Reloj dejaría de funcionar (ver [ACTIVAR_RELOJ.md](ACTIVAR_RELOJ.md)).
+
+---
+
+## 0. Antes: el lunes 30 de noviembre (≈ 1 hora)
+
+- [ ] **Andrés — cuentas propias, con su correo** (no uno personal de Oscar):
+  - GitHub `andresmmantilla`, con el correo **verificado** (GitHub → foto de perfil → Settings → Emails).
+  - Supabase, con su **organización en plan Pro** (la de su página web sirve: el proyecto entra como uno más).
+  - Render (el plan gratuito basta).
+  - Apify.
+- [ ] **Andrés — gestor de contraseñas** (por ejemplo Bitwarden, ver [CREDENCIALES_Y_ACCESOS.md](CREDENCIALES_Y_ACCESOS.md)),
+  con una colección compartida «Adaptia Jobs» en la que Oscar pueda dejarle entradas.
+- [ ] **Oscar — copia de seguridad reciente:** GitHub → pestaña **Actions** → a la izquierda **Copia de seguridad
+  semanal** → botón **Run workflow** → **Run workflow**. Esperar el verde (unos minutos). Abrir la corrida y anotar,
+  del resumen, cuántas filas tiene cada tabla: sirve para comparar el martes.
+- [ ] **Oscar — entregar la llave de las copias:** dejar `SUPABASE_BACKUP_KEY` en el gestor de Andrés (nunca por chat).
+  Sin ella no se pueden abrir las copias de seguridad. Dejar también, en el gestor, la contraseña de la base de datos
+  y la conexión completa `SUPABASE_DB_URL`.
+- [ ] **Oscar — revisar Supabase:** que su organización no tenga facturas vencidas (Organization → Billing).
+- [ ] **Los dos — acordar** si Oscar seguirá entrando al panel (ver «Dudas» al final) y tener a mano el usuario de
+  GitHub y el correo de la cuenta de Supabase de Oscar.
+
+---
+
+## 1. Ventana: ¿se puede empezar? (Oscar, 5 min)
+
+- [ ] GitHub → **Actions**. A la izquierda, abrir **Bodega nocturna** y después **Captura horaria**.
+- [ ] Empezar **solo si ninguna** de las dos tiene una corrida **en marcha** (círculo amarillo girando) o **en cola**.
+  - La segunda pasada de la mañana puede arrancar **hasta las 12:00** de Bogotá. Si hay una corriendo, **esperar a que
+    termine** (puede tardar más de media hora).
+  - Lo mejor es empezar justo cuando acaba una **Captura horaria**: así queda casi una hora sin otra.
+  - Una corrida del **Reloj** «Waiting» (esperando) es normal: no hay que hacer nada con ella.
+- [ ] No desactivar ningún flujo.
+
+---
+
+## 2. Supabase: transferir la base (≈ 20 min)
+
+La base **no se copia: cambia de organización**. No cambian la dirección (URL), el identificador del proyecto, las
+claves de API, la cadena de conexión ni la región (sigue en `us-east-1`, que no se puede cambiar). Por eso **no hay
+que tocar ningún secreto** en GitHub ni en Render, y no hay corte de servicio al pasar de Free a Pro.
+
+Requisito de Supabase: quien transfiere debe ser **Owner** de la organización de origen y tener un rol (Owner,
+Administrator o Developer) en la de destino **con la misma cuenta**. Por eso Andrés invita primero a Oscar.
+
+- [ ] **Andrés (3 min):** supabase.com → entrar → elegir **su organización Pro** → **Organization settings** →
+  **Team** → **Invite** → escribir el correo de la cuenta de Supabase de Oscar → rol **Developer** → **Invite**.
+- [ ] **Oscar (2 min):** abrir el correo de Supabase y aceptar la invitación.
+- [ ] **Oscar (3 min) — quitar lo que impide la transferencia:**
+  - Abrir el proyecto → **Project Settings** → **Integrations** → si aparece **GitHub** conectado, pulsar
+    **Disconnect**. (No hace falta reconectarlo: el sistema no lo usa.)
+  - En **Organization settings → Team** de su organización, comprobar que nadie tiene un rol **solo de proyecto**.
+- [ ] **Oscar (5 min) — transferir:** en el proyecto → **Project Settings** → **General** → **Transfer project** →
+  elegir la organización de Andrés → confirmar. Si la organización de Andrés no aparece en la lista, Andrés le sube
+  el rol a **Administrator** (Team → rol de Oscar) y Oscar lo intenta otra vez.
+  **⚠️ No tiene botón de deshacer.**
+- [ ] **Andrés (5 min) — comprobar:**
+  - En su organización aparece el proyecto. Abrirlo → **Table Editor**: se ven las tablas (`catalogo_vacantes`,
+    `entregas_diarias`, `panel_configuracion`…) y sus filas son parecidas a las anotadas el lunes (las vacantes cambian
+    cada hora; los clientes no).
+  - Abrir el panel actual (el de Oscar, sigue funcionando) e iniciar sesión: se ven los clientes.
+  - GitHub → Actions → **Diagnóstico** → **Run workflow** → marcar **solo_conexion_db** → **Run workflow**: verde.
+- [ ] **Andrés (1 min):** si había subido a Oscar a Administrator, bajarlo de nuevo a **Developer**
+  (Organization settings → Team → rol de Oscar → Developer).
+- [ ] **Andrés:** comprobar que el correo de facturación es el suyo (Organization settings → **Billing**).
+
+Datos de la documentación oficial (consultada el 28–29 nov 2026; puede cambiar):
+[project-transfer](https://supabase.com/docs/guides/platform/project-transfer),
+[access-control](https://supabase.com/docs/guides/platform/access-control),
+[regions](https://supabase.com/docs/guides/platform/regions).
+
+---
+
+## 3. GitHub: transferir el repositorio (≈ 25 min)
+
+Con el repositorio viajan el código, el historial, la rama `publicado`, los issues, los PR y los **secretos**. La
+dirección vieja redirige sola a la nueva. Oscar queda como **colaborador** (puede escribir código, pero no ve ni cambia
+secretos ni ajustes).
+
+- [ ] **Oscar (3 min):** en el repositorio `Search_Adaptia_Jobs` → **Settings** → **General** → bajar hasta
+  **Danger Zone** → **Transfer** → en «new owner» escribir `andresmmantilla` → escribir el nombre del repositorio para
+  confirmar → **I understand, transfer this repository**.
+- [ ] **Andrés (2 min):** abrir el correo de GitHub y pulsar **aceptar** (el enlace vale **1 día**). El repositorio
+  queda en `github.com/andresmmantilla/Search_Adaptia_Jobs`.
+- [ ] **Andrés (15 min) — comprobar en el repositorio nuevo.** GitHub dice que los secretos viajan, pero no dice nada
+  de las variables, los entornos ni las reglas: **hay que mirarlos**.
+  - **Settings → Secrets and variables → Actions → pestaña Secrets:** están `SUPABASE_URL`, `SUPABASE_SECRET_KEY`,
+    `SUPABASE_DB_URL`, `SUPABASE_BACKUP_KEY` y `APIFY_TOKEN` (y los optativos que hubiera). Si falta alguno: **New
+    repository secret** y pegarlo desde el gestor.
+  - **Misma página, pestaña Variables:** están `CAPTURA_HORARIA_ACTIVA` y `ESTADO_SUPABASE_ACTIVO` (las dos en `true`)
+    y `AVISO_GITHUB_USUARIO`. Editar esta última (lápiz): `andresmmantilla` y, separado por coma, el usuario de GitHub
+    de Oscar → **Update variable**. Si falta alguna, **New repository variable**.
+  - **Settings → Environments → `reloj`:** tiene **Wait timer** marcado con `30`. Si no existe o no lo tiene, seguir
+    los pasos 1 a 3 de [ACTIVAR_RELOJ.md](ACTIVAR_RELOJ.md).
+  - **Settings → Rules → Rulesets:** si antes había reglas, que sigan.
+  - **Settings → Actions → General:** que no esté marcado «Disable actions».
+  - **Pestaña Actions:** si sale un aviso para activar los flujos, pulsar el botón verde para activarlos.
+  - **El Reloj sigue en marcha:** Actions → **Reloj** → debe haber **una** corrida «Waiting». Si no hay ninguna:
+    **Run workflow** → **Run workflow**.
+  - **Settings → Collaborators:** aparece Oscar con permiso **Write**. Si no aparece: **Add people** → su usuario →
+    **Write**.
+  - **Settings → Pages:** desactivado (no se usa).
+- [ ] **Andrés (2 min) — recibir los avisos por correo:** GitHub → foto de perfil → **Settings** → **Notifications** →
+  en «Participating, @mentions and custom» dejar marcado **Email**.
+
+Importante para Oscar: **nunca** crear en su cuenta un repositorio nuevo llamado `Search_Adaptia_Jobs`, porque rompería
+la redirección.
+
+Datos oficiales (28–29 nov 2026): [transferring-a-repository](https://docs.github.com/en/repositories/creating-and-managing-repositories/transferring-a-repository),
+[permission-levels-for-a-personal-account-repository](https://docs.github.com/en/account-and-profile/setting-up-and-managing-your-personal-account-on-github/managing-personal-account-settings/permission-levels-for-a-personal-account-repository).
+
+---
+
+## 4. Render: el panel nuevo en la cuenta de Andrés (≈ 40 min)
+
+Render **no permite pasar un servicio a otra cuenta**, y la región de un servicio no se puede cambiar después. Por eso
+Andrés crea el panel de nuevo en su cuenta, **en la región Virginia (US East)**, la misma de Supabase: así el panel
+responde más rápido, sin costo extra.
+
+No se usa **New → Blueprint**, porque `render.yaml` no dice la región y Render lo crearía en Oregon.
+
+- [ ] **Andrés (5 min) — crear la llave de «Buscar ahora»** (`GITHUB_ACCIONES_TOKEN`, sustituye a la de Oscar, que deja
+  de servir): GitHub → foto de perfil → **Settings** → **Developer settings** → **Personal access tokens** →
+  **Fine-grained tokens** → **Generate new token**.
+  - Nombre: `Adaptia panel`. Caducidad: la que prefiera (si no caduca, GitHub la borra igual tras 1 año sin uso).
+  - **Repository access → Only select repositories →** `Search_Adaptia_Jobs`.
+  - **Permissions → Repository permissions → Actions → Read and write.** Nada más.
+  - **Generate token**, copiarla y guardarla **primero en el gestor** (GitHub no la vuelve a mostrar).
+- [ ] **Andrés (15 min) — crear el servicio:** render.com → **New** → **Web Service** → conectar GitHub y dar acceso a
+  `andresmmantilla/Search_Adaptia_Jobs` → elegirlo. Rellenar:
+  - **Name:** `adaptia-panel`. **Language:** Docker. **Branch:** `main`.
+  - **Region: Virginia (US East).** ⚠️ Revisarlo dos veces: no se puede cambiar después.
+  - **Instance Type:** Free.
+  - **Environment Variables** (los valores salen del gestor o de Supabase; ver
+    [CREDENCIALES_Y_ACCESOS.md](CREDENCIALES_Y_ACCESOS.md)):
+    - `SUPABASE_URL`: Supabase → el proyecto → Project Settings → Data API → Project URL.
+    - `SUPABASE_SECRET_KEY`: Supabase → Project Settings → API Keys (la misma que usa GitHub; no cambió).
+    - `PANEL_ORIGIN`: de momento `https://adaptia-panel.onrender.com` (se corrige en el paso siguiente).
+    - `PANEL_OPERATOR_EMAILS`: el correo con el que Andrés entra al panel (y el de Oscar, si lo acordaron), separados
+      por coma.
+    - `GITHUB_ACCIONES_TOKEN`: la llave recién creada.
+    - `GITHUB_REPOSITORIO`: `andresmmantilla/Search_Adaptia_Jobs`.
+  - **Advanced → Health Check Path:** `/api/health`. **Auto-Deploy:** Yes.
+  - **Deploy Web Service** y esperar (5–10 min la primera vez).
+- [ ] **Andrés (3 min) — dirección del panel:** arriba en el servicio aparece su dirección (`https://…onrender.com`).
+  Como el nombre `adaptia-panel` lo usa aún el servicio de Oscar, lo normal es que tenga otro final. Copiarla →
+  **Environment** → cambiar `PANEL_ORIGIN` por esa dirección exacta (sin `/` al final) → **Save changes**. Render
+  reinicia el panel solo.
+- [ ] **Andrés (3 min) — su usuario del panel:** Supabase → **Authentication → Users**. Si su correo no está:
+  **Add user → Create new user** → su correo y una contraseña → marcar **Auto Confirm User**.
+- [ ] **Andrés (5 min) — probar:** abrir la dirección nueva (la primera vez tarda ~1 min en despertar) → iniciar sesión
+  → se ven los clientes → abrir un cliente → aparece el botón **«Buscar ahora»** (la prueba completa es el paso 7).
+- [ ] **Oscar (2 min) — apagar el panel viejo:** en su Render → el servicio viejo → **Settings** → **Suspend Web
+  Service**. Dejarlo suspendido una semana y después **Delete Web Service** (borrarlo no tiene vuelta atrás).
+- [ ] **Oscar (1 min):** borrar su llave vieja: GitHub → Settings → Developer settings → Fine-grained tokens → la del
+  panel → **Delete**.
+
+Si Andrés no tiene el plan Pro de Render, **Oscar no necesita entrar a Render**: los arreglos de código que Oscar haga
+en GitHub se instalan solos en el panel (Auto-Deploy). Invitar a otra persona a Render exige plan Pro.
+
+Datos oficiales (28–29 nov 2026): [team-members](https://render.com/docs/team-members),
+[projects](https://render.com/docs/projects), [regions](https://render.com/docs/regions).
+
+---
+
+## 5. Apify: la llave de Andrés (Andrés, 5 min)
+
+- [ ] console.apify.com → **Settings** → **API & Integrations** → copiar su token (o crear uno nuevo) y guardarlo en
+  el gestor.
+- [ ] En Apify, fijar el límite de gasto mensual (el proyecto usa USD 5 al mes) en **Billing → Limits**.
+- [ ] GitHub → repositorio → **Settings → Secrets and variables → Actions** → `APIFY_TOKEN` → lápiz → pegar →
+  **Update secret**.
+- [ ] Quien tenía el token viejo lo borra en su cuenta de Apify cuando el nuevo ya funcione (paso 7).
+
+## 6. Claude: quitar la suscripción de Oscar (2 min)
+
+`CLAUDE_CODE_OAUTH_TOKEN` es de la suscripción personal de Oscar y solo sirve para revisar PR con IA; la búsqueda y el
+panel no lo usan. **Recomendación: desactivarlo.** Mejor si lo hace **Oscar antes del paso 3**, mientras aún es dueño;
+si no, lo hace Andrés:
+
+- [ ] Actions → **Claude Code** → botón **«…»** arriba a la derecha → **Disable workflow**.
+- [ ] Actions → **Claude Code Review** → **«…»** → **Disable workflow**.
+- [ ] Settings → Secrets and variables → Actions → `CLAUDE_CODE_OAUTH_TOKEN` → papelera → confirmar.
+
+---
+
+## 7. Comprobación final (≈ 45 min, casi todo esperando)
+
+- [ ] **Andrés:** en el panel nuevo, abrir un cliente → **«Buscar ahora»**. En GitHub → Actions → **Bodega nocturna**
+  aparece una corrida nueva. Debe terminar en **verde**: tanto COMPLETA como CORTA son verde (CORTA = hoy hubo menos
+  vacantes de las pedidas). Solo una AVERÍA es rojo.
+- [ ] **Andrés:** Actions → **Vigía de avisos** → **Run workflow** → **Run workflow** → verde. Dentro de la corrida no
+  debe salir el aviso amarillo «Falta la variable AVISO_GITHUB_USUARIO».
+- [ ] **Los dos:** si hay un issue abierto «Atención: Adaptia» (pestaña **Issues**), su último comentario menciona a
+  `@andresmmantilla` y a Oscar. Si no hay ninguno (todo en orden), Oscar escribe en cualquier issue un comentario con
+  `@andresmmantilla` para probar.
+- [ ] **Andrés:** le llega el correo de GitHub de esa mención (mirar también en spam).
+- [ ] **Andrés:** los correos de cobro le llegan a él: Supabase (Organization settings → Billing), Render (Workspace
+  Settings → Billing) y Apify (su cuenta).
+- [ ] **Al día siguiente (Andrés, 2 min):** en Actions, la **Bodega nocturna** corrió entre las 6:30 y las 7:00 a. m. y
+  hay **Capturas horarias** en verde.
+
+### Tras el cambio a Supabase Pro
+
+- Los límites de la base ya no son los del plan gratuito (500 MB de base y 1 GB de copias en Storage): el plan Pro
+  da mucho más espacio (ver [supabase.com/pricing](https://supabase.com/pricing)).
+- El Vigía todavía mide contra 500 MB y 1 GB, así que puede avisar antes de tiempo. **Esos dos avisos se ajustarán**
+  en una tarea aparte (P-12.7); mientras tanto no son urgentes.
+- La nota de [ENTREGA_AL_CLIENTE.md](ENTREGA_AL_CLIENTE.md) §8 sobre capturas que fallan por saturación era del plan
+  gratuito.
+
+---
+
+## 8. Si un paso falla
+
+Regla: **parar**, no improvisar, y no borrar nada. El sistema sigue funcionando mientras tanto en casi todos los casos.
+
+| Paso | ¿Se puede volver atrás? | Qué hacer si falla |
+|---|---|---|
+| 1. Ventana | Sí (no cambia nada) | Esperar a que termine la corrida y volver a mirar |
+| 2. Supabase | **No tiene botón de deshacer.** Si falla *antes* de transferir, no cambió nada | Si no deja transferir, leer el mensaje: casi siempre es la integración de GitHub, un rol de proyecto, una factura vencida o que Oscar no está en la organización de Andrés. Si ya se transfirió y el panel no abre, no tocar las claves: avisar a Oscar |
+| 3. GitHub | Sí: Andrés puede transferirlo de vuelta a Oscar del mismo modo | Si el correo no llega, Andrés mira en spam o en github.com/notifications; caduca en 1 día y Oscar puede repetir el envío. Si falta un secreto, crearlo desde el gestor |
+| 4. Render | Sí, mientras el panel viejo solo esté **suspendido** (Settings → Resume Web Service) | Si el despliegue sale en rojo, abrir **Logs** y revisar las variables (nombre exacto, sin espacios). Si dice origen o sesión rechazada, revisar `PANEL_ORIGIN`. Si «Buscar ahora» da error, revisar la llave y `GITHUB_REPOSITORIO` |
+| 5. Apify | Sí (volver a pegar el token anterior) | Sin token válido el rescate con Apify se salta y la búsqueda sigue igual |
+| 6. Claude | Sí, los flujos (**Enable workflow**). El secreto borrado no vuelve, pero la búsqueda no lo usa | Nada urgente |
+| 7. Comprobación | — | Si la búsqueda sale en rojo: abrir la corrida, pulsar el paso en rojo y seguir [OPERACION_Y_RECUPERACION.md](OPERACION_Y_RECUPERACION.md) |
+
+**Cómo pedirle ayuda a Oscar:** abrir la corrida en rojo en Actions, copiar la dirección de la página (la barra del
+navegador) y mandársela con una captura de pantalla del paso en rojo. Oscar, como colaborador, puede ver las corridas
+y volver a lanzarlas. **Nunca mandar claves ni contraseñas**: si hace falta cambiar una, la cambia Andrés.
+
+---
+
+## 9. Accesos que le quedan a Oscar al final
+
+| Servicio | Rol de Oscar | Qué puede | Qué no puede | Cómo se lo quita Andrés |
+|---|---|---|---|---|
+| GitHub (repositorio) | Colaborador, **Write** | Corregir código, abrir y fusionar PR, ver y lanzar corridas en Actions | Ver o cambiar secretos y variables, cambiar ajustes, invitar personas, transferir o borrar el repositorio | Settings → Collaborators → **Remove** junto a Oscar |
+| Supabase (organización de Andrés) | **Developer** | Ver las claves, ver las tablas, usar el SQL Editor | Cambiar la facturación, los ajustes, la contraseña de la base o los miembros | Organization settings → Team → «…» junto a Oscar → **Remove**. Como Developer ve las claves, después conviene crear una `SUPABASE_SECRET_KEY` nueva ([CEDER_EL_PROYECTO.md](CEDER_EL_PROYECTO.md), Fase 4) |
+| Render | **Ninguno** (salvo que Andrés tenga Pro y lo invite) | — (sus arreglos de código se instalan solos) | Ver registros, reiniciar o cambiar variables | Nada que quitar |
+| Apify y Claude | Ninguno | — | — | Nada que quitar |
+| Panel (opcional) | Operador, solo si su correo está en `PANEL_OPERATOR_EMAILS` | Entrar al panel y ver clientes | — | Render → Environment → borrar su correo de `PANEL_OPERATOR_EMAILS` → Save; y Supabase → Authentication → Users → borrar su usuario |
+| Avisos del Vigía | Mencionado en el issue | Recibir el correo de los avisos | — | Settings → Secrets and variables → Actions → Variables → `AVISO_GITHUB_USUARIO` → dejar solo `andresmmantilla` |
