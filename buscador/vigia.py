@@ -22,9 +22,11 @@ a estar en orden comenta «todo en orden» y lo cierra. Los mismos avisos de aye
 
 **Privacidad:** el repo es PÚBLICO y el issue también. El texto se arma solo con plantillas fijas de este archivo (lista blanca
 `PLANTILLAS`), cifras enteras, fechas `AAAA-MM-DD`, los nombres fijos de los flujos y el texto revisado de
-`datos/caducidades.yaml`. Cada aviso termina con «Qué hacer: docs/SI_ALGO_FALLA.md#<ancla>» (P-18.3): el ancla sale de
-`ANCLAS` (texto fijo) y solo admite letras minúsculas, cifras y guiones. Ningún mensaje de error, nombre de cliente, lugar, cargo, URL ni valor de secreto entra
-nunca: `texto_seguro` comprueba cada línea contra la lista blanca y, si una no encaja, la cambia por una genérica.
+`datos/caducidades.yaml`. Cada aviso termina con «Qué hacer: docs/SI_ALGO_FALLA.md#<ancla>» (P-18.3): el ancla sale
+de `ANCLAS` (texto fijo) y solo admite letras minúsculas, cifras y guiones. Ningún mensaje de error, nombre de
+cliente, lugar, cargo, URL ni valor de secreto entra nunca: `texto_seguro` comprueba cada línea contra la lista blanca
+y, si una no encaja, la cambia por una genérica. Lo único que se añade después, en `cuerpo`, es fijo: la línea de
+arriba con el enlace a la guía y los enlaces a sus secciones, armados con el GH_REPO validado.
 
 Uso (vigia.yml): `python -m buscador.vigia --datos CARPETA`, con los JSON de `gh` que reúne el flujo.
 """
@@ -230,26 +232,27 @@ _TIPOS_ANCLA = {"flujo": "|".join(FLUJOS), "que": "|".join(NO_MEDIDO), "clave": 
 
 
 def _clave(nombre):
-    """«Token de Claude (CLAUDE_CODE_OAUTH_TOKEN)» → «token-de-claude-claude-code-oauth-token»: solo a-z, 0-9 y «-»."""
+    """«Token de Claude (CLAUDE_CODE_OAUTH_TOKEN)» → «token-de-claude-claude-code-oauth-token»: solo a-z, 0-9 y «-».
+    Un nombre sin letras ni cifras da «otra» (la sección «caduca-otra» de la guía)."""
     plano = unicodedata.normalize("NFKD", str(nombre)).encode("ascii", "ignore").decode("ascii")
-    return re.sub(r"[^a-z0-9]+", "-", plano.lower()).strip("-")
+    return re.sub(r"[^a-z0-9]+", "-", plano.lower()).strip("-") or "otra"  # sin letras: la sección general
 
 
 def ancla(aviso):
-    """La sección de la guía para este aviso (sin el «#»)."""
+    """La sección de la guía para este aviso (sin el «#»). `linea` la llama después de `_valores`, que ya validó
+    `flujo` y `que`; y `texto_seguro` descarta la línea si el ancla resultante no está en la lista blanca."""
     v = aviso.valores
     return ANCLAS.get(aviso.codigo, OTRO_AVISO).format(flujo=v.get("flujo", ""), que=v.get("que", ""),
                                                        clave=_clave(v.get("nombre", "")))
 
 
-def _patron(plantilla):
+def _patron(plantilla, tipos=_TIPOS):
     trozos = re.split(r"\{(\w+)\}", plantilla)
-    return "".join(re.escape(t) if i % 2 == 0 else f"(?:{_TIPOS[t]})" for i, t in enumerate(trozos))
+    return "".join(re.escape(t) if i % 2 == 0 else f"(?:{tipos[t]})" for i, t in enumerate(trozos))
 
 
 def _patron_ancla(codigo):
-    trozos = re.split(r"\{(\w+)\}", ANCLAS.get(codigo, OTRO_AVISO))
-    return "".join(re.escape(t) if i % 2 == 0 else f"(?:{_TIPOS_ANCLA[t]})" for i, t in enumerate(trozos))
+    return _patron(ANCLAS.get(codigo, OTRO_AVISO), _TIPOS_ANCLA)
 
 
 PATRONES = [re.compile(p) for p in (

@@ -12,9 +12,13 @@ exactamente donde dice, busca uno con un nombre parecido.
 1. Cada mañana, hacia las 6:30 de Bogotá, la **Bodega nocturna** busca vacantes y elige las de cada cliente.
 2. Cada hora, la **Captura horaria** comprueba que los enlaces sigan abiertos.
 3. El **Reloj** se encarga de que todo eso arranque a su hora, y los domingos se hace una **copia de seguridad**.
-4. Tú, o el operador, abre el panel, revisa «Por confirmar» y envía los WhatsApp **a mano**. Nada se envía solo.
+4. Tú (o el operador) abres el panel, revisa «Por confirmar» y envía los WhatsApp **a mano**. Nada se envía solo.
 5. Una vez al día, el **Vigía** revisa que todo lo anterior esté bien. Si algo no lo está, abre en GitHub un aviso
    llamado **«Atención: Adaptia»** que te menciona, y te llega un correo de GitHub.
+
+Dos palabras que verás: un **flujo** es cada una de esas tareas automáticas (en GitHub → pestaña **Actions**, la
+lista de la izquierda). Una **rama** es una versión guardada del proyecto: **main** es la del código y **publicado** es
+la memoria de las búsquedas. No hace falta tocar ninguna, salvo lo que diga esta guía.
 
 <a id="regla-de-oro"></a>
 ### La regla de oro
@@ -31,7 +35,9 @@ menos una vez cada 30 días. Eso es trabajo del día a día, no mantenimiento. A
 
 - El aviso está en GitHub, en el repositorio, en la pestaña **Issues**, con el título **«Atención: Adaptia»**. Solo hay
   uno abierto a la vez. Si aparece algo nuevo, el Vigía añade un comentario abajo.
-- Cada línea empieza por **URGENTE** (hoy o mañana) o **AVISO** (esta semana).
+- Cada línea empieza por **URGENTE** o **AVISO**. URGENTE quiere decir «no lo dejes para después»: según el aviso,
+  puede ser hoy mismo (una búsqueda en rojo) o en unos días (una fecha que caduca dentro de 30 días o menos). Cada
+  sección dice cuánto margen hay.
 - Cada línea dice **qué pasa**, **el paso que hay que dar** («Paso: …») y **dónde está la explicación** («Qué hacer: …»).
 - **No cierres el aviso a mano.** Se cierra solo cuando el problema se arregla, normalmente al día siguiente.
 - El repositorio es **público**: todo el mundo puede leer el aviso. No escribas en él nombres de clientes, teléfonos,
@@ -181,9 +187,10 @@ Pásale (por correo o chat privado, no en el aviso público):
 - **¿Afecta al cliente?** No directamente. Si se llena, la copia semanal falla y además puede fallar la instalación de
   una actualización, y entonces la búsqueda sale en rojo.
 - **El paso:** el mismo que el de [la base llena](#base): pasar a Supabase Pro (incluye 100 GB).
-- **Solo si no puedes pagar Pro y está en URGENTE:** Supabase → **Storage** → **respaldos** → carpeta **semanal** →
-  borra **solo la carpeta más vieja**. Nunca borres la más nueva de cada carpeta ni nada fuera de `semanal`. Si
-  dudas, [llama a un desarrollador](#llamar-desarrollador).
+- **Solo si no puedes pagar Pro y está en URGENTE:** Supabase → **Storage** → **respaldos** → carpeta **semanal**.
+  Dentro hay carpetas con nombre de fecha (`AAAA-MM-DD_…`). Normalmente hay solo dos y entonces **no borres nada**.
+  Si hay **tres o más**, borra **solo la de fecha más antigua**, para que queden al menos dos. Nunca borres nada fuera de `semanal`.
+  Si dudas, [llama a un desarrollador](#llamar-desarrollador).
 
 <a id="publicado"></a>
 #### El archivo más grande de la rama «publicado» ocupa el N % de los 100 MB que admite GitHub
@@ -206,12 +213,14 @@ Pásale (por correo o chat privado, no en el aviso público):
      No cambies nada más.
   4. Pulsa **Commit changes…**, deja marcado **Commit directly to the main branch** y pulsa **Commit changes**.
   5. Si GitHub no te deja hacerlo directo, elige **Create a new branch…**, pulsa **Propose changes**, después
-     **Create pull request** y por último **Merge pull request**.
+     **Create pull request** y por último **Merge pull request**. Este es el único cambio que puedes aceptar tú
+     solo, porque lo hiciste tú y solo cambia esa fecha.
 
 ### Fechas que caducan (datos/caducidades.yaml)
 
-El aviso dice el nombre, la fecha y el paso. Aquí está cada fecha que se vigila hoy. Si alguien añade una fecha nueva
-al archivo, el aviso enlaza una sección que todavía no existe aquí: entonces vale el paso que trae el propio aviso.
+El aviso dice el nombre, la fecha y el paso. Aquí está cada fecha que se vigila hoy. Quien añada una fecha nueva al
+archivo tiene que añadir aquí su sección (las pruebas del proyecto lo exigen). Si faltara, vale el paso que trae el
+propio aviso.
 
 <a id="caduca-python-3-12"></a>
 #### «Python 3.12» caduca el 2028-10-31
@@ -234,16 +243,22 @@ al archivo, el aviso enlaza una sección que todavía no existe aquí: entonces 
 - Lo mismo, para el sistema sobre el que corre el panel en Render. El aviso llega hacia enero de 2028.
 - **El paso:** [llama a un desarrollador](#llamar-desarrollador). Tiene 6 meses.
 
+<a id="caduca-otra"></a>
+#### Cualquier otra fecha de la lista
+
+- Da el paso que trae el propio aviso. Si no lo entiendes, [llama a un desarrollador](#llamar-desarrollador) con la
+  fecha que dice el aviso.
+
 <a id="caduca-token-de-claude-claude-code-oauth-token"></a>
 #### «Token de Claude (CLAUDE_CODE_OAUTH_TOKEN)» caduca el 2027-11-27
 
 - **Qué significa:** caduca la clave que usa la revisión automática de cambios con Claude en GitHub. El aviso llega
-  30 días antes.
+  30 días antes y ya sale como URGENTE (es una clave), pero no corre prisa para el cliente.
 - **¿Afecta al cliente?** **No.** La búsqueda, el panel y las vacantes no la usan. Solo salen en rojo los flujos
   «Claude» y «Claude Code Review» cuando alguien propone un cambio de código.
 - **El paso:** si nadie usa Claude para revisar cambios, pide a un desarrollador que borre esos dos flujos y esta
-  línea del archivo. Si sí se usa, quien tenga la suscripción genera una clave nueva con `claude setup-token` y la
-  pega en GitHub → **Settings** → **Secrets and variables** → **Actions** → `CLAUDE_CODE_OAUTH_TOKEN` → **Update**.
+  línea del archivo. Si sí se usa, quien tenga la suscripción de Claude genera una clave nueva (con la orden
+  `claude setup-token`, en la terminal de su computador; si no sabes hacerlo, pídeselo a un desarrollador) y la pega en GitHub → **Settings** → **Secrets and variables** → **Actions** → `CLAUDE_CODE_OAUTH_TOKEN` → **Update**.
 
 ### «No se pudo comprobar…»
 
@@ -422,7 +437,8 @@ Revisa en este orden:
 - **No borres copias de seguridad**, salvo lo que dice [la sección del Storage](#storage).
 - **No pulses «Buscar ahora» ni «Re-run» más de dos veces seguidas** ni canceles una búsqueda en curso para
   «reiniciarla».
-- **No aceptes («Merge») cambios de código** que no haya revisado un desarrollador.
+- **No aceptes («Merge») cambios de código** que no haya revisado un desarrollador. La única excepción es tu propio
+  cambio de la fecha `revisado` ([días sin cambios](#commit)).
 - **No pegues claves, contraseñas ni datos de clientes** en los avisos, en issues, en chats ni en documentos.
 - **No pongas la sesión ni la cookie de LinkedIn** de nadie.
 

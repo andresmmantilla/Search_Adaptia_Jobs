@@ -435,7 +435,7 @@ def test_un_codigo_sin_ancla_enlaza_la_seccion_general():
     assert vigia.ancla(vigia.Aviso("plantilla_nueva")) == vigia.OTRO_AVISO
     assert vigia.ancla(vigia.Aviso("flujo_rojo", flujo="bodega")) == "rojo-bodega"
     assert vigia._clave("Débian 12 (bookworm) del panel") == "debian-12-bookworm-del-panel"
-    assert vigia._clave("«@/»") == ""
+    assert vigia._clave("«→()»") == "otra" and "caduca-otra" in ANCLAS_GUIA
 
 
 def test_un_ancla_inventada_no_pasa_la_lista_blanca():
