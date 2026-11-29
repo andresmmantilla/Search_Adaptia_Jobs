@@ -444,8 +444,29 @@ puede comprobar (v50). Presupuestos en `datos/config.yaml`.
 - «Sirve» asigna hasta la meta y aprende el título o la ubicación; «No sirve» en una duda de cargo retira solo para ese
   cargo; «Aplicar a las iguales» nunca con ubicaciones genéricas (v16, v25, v49).
 - Antes, el sistema intenta confirmar solo con el `JobPosting` de la ficha (300 fichas en 480 s por noche) (v16, v29).
+- **Se vacía sola, sin IA** (P-15.1, decisiones de Oscar del 29 nov):
+  - **Aceptación automática:** cada noche se vuelve a mirar cada pendiente con los datos de hoy (la descripción, la
+    ficha, los títulos aprobados, la última comprobación del enlace). Si para alguien de su lista ya cumple **todas** las
+    reglas duras —lo entregable del contrato (empresa, descripción, idioma es/en, lugar confirmado), cargo por el título
+    (nunca solo por funciones ni con señal de otro oficio), lugar y modalidad, idioma y plazo del perfil, enlace
+    comprobado abierto en 24 h, que nunca la recibió— se le asigna sola, hasta su meta diaria (los topes de «Sirve»), y
+    sale como «confirmada sola». No queda como aprobada por el operador: si después deja de encajar, se retira (7.G). Si
+    ya no tiene duda pero nadie de su lista tiene sitio, sale como «resuelta sola». Lo que incumple una regla dura nunca
+    se asigna: sigue en la bandeja.
+  - **Descarte por el enlace, no por días:** las pendientes entran en la comprobación de enlaces al final de la búsqueda
+    principal (prioridad baja, después de la selección, el rescate y los posts; hasta 40 enlaces en 90 s, con el ritmo
+    por dominio de siempre; la captura horaria no las comprueba). Con veredicto «cerrada» (el `rechazada` de
+    `verificar_enlaces`) se descartan solas («enlace cerrado»); un 403, 429 o captcha no es cierre. Mientras siga
+    abierta y alguien de su lista pueda recibirla, sigue pendiente (ya no vence a los 7 días ni por no verse en las
+    fuentes); vence si ya nadie de su lista puede recibirla, si pasa de 30 días de publicada (el plazo de la entrega) y,
+    como salvaguarda, a los **30 días** de entrar. La cola sigue guardando como mucho 300.
+  - **Aprender «No sirve»:** con **2 o más** «No sirve» del operador en una duda de cargo para el mismo cargo y el mismo
+    título (sin nivel, ciudad ni modalidad), ningún «Sirve» y sin ser un título aprobado, ese título deja de preguntarse
+    para ese cargo y sus pendientes salen («no sirve para ese cargo (aprendido)»). Solo deja de preguntar: nunca entrega
+    nada. Un «Sirve» lo anula (el título pasa a aprobado, v25).
 - **Aprendizaje solo con código:** reglas del operador y aprendidas que solo resuelven lo «por confirmar» y nunca
-  cambian un país ya reconocido; mínimo de evidencias; un conflicto desactiva y nada se reactiva solo (v17).
+  cambian un país ya reconocido; mínimo de evidencias; un conflicto desactiva y nada se reactiva solo (v17). Ningún
+  aprendizaje se salta una regla dura (P-15.1).
 - Sugerencias claras se aplican solas de noche sin enseñar al aprendizaje (v32). No se pregunta lo cerrado ni lo ya
   resuelto (v19). Revisión masiva por CSV (v17).
 

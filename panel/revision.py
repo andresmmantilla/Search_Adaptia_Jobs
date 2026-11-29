@@ -322,12 +322,16 @@ def _sigue_sirviendo(rev, perfiles, recibidas):
 
 
 def cumple_reglas_duras(datos, perfil, cargo, fecha):
-    """P-15.1 (a): las reglas duras de la persona, las mismas del lote y del rescate: cargo por el título (exacto,
+    """P-15.1 (a): las reglas duras de la persona, las mismas del lote y del rescate: lo entregable del contrato
+    (`contrato.entregable` en modo panel: empresa, descripción, idioma es/en, lugar confirmado), cargo por el título (exacto,
     similar o cercano; nunca solo por funciones), sin señal de otro oficio, lugar/modalidad, idioma y plazo de
     publicación (`afinidad.evaluar`) y enlace comprobado abierto en las últimas 24 h. «No repetida» y la meta las mira
     quien asigna. `cargo` es el cargo operativo (con los títulos aprobados)."""
+    from buscador import contrato
     from panel import contenido
     if not _comprobada_hace_poco(datos) or enlace_cerrado(datos):
+        return False
+    if contrato.entregable(dict(datos), panel=True):  # las reglas de la entrega (empresa, texto, idioma, lugar…)
         return False
     afinidad, _ = grado(datos.get("titulo") or "", cargo, cercanos=True)
     if afinidad not in entrega.GRADOS:
@@ -527,6 +531,7 @@ def preparar_cola(repo, cfg, fecha, estrictas, filas_hoy=(), completa=False, ava
     ahora = datetime.now(timezone.utc)
     vencer = {}  # motivo → [vacante_id]: se actualizan en lote al final (una petición por motivo)
     cerradas = []  # P-15.1: el enlace dio «cerrada» → se descartan (al final, una actualización por fila)
+    resueltas = []  # P-15.1: ya no tienen la duda; antes de vencer se mira si se pueden asignar solas
     for vid, r in existentes.items():  # pendientes viejas o que ya no le sirven a nadie: vencidas
         creada = (r.get("creada_en") or ahora.isoformat()).replace("Z", "+00:00")
         edad = ahora - datetime.fromisoformat(creada)
@@ -538,13 +543,16 @@ def preparar_cola(repo, cfg, fecha, estrictas, filas_hoy=(), completa=False, ava
             continue
         if catalogo_fila and catalogo_fila.get("reason") != POR_CONFIRMAR and r.get("motivo") not in DUDAS_DE_CARGO:
             # El sistema ya la resolvió (ficha, Get on Board, reglas) o dejó de ser entregable: no hace falta preguntar.
-            vencer.setdefault(RESUELTA_SOLA, []).append(vid)
+            resueltas.append(vid)
             continue
         datos_fila = _datos_ligeros(catalogo_fila) if (catalogo_fila.get("datos") or {}).get("titulo") else {}
         if datos_fila and r.get("motivo") in DUDAS_DE_CARGO:
             motivo_fuera = _sin_revisar(datos_fila, fecha, solo_cierre=True)
         else:
             motivo_fuera = motivo_de(vid, datos_fila) if datos_fila else ""
+        if motivo_fuera == RESUELTA_SOLA:
+            resueltas.append(vid)
+            continue
         if motivo_fuera:
             vencer.setdefault(motivo_fuera, []).append(vid)
             continue
@@ -620,6 +628,9 @@ def preparar_cola(repo, cfg, fecha, estrictas, filas_hoy=(), completa=False, ava
             aceptadas = aceptar_solas(repo, cfg, fecha, recibidas)
         except Exception as e:  # noqa: BLE001 — si no se puede, siguen en la bandeja para la persona
             registro.aviso("revision:aceptar-solas", e)
+    if resueltas:  # las resueltas que no se asignaron solas salen igual: ya no hace falta preguntarlas
+        siguen = {r["vacante_id"] for r in _revisiones_sin_texto(repo, "pendiente")}
+        repo.vencer_revisiones([vid for vid in resueltas if vid in siguen], RESUELTA_SOLA)
     actuales = _revisiones_sin_texto(repo, "pendiente")
     diagnostico = {}
     if completa and not leidas and hasattr(repo, "conteo_dudosas"):
