@@ -2080,3 +2080,68 @@ test("P-12.10: al volver a Vacantes se ve la lista anterior mientras llega la nu
   ).toBeVisible();
   await page.unroute(/\/api\/resultados/);
 });
+
+test("P-19.2: «Para que le lleguen más» añade el término al cargo con un botón", async ({
+  page,
+}) => {
+  // La cobertura de la demostración, con una propuesta ficticia en la primera persona.
+  await page.route("**/api/cobertura", async (route) => {
+    const resp = await route.fetch();
+    const json = await resp.json();
+    json.perfiles[0].ampliar = [
+      {
+        termino: "ux researcher",
+        campo: "terminos_similares",
+        origen: "similar",
+        total: 6,
+        por_dia: 0.2,
+      },
+      {
+        termino: "diseñador web",
+        campo: "terminos_cercanos",
+        origen: "cercano",
+        total: 2,
+        por_dia: 0.1,
+      },
+    ];
+    await route.fulfill({ response: resp, json });
+  });
+  // Lo que se guardaría, sin tocar la demostración que usan las otras pruebas.
+  let guardado: {
+    cargos: { id: string; terminos_similares: string[] }[];
+  } | null = null;
+  await page.route("**/api/config", async (route) => {
+    if (route.request().method() !== "PUT") return route.fallback();
+    const cuerpo = route.request().postDataJSON();
+    guardado = cuerpo.configuracion;
+    await route.fulfill({
+      json: { revision: cuerpo.revision + 1, borrador: cuerpo.configuracion },
+    });
+  });
+  await page.route("**/api/config/publicar", (route) =>
+    route.fulfill({
+      json: { revision: 999, vigente_desde: "2026-11-29" },
+    }),
+  );
+  await page.goto("/#historial");
+  const bloque = page.getByRole("list", { name: "Para que le lleguen más" });
+  await expect(bloque).toBeVisible();
+  await expect(bloque).toContainText("ux researcher");
+  await expect(bloque).toContainText("+6");
+  await expect(bloque).toContainText("va a cercanos");
+  await expect(page.locator(".ampliar-cargo").first()).toContainText(
+    "vale para todos los perfiles de ese cargo",
+  );
+  await bloque
+    .getByRole("button", { name: /Añadir «ux researcher» al cargo/ })
+    .click();
+  await expect(page.getByText(/«ux researcher» añadido a/)).toBeVisible();
+  await expect(
+    bloque.getByRole("button", { name: /Añadir «ux researcher» al cargo/ }),
+  ).toHaveText("Añadido");
+  expect(
+    guardado!.cargos.some((c) =>
+      c.terminos_similares.includes("ux researcher"),
+    ),
+  ).toBe(true);
+});

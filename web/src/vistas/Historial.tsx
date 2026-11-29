@@ -4,18 +4,25 @@ import { Clock3, RefreshCw } from "lucide-react";
 import { api } from "../api";
 import type { Ejecucion, Sesion } from "../types";
 import { Empty, estadosEjecucion, fecha, nombrePais } from "../comunes";
-import { CoberturaPersonas, EmbudoDelDia, ReglasAprendidas } from "./Actividad";
+import {
+  type AnadirAlCargo,
+  CoberturaPersonas,
+  EmbudoDelDia,
+  ReglasAprendidas,
+} from "./Actividad";
 
 export function Historial({
   runs,
   setRuns,
   sesion,
   notify,
+  onAnadirAlCargo,
 }: {
   runs: Ejecucion[];
   setRuns: (runs: Ejecucion[]) => void;
   sesion: Sesion;
   notify: (s: string, error?: boolean) => void;
+  onAnadirAlCargo?: AnadirAlCargo;
 }) {
   return (
     <>
@@ -115,6 +122,7 @@ export function Historial({
           nombrePais={(c) =>
             sesion.paises.find((x) => x.codigo === c)?.nombre || nombrePais(c)
           }
+          onAnadir={onAnadirAlCargo}
         />
       )}
       <ReglasAprendidas notify={notify} />

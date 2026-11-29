@@ -308,7 +308,23 @@ type FilaCobertura = {
   pocas_fuentes?: boolean;
   // Contrato v44: qué hacer, con cuántas vacantes más le llegarían (de los últimos 30 días).
   que_hacer?: { clave: string; accion: string; detalle: string; mas: number }[];
+  // P-19.2: términos del mapa para ampliar su cargo (solo se proponen; el operador decide).
+  cargo_id?: string;
+  ampliar?: Ampliacion[];
 };
+export type CampoAmpliar = "terminos_similares" | "terminos_cercanos";
+type Ampliacion = {
+  termino: string;
+  campo: CampoAmpliar;
+  origen: "similar" | "cercano" | "vecina";
+  total: number;
+  por_dia: number;
+};
+export type AnadirAlCargo = (
+  cargoId: string,
+  termino: string,
+  campo: CampoAmpliar,
+) => Promise<boolean>;
 type Grupo = {
   perfiles: number;
   dias_con_minimo: number;
@@ -349,10 +365,76 @@ function textoBusquedas(b?: Record<string, number>) {
   return partes.length ? partes.join(" · ") : "—";
 }
 
+// P-19.2: «Para que le lleguen más». Cada término va a similares o a cercanos del cargo, como si el operador lo
+// escribiera, y vale para todos los perfiles de ese cargo; se deshace editando el cargo.
+function ParaQueLleguenMas({
+  fila,
+  onAnadir,
+}: {
+  fila: FilaCobertura;
+  onAnadir?: AnadirAlCargo;
+}) {
+  const [hechos, setHechos] = useState<Record<string, boolean>>({});
+  const [ocupado, setOcupado] = useState(false);
+  const lista = fila.ampliar || [];
+  if (!lista.length) return null;
+  return (
+    <div className="ampliar-cargo">
+      <strong>Para que le lleguen más</strong>
+      <span className="que-hacer-detalle">
+        Nombres del mapa de cargos que «{fila.cargo}» aún no usa. Añadir uno
+        vale para todos los perfiles de ese cargo; se deshace editando el cargo.
+      </span>
+      <ul className="que-hacer" aria-label="Para que le lleguen más">
+        {lista.map((a) => (
+          <li key={a.termino}>
+            <span>{a.termino}</span>
+            <span
+              className="pill green"
+              title={`${a.total} vacantes más en la bodega`}
+            >
+              +{a.total}
+              <span className="sr-only"> vacantes más en la bodega</span>
+            </span>
+            <span className="que-hacer-detalle">
+              {a.por_dia > 0
+                ? `Unas ${a.por_dia.toLocaleString("es")} al día`
+                : "Menos de 0,1 al día"}{" "}
+              · va a{" "}
+              {a.campo === "terminos_cercanos" ? "cercanos" : "similares"}
+            </span>
+            {onAnadir && fila.cargo_id && (
+              <button
+                type="button"
+                className="button secondary"
+                disabled={ocupado || hechos[a.termino]}
+                aria-label={`Añadir «${a.termino}» al cargo ${fila.cargo}`}
+                onClick={async () => {
+                  setOcupado(true);
+                  try {
+                    if (await onAnadir(fila.cargo_id!, a.termino, a.campo))
+                      setHechos((h) => ({ ...h, [a.termino]: true }));
+                  } finally {
+                    setOcupado(false);
+                  }
+                }}
+              >
+                {hechos[a.termino] ? "Añadido" : "Añadir al cargo"}
+              </button>
+            )}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
 export function CoberturaPersonas({
   nombrePais,
+  onAnadir,
 }: {
   nombrePais: (codigo: string) => string;
+  onAnadir?: AnadirAlCargo;
 }) {
   const [datos, setDatos] = useState<Cobertura | null>(null);
   const [error, setError] = useState("");
@@ -508,6 +590,7 @@ export function CoberturaPersonas({
                           ))}
                         </ul>
                       )}
+                      <ParaQueLleguenMas fila={f} onAnadir={onAnadir} />
                     </td>
                   </tr>
                 ))}

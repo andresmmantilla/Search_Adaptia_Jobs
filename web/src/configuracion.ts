@@ -30,6 +30,27 @@ export function avisosCobertura(avisos?: string[]) {
     : "";
 }
 
+// P-19.2: la configuración con `termino` añadido a similares o cercanos de un cargo, como si el operador lo escribiera.
+// `null` si el cargo ya no está; la misma configuración si ya tenía ese término (mayúsculas y espacios dan igual).
+export function conTermino(
+  config: Configuracion,
+  cargoId: string,
+  campo: "terminos_similares" | "terminos_cercanos",
+  termino: string,
+): Configuracion | null {
+  const cargo = config.cargos.find((c) => c.id === cargoId);
+  if (!cargo) return null;
+  const clave = (x: string) => x.trim().toLowerCase().split(/\s+/).join(" ");
+  const lista = cargo[campo] || [];
+  if (lista.some((x) => clave(x) === clave(termino))) return config;
+  return {
+    ...config,
+    cargos: config.cargos.map((c) =>
+      c.id === cargoId ? { ...c, [campo]: [...lista, termino] } : c,
+    ),
+  };
+}
+
 export function useConfiguracion(notify: (s: string, error?: boolean) => void) {
   const [estado, setEstado] = useState<EstadoConfig | null>(null),
     [draft, setDraft] = useState<Configuracion>(vacio),

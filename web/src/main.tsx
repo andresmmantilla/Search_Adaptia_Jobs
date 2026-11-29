@@ -29,7 +29,7 @@ import { useWhatsApp } from "./whatsapp";
 import { EliminarCargoDialog, ArchivarDialog } from "./vistas/DialogosArchivo";
 import { InicioSesion } from "./vistas/InicioSesion";
 import { Cabecera } from "./vistas/Cabecera";
-import { useConfiguracion } from "./configuracion";
+import { conTermino, useConfiguracion } from "./configuracion";
 import { Resumen } from "./vistas/Resumen";
 import { useResultados } from "./resultados";
 import { useContactos } from "./contactos";
@@ -457,6 +457,30 @@ function App() {
               setRuns={setRuns}
               sesion={sesion}
               notify={notify}
+              onAnadirAlCargo={async (cargoId, termino, campo) => {
+                // P-19.2: no mezcla este cambio con otros que el operador aún no aplicó.
+                if (dirty) {
+                  notify(
+                    "Tienes cambios sin aplicar: aplícalos o deshazlos y vuelve a pulsar «Añadir al cargo».",
+                    true,
+                  );
+                  return false;
+                }
+                const nueva = conTermino(draft, cargoId, campo, termino);
+                const cargo = draft.cargos.find((c) => c.id === cargoId);
+                if (!nueva || !cargo) {
+                  notify(
+                    "Ese cargo ya no está en la configuración: recarga la página.",
+                    true,
+                  );
+                  return false;
+                }
+                const r = await aplicar(
+                  nueva,
+                  `«${termino}» añadido a ${cargo.nombre}: vale para todos los perfiles de ese cargo y se deshace editando el cargo. Cambios aplicados: la próxima búsqueda los usa.`,
+                );
+                return r.guardado;
+              }}
             />
           )}
         </main>
