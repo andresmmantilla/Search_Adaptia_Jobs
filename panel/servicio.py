@@ -2,6 +2,7 @@
 from collections import Counter, OrderedDict
 from concurrent.futures import ThreadPoolExecutor
 from copy import deepcopy
+from datetime import date
 import hashlib
 import json
 import logging
@@ -9,7 +10,7 @@ import re
 import threading
 import time
 
-from buscador import contrato, enlaces, familias, normalizar, paises, registro, vacante
+from buscador import contrato, enlaces, familias, normalizar, paises, registro, tiempos, vacante
 from buscador.normalizar import titulo_base
 from panel.afinidad import (AMPLIACIONES, AVISO_BAJO, ETIQUETAS_AMPLIACION, MINIMO_POR_PERFIL, MOTIVO_OTRO_PAIS,
                             encaja_asignada, enlace_utilizable,
@@ -753,6 +754,31 @@ def _candidatos_ampliar(raw, titulos, del_cargo):
     return salida
 
 
+DIAS_TECHO = 7  # P-19.4: el techo del mercado es la media de las publicadas en los últimos 7 días
+
+
+def _publicada_reciente(v, fecha):
+    """P-19.4: la vacante se publicó en los últimos `DIAS_TECHO` días (misma fecha que usa `evaluar`; sin fecha
+    confirmada no cuenta)."""
+    if v.get("fecha_estimada"):
+        return False
+    try:
+        dia = date.fromisoformat((tiempos.instante(v.get("publicada_en")) or v.get("fecha_publicacion") or "")[:10])
+        return 0 <= (date.fromisoformat(fecha) - dia).days < DIAS_TECHO
+    except (ValueError, TypeError):
+        return False
+
+
+def techo_mercado(p, del_cargo, fecha, meta):
+    """P-19.4: el techo del mercado de la persona: cuántas vacantes NUEVAS al día (media de 7 días) de su cargo pasan su
+    lugar e idioma (`evaluar`, la misma regla de la selección), sin contar enlaces rechazados. Cuenta lo publicado en
+    la bodega en esos 7 días (activo y ya entregado), sin importar si ya la recibió: es lo que el mercado da, no lo
+    que falta entregar."""
+    n = sum(1 for v in del_cargo if v.get("_verificacion") != "rechazada" and _publicada_reciente(v, fecha)
+            and evaluar(v, p, fecha)["compatible"])
+    return {"por_dia": round(n / DIAS_TECHO, 1), "dias": DIAS_TECHO, "meta": meta}
+
+
 def debe_ampliar(codigo, recibidas_dias, objetivo):
     """P-19.2: se propone ampliar el cargo solo si la causa es del mercado (pocas vacantes nuevas en las fuentes o
     ninguna de su cargo: `causa_codigo` de `cobertura`) y la persona estuvo bajo su meta en 3 o más de sus últimos 7
@@ -773,7 +799,9 @@ def ampliar_perfil(p, candidatos, ya, fecha):
         total = sum(1 for v in sirven if v["id"] not in ya)
         if total:
             salida.append({"termino": c["termino"], "campo": c["campo"], "origen": c["origen"], "total": total,
-                           "por_dia": round(len(sirven) / max(1, ANTIGUEDAD_SISTEMA), 1)})
+                           "por_dia": round(len(sirven) / max(1, ANTIGUEDAD_SISTEMA), 1),
+                           # P-19.4: cuánto sumaría al techo (nuevas al día, media de 7 días).
+                           "nuevas_dia": round(sum(1 for v in sirven if _publicada_reciente(v, fecha)) / DIAS_TECHO, 1)})
     salida.sort(key=lambda x: (-x["total"], -x["por_dia"], x["termino"].lower()))
     return salida[:MAX_AMPLIAR]
 
@@ -893,9 +921,10 @@ def cobertura(repo, fecha=None):
                 ampliaciones[cargo.id] = _ampliaciones_del_cargo(cargo, raw, base)
             ajustes = que_hacer(p, ampliaciones[cargo.id], del_cargo, compatibles, ya, fecha, nombres, recibidas_dias)
         # P-19.2: «Para que le lleguen más»: términos del mapa que el operador puede añadir al cargo (nunca solos).
-        ampliar = []
+        ampliar, techo = [], None
         if estado == "pendiente" and debe_ampliar(codigo, recibidas_dias, objetivo):
             try:
+                techo = techo_mercado(p, _del_cargo(base, raw), fecha, objetivo)  # sin cercanas: solo lo que da hoy el perfil
                 if titulos_ampliar is None:
                     titulos_ampliar = _titulos_ampliar(todas)
                 if cargo.id not in candidatos_ampliar:
@@ -905,7 +934,7 @@ def cobertura(repo, fecha=None):
             except Exception as e:  # noqa: BLE001 - una propuesta que falla no tumba la cobertura
                 registro.aviso("servicio:ampliar-cargo", e)
         filas.append({"perfil_id": pid, "cliente_id": str(p.cliente_id), "cliente": clientes[p.cliente_id].nombre,
-                      "que_hacer": ajustes, "ampliar": ampliar, "cargo_id": str(cargo.id),
+                      "que_hacer": ajustes, "ampliar": ampliar, "techo": techo, "cargo_id": str(cargo.id),
                       "cargo": cargo.nombre, "vive_en": p.vive_en, "idiomas": list(p.idiomas), "estado": estado,
                       "hoy": hoy_n, "dias_con_minimo": con_minimo, "dias_medidos": len(dias),
                       "dias_seguidos_bajo": seguidos if len(dias) >= DIAS_PARA_MEDIR else 0,

@@ -2081,6 +2081,36 @@ test("P-12.10: al volver a Vacantes se ve la lista anterior mientras llega la nu
   await page.unroute(/\/api\/resultados/);
 });
 
+test("P-19.4: «Para que le lleguen más» muestra el techo del mercado", async ({
+  page,
+}) => {
+  await page.route("**/api/cobertura", async (route) => {
+    const resp = await route.fetch();
+    const json = await resp.json();
+    json.perfiles[0].techo = { por_dia: 1.3, dias: 7, meta: 10 };
+    json.perfiles[0].ampliar = [
+      {
+        termino: "ux researcher",
+        campo: "terminos_similares",
+        origen: "similar",
+        total: 6,
+        por_dia: 0.2,
+        nuevas_dia: 0.4,
+      },
+    ];
+    await route.fulfill({ response: resp, json });
+  });
+  await page.goto("/#historial");
+  const bloque = page.locator(".ampliar-cargo").first();
+  await expect(bloque).toContainText(
+    "Con este perfil entran unas 1,3 nuevas al día",
+  );
+  await expect(bloque).toContainText(
+    "para llegar a 10 hay que ampliar el perfil",
+  );
+  await expect(bloque).toContainText("sube el techo en 0,4 nuevas al día");
+});
+
 test("P-19.2: «Para que le lleguen más» añade el término al cargo con un botón", async ({
   page,
 }) => {

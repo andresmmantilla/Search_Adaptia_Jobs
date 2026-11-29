@@ -169,6 +169,12 @@ A veces una persona va corta porque, simplemente, no se publican bastantes vacan
   «cercanos» si es un oficio vecino) y aplica los cambios: la próxima búsqueda ya lo usa. **Ojo:** vale para **todas**
   las personas de ese cargo, no solo para esta. Si no convence, se quita editando el cargo en «Cargos y metas». Si
   tienes otros cambios sin aplicar, el panel te pide aplicarlos o deshacerlos antes.
+- **El techo del mercado (P-19.4):** arriba del bloque, una frase como «Con este perfil entran unas 1,3 nuevas al día
+  (media de 7 días); para llegar a 10 hay que ampliar el perfil». Son las vacantes de su cargo **publicadas en los
+  últimos 7 días** que pasan su lugar e idioma, divididas entre 7, la reciba ya o no: es lo que el mercado da, no lo
+  que falta entregar. Cada término propuesto dice cuánto lo sube («sube el techo en 0,4 nuevas al día»). Si el techo
+  ya alcanza la meta, la frase lo dice y el problema no es el mercado. Es una guía, no una promesa: las fechas son las
+  de publicación y las nuevas de mañana pueden ser más o menos.
 - Nada de esto lo ve el cliente.
 
 ## 4. Qué hace cada componente
