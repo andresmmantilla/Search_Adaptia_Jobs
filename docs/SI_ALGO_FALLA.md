@@ -1,0 +1,430 @@
+# Si algo falla: guía para quien no es programador
+
+Esta guía es para la persona que recibe los avisos del Vigía. No hace falta saber programar. Cada aviso del Vigía
+termina con «Qué hacer: docs/SI_ALGO_FALLA.md#…»: ese enlace te trae directo a su sección.
+
+Los nombres de los menús de GitHub, Supabase, Apify y Render pueden cambiar un poco con el tiempo. Si un botón no está
+exactamente donde dice, busca uno con un nombre parecido.
+
+<a id="como-funciona"></a>
+## Cómo funciona esto en 5 líneas
+
+1. Cada mañana, hacia las 6:30 de Bogotá, la **Bodega nocturna** busca vacantes y elige las de cada cliente.
+2. Cada hora, la **Captura horaria** comprueba que los enlaces sigan abiertos.
+3. El **Reloj** se encarga de que todo eso arranque a su hora, y los domingos se hace una **copia de seguridad**.
+4. Tú, o el operador, abre el panel, revisa «Por confirmar» y envía los WhatsApp **a mano**. Nada se envía solo.
+5. Una vez al día, el **Vigía** revisa que todo lo anterior esté bien. Si algo no lo está, abre en GitHub un aviso
+   llamado **«Atención: Adaptia»** que te menciona, y te llega un correo de GitHub.
+
+<a id="regla-de-oro"></a>
+### La regla de oro
+
+**Si no te llega ningún aviso del Vigía, no hay que hacer nada.** No hay revisiones diarias, semanales ni mensuales.
+Cuando todo vuelve a estar en orden, el propio Vigía escribe «todo en orden» y cierra el aviso.
+
+Lo único fuera de esta regla es el **uso normal del panel**: «Por confirmar», enviar los WhatsApp y entrar al panel al
+menos una vez cada 30 días. Eso es trabajo del día a día, no mantenimiento. Además están las fechas del
+[calendario](#calendario), que se deciden con calma.
+
+<a id="como-leer"></a>
+## Cómo leer un aviso
+
+- El aviso está en GitHub, en el repositorio, en la pestaña **Issues**, con el título **«Atención: Adaptia»**. Solo hay
+  uno abierto a la vez. Si aparece algo nuevo, el Vigía añade un comentario abajo.
+- Cada línea empieza por **URGENTE** (hoy o mañana) o **AVISO** (esta semana).
+- Cada línea dice **qué pasa**, **el paso que hay que dar** («Paso: …») y **dónde está la explicación** («Qué hacer: …»).
+- **No cierres el aviso a mano.** Se cierra solo cuando el problema se arregla, normalmente al día siguiente.
+- El repositorio es **público**: todo el mundo puede leer el aviso. No escribas en él nombres de clientes, teléfonos,
+  correos ni claves.
+
+<a id="llamar-desarrollador"></a>
+### Cuando la guía dice «llamar a un desarrollador»
+
+Pásale (por correo o chat privado, no en el aviso público):
+
+1. El **enlace del aviso** «Atención: Adaptia» (cópialo de la barra del navegador).
+2. El **enlace de la corrida en rojo**, si la hay: GitHub → pestaña **Actions** → a la izquierda, el flujo que nombra
+   el aviso (por ejemplo «Bodega nocturna») → la primera corrida con la ✗ roja → copia el enlace de la barra del
+   navegador.
+3. La **fecha y la hora** en que viste el aviso y lo que ya probaste (por ejemplo «pulsé Buscar ahora a las 9:10 y
+   volvió a salir en rojo»).
+
+**Nunca le pases claves ni contraseñas** por chat o correo. Si necesita una, se la das desde el gestor de contraseñas
+([CREDENCIALES_Y_ACCESOS.md](CREDENCIALES_Y_ACCESOS.md)) o le das acceso a la cuenta.
+
+---
+
+## Los avisos, uno por uno
+
+### La Bodega nocturna (la búsqueda de cada mañana)
+
+<a id="rojo-bodega"></a>
+#### «Bodega nocturna» terminó en rojo
+
+- **Qué significa:** la búsqueda de hoy se averió. No es que encontrara pocas vacantes (eso termina en verde): algo
+  se rompió.
+- **¿Afecta al cliente?** Sí, **hoy**: si no se arregla, hoy no llegan vacantes nuevas.
+- **El paso:** abre el panel → **Resumen** → pulsa **«Buscar ahora»** una sola vez. Tarda alrededor de una hora y
+  media. Si termina bien, mañana el aviso se cierra solo.
+- Si vuelve a salir en rojo (en el panel lo verás en el aviso de arriba del Resumen, o en GitHub → Actions → Bodega
+  nocturna), [llama a un desarrollador](#llamar-desarrollador). No la lances una tercera vez.
+- Si el sistema ya la reintentó solo con la versión anterior, mira también [esta sección](#version-anterior).
+
+<a id="parado-bodega"></a>
+#### «Bodega nocturna» lleva más de 30 horas sin terminar bien
+
+- **Qué significa:** hace más de un día que la búsqueda no termina bien. Puede que ni siquiera haya arrancado.
+- **¿Afecta al cliente?** Sí: ayer u hoy no hubo vacantes nuevas.
+- **El paso:** abre el panel → **Resumen** → **«Buscar ahora»**. Si el botón no aparece o da error, mira
+  [«Buscar ahora» no aparece](#buscar-ahora). Si en el mismo aviso aparece el Reloj parado o un flujo desactivado,
+  resuelve eso primero.
+- Si después de eso sigue sin terminar bien, [llama a un desarrollador](#llamar-desarrollador).
+
+<a id="desactivado-bodega"></a>
+#### «Bodega nocturna» está desactivado en GitHub
+
+- **Qué significa:** GitHub apagó la búsqueda. Pasa casi siempre porque el repositorio estuvo 60 días sin cambios.
+- **¿Afecta al cliente?** Sí, desde el día siguiente: no habrá búsquedas.
+- **El paso:** GitHub → **Actions** → a la izquierda, **Bodega nocturna** → arriba sale una franja amarilla → pulsa
+  **«Enable workflow»**. Haz lo mismo con cualquier otro flujo que salga desactivado. Después da el paso del aviso
+  [días sin cambios](#commit), para que no vuelva a pasar.
+
+### La Captura horaria (comprobación de enlaces cada hora)
+
+<a id="rojo-captura"></a>
+#### «Captura horaria» terminó en rojo
+
+- **Qué significa:** las dos últimas capturas fallaron seguidas. Una sola suelta es normal en el plan gratuito de
+  Supabase y el Vigía no avisa por ella.
+- **¿Afecta al cliente?** Poco y no enseguida: las vacantes de hoy ya están elegidas. Si sigue así más de un día, los
+  enlaces se comprueban menos y llegan algo menos de vacantes «listas».
+- **El paso:** espera a mañana. Si el aviso sigue al día siguiente, [llama a un desarrollador](#llamar-desarrollador).
+
+<a id="parado-captura"></a>
+#### «Captura horaria» lleva más de 6 horas sin terminar bien
+
+- **Qué significa:** hace horas que no corre la captura. Casi siempre es porque el Reloj está parado.
+- **¿Afecta al cliente?** Poco, igual que el anterior.
+- **El paso:** GitHub → **Actions** → a la izquierda, **Reloj** → **Run workflow** → botón verde **Run workflow**. Si
+  mañana sigue el aviso, [llama a un desarrollador](#llamar-desarrollador).
+
+<a id="desactivado-captura"></a>
+#### «Captura horaria» está desactivado en GitHub
+
+- **El paso:** GitHub → **Actions** → **Captura horaria** → **«Enable workflow»**. Después da el paso de
+  [días sin cambios](#commit). Lo demás es igual que en [la Bodega desactivada](#desactivado-bodega).
+
+### El Reloj (el que hace que todo arranque a su hora)
+
+<a id="rojo-reloj"></a>
+#### «Reloj» terminó en rojo
+
+- **Qué significa:** las tres últimas vueltas del Reloj fallaron.
+- **¿Afecta al cliente?** Puede que sí, mañana: sin Reloj, GitHub lanza la búsqueda con muchas horas de retraso.
+- **El paso:** GitHub → **Actions** → **Reloj** → **Run workflow** → **Run workflow**. Si vuelve a salir en rojo,
+  [llama a un desarrollador](#llamar-desarrollador).
+
+<a id="parado-reloj"></a>
+#### «Reloj» lleva más de 3 horas sin terminar bien
+
+- **Qué significa:** el Reloj se detuvo. Es normal que una vuelta esté «Waiting» (esperando) unos 30 minutos.
+- **¿Afecta al cliente?** Igual que el anterior.
+- **El paso:** GitHub → **Actions** → **Reloj** → **Run workflow** → **Run workflow**.
+
+<a id="desactivado-reloj"></a>
+#### «Reloj» está desactivado en GitHub
+
+- **El paso:** GitHub → **Actions** → **Reloj** → **«Enable workflow»** y después **Run workflow**. Luego da el paso
+  de [días sin cambios](#commit).
+
+### La copia de seguridad semanal
+
+<a id="rojo-respaldo"></a>
+#### «Copia de seguridad semanal» terminó en rojo
+
+- **Qué significa:** la copia de los domingos falló.
+- **¿Afecta al cliente?** No, pero si se pierde la base no habría una copia reciente para recuperarla.
+- **El paso:** GitHub → **Actions** → **Copia de seguridad semanal** → **Run workflow** → **Run workflow**. Si vuelve
+  a salir en rojo, [llama a un desarrollador](#llamar-desarrollador). Si a la vez hay un aviso de
+  [espacio de las copias](#storage), resuelve ese primero.
+
+<a id="parado-respaldo"></a>
+#### «Copia de seguridad semanal» lleva más de 192 horas sin terminar bien
+
+- **Qué significa:** hace más de 8 días que no hay una copia buena.
+- **El paso:** el mismo de [la copia en rojo](#rojo-respaldo).
+
+<a id="desactivado-respaldo"></a>
+#### «Copia de seguridad semanal» está desactivado en GitHub
+
+- **El paso:** GitHub → **Actions** → **Copia de seguridad semanal** → **«Enable workflow»**. Luego da el paso de
+  [días sin cambios](#commit).
+
+### Espacio y límites
+
+<a id="base"></a>
+#### La base de Supabase ocupa el N % de sus 500 MB
+
+- **Qué significa:** la base de datos se está llenando. El plan gratuito de Supabase permite 500 MB.
+- **¿Afecta al cliente?** Todavía no. Si llega al 95 % o más, Supabase la deja en «solo lectura»: la búsqueda falla y
+  el cliente se queda sin vacantes.
+- **El paso (una decisión con costo):** pasar a **Supabase Pro**, unos **USD 25 al mes** (8 GB de base y copias
+  diarias). Supabase → arriba a la izquierda, tu organización → **Billing** → **Change plan** → **Pro**. Hace falta
+  una tarjeta. Si el proyecto se va a pasar a una cuenta Pro del cliente, [llama a un
+  desarrollador](#llamar-desarrollador) para el traspaso ([ENTREGA_AL_CLIENTE.md](ENTREGA_AL_CLIENTE.md)).
+- Con **AVISO** tienes unas semanas; con **URGENTE**, hazlo esta misma semana.
+
+<a id="storage"></a>
+#### Las copias de seguridad ocupan el N % de 1 GB de Storage
+
+- **Qué significa:** las copias cifradas se guardan en Supabase, que en el plan gratuito da 1 GB.
+- **¿Afecta al cliente?** No directamente. Si se llena, la copia semanal falla y además puede fallar la instalación de
+  una actualización, y entonces la búsqueda sale en rojo.
+- **El paso:** el mismo que el de [la base llena](#base): pasar a Supabase Pro (incluye 100 GB).
+- **Solo si no puedes pagar Pro y está en URGENTE:** Supabase → **Storage** → **respaldos** → carpeta **semanal** →
+  borra **solo la carpeta más vieja**. Nunca borres la más nueva de cada carpeta ni nada fuera de `semanal`. Si
+  dudas, [llama a un desarrollador](#llamar-desarrollador).
+
+<a id="publicado"></a>
+#### El archivo más grande de la rama «publicado» ocupa el N % de los 100 MB que admite GitHub
+
+- **Qué significa:** la memoria de las búsquedas crece. GitHub no acepta archivos de más de 100 MB.
+- **¿Afecta al cliente?** Todavía no. Si se pasa del 100 %, todas las búsquedas salen en rojo.
+- **El paso:** [llama a un desarrollador](#llamar-desarrollador). Con AVISO tiene semanas; con URGENTE, días.
+  **No borres ni edites la rama `publicado`.**
+
+<a id="commit"></a>
+#### Hace N días que no hay cambios en «main»
+
+- **Qué significa:** en un repositorio público, GitHub apaga las tareas programadas a los 60 días sin cambios. El
+  Vigía avisa a los 30 (urgente a los 50).
+- **¿Afecta al cliente?** Si llega a los 60 días, sí: se apaga todo, también el Reloj y el propio Vigía.
+- **El paso (2 minutos):**
+  1. GitHub → pestaña **Code** → carpeta **datos** → archivo **caducidades.yaml**.
+  2. Arriba a la derecha del archivo, el **lápiz** («Edit this file»).
+  3. Cambia la fecha de la línea `revisado:` por la de hoy, con el mismo formato (por ejemplo `revisado: 2027-01-15`).
+     No cambies nada más.
+  4. Pulsa **Commit changes…**, deja marcado **Commit directly to the main branch** y pulsa **Commit changes**.
+  5. Si GitHub no te deja hacerlo directo, elige **Create a new branch…**, pulsa **Propose changes**, después
+     **Create pull request** y por último **Merge pull request**.
+
+### Fechas que caducan (datos/caducidades.yaml)
+
+El aviso dice el nombre, la fecha y el paso. Aquí está cada fecha que se vigila hoy. Si alguien añade una fecha nueva
+al archivo, el aviso enlaza una sección que todavía no existe aquí: entonces vale el paso que trae el propio aviso.
+
+<a id="caduca-python-3-12"></a>
+#### «Python 3.12» caduca el 2028-10-31
+
+- **Qué significa:** se acaba el soporte de seguridad del lenguaje en el que está escrito el buscador. El aviso llega
+  6 meses antes (hacia mayo de 2028).
+- **¿Afecta al cliente?** No ese día: todo sigue funcionando. Es un riesgo de seguridad que crece con el tiempo.
+- **El paso:** [llama a un desarrollador](#llamar-desarrollador) para que pase el proyecto a una versión nueva. Tiene
+  6 meses.
+
+<a id="caduca-node-24"></a>
+#### «Node 24» caduca el 2028-04-30
+
+- Lo mismo que Python, pero para el panel. El aviso llega hacia noviembre de 2027.
+- **El paso:** [llama a un desarrollador](#llamar-desarrollador). Tiene 6 meses.
+
+<a id="caduca-debian-12-bookworm-del-panel"></a>
+#### «Debian 12 (bookworm) del panel» caduca el 2028-06-30
+
+- Lo mismo, para el sistema sobre el que corre el panel en Render. El aviso llega hacia enero de 2028.
+- **El paso:** [llama a un desarrollador](#llamar-desarrollador). Tiene 6 meses.
+
+<a id="caduca-token-de-claude-claude-code-oauth-token"></a>
+#### «Token de Claude (CLAUDE_CODE_OAUTH_TOKEN)» caduca el 2027-11-27
+
+- **Qué significa:** caduca la clave que usa la revisión automática de cambios con Claude en GitHub. El aviso llega
+  30 días antes.
+- **¿Afecta al cliente?** **No.** La búsqueda, el panel y las vacantes no la usan. Solo salen en rojo los flujos
+  «Claude» y «Claude Code Review» cuando alguien propone un cambio de código.
+- **El paso:** si nadie usa Claude para revisar cambios, pide a un desarrollador que borre esos dos flujos y esta
+  línea del archivo. Si sí se usa, quien tenga la suscripción genera una clave nueva con `claude setup-token` y la
+  pega en GitHub → **Settings** → **Secrets and variables** → **Actions** → `CLAUDE_CODE_OAUTH_TOKEN` → **Update**.
+
+### «No se pudo comprobar…»
+
+El Vigía no pudo medir algo. No quiere decir que esté roto, sino que nadie lo está vigilando. Si sale **un solo día**,
+suele ser un fallo pasajero de GitHub o de Supabase: espera a mañana. Si sale **dos días seguidos**, da el paso de
+abajo.
+
+<a id="no-medido-corridas"></a>
+#### No se pudo comprobar el estado de las corridas
+
+- **El paso:** si se repite, [llama a un desarrollador](#llamar-desarrollador). Mientras tanto, mira tú mismo en
+  GitHub → **Actions** que «Bodega nocturna» tenga una corrida verde de hoy.
+
+<a id="no-medido-flujos"></a>
+#### No se pudo comprobar si los flujos están activos
+
+- **El paso:** mira GitHub → **Actions**: un flujo apagado sale en gris con «disabled». Si alguno lo está, pulsa
+  **«Enable workflow»**. Si se repite, [llama a un desarrollador](#llamar-desarrollador).
+
+<a id="no-medido-base"></a>
+#### No se pudo comprobar el tamaño de la base
+
+- **Qué puede ser:** que el proyecto de Supabase esté **pausado** (el plan gratuito lo pausa tras una semana sin uso)
+  o que haya cambiado la contraseña de la base.
+- **El paso:** entra en Supabase y abre el proyecto. Si dice **«Project is paused»**, pulsa **«Restore project»** y
+  espera unos minutos. Si no está pausado y el aviso se repite, [llama a un desarrollador](#llamar-desarrollador).
+
+<a id="no-medido-storage"></a>
+#### No se pudo comprobar el espacio de las copias
+
+- **El paso:** el mismo que el anterior: revisa si el proyecto de Supabase está pausado. Si no lo está y se repite,
+  [llama a un desarrollador](#llamar-desarrollador).
+
+<a id="no-medido-publicado"></a>
+#### No se pudo comprobar el tamaño de la rama «publicado»
+
+- **El paso:** si se repite, [llama a un desarrollador](#llamar-desarrollador). No toques la rama `publicado`.
+
+<a id="no-medido-commit"></a>
+#### No se pudo comprobar el último cambio de «main»
+
+- **El paso:** si se repite, haz de todos modos el paso de [días sin cambios](#commit) una vez al mes hasta que un
+  desarrollador lo revise.
+
+<a id="no-medido-caducidades"></a>
+#### No se pudo comprobar la lista de caducidades
+
+- **Qué puede ser:** alguien editó `datos/caducidades.yaml` y dejó una fecha mal escrita o un texto con «@», «/» o un
+  enlace (no se permiten porque el aviso es público).
+- **El paso:** GitHub → **Code** → **datos** → **caducidades.yaml** → botón **History**: mira qué cambió en el último
+  cambio y déjalo como estaba. Si no lo ves claro, [llama a un desarrollador](#llamar-desarrollador).
+
+<a id="version-anterior"></a>
+### La Bodega volvió a la versión anterior porque la nueva falló
+
+- **Qué significa:** un cambio reciente del código rompió la búsqueda y el sistema, solo, volvió a correr la última
+  versión que funcionó.
+- **¿Afecta al cliente?** No: sigue recibiendo sus vacantes.
+- **El paso:** [llama a un desarrollador](#llamar-desarrollador) esta semana para que revise el último cambio. Mientras
+  no se arregle, las mejoras nuevas no se usan y, si un día no se puede volver atrás, la búsqueda quedará en rojo.
+
+<a id="otro-aviso"></a>
+### Cualquier otro aviso
+
+Si un aviso no tiene sección propia aquí, o dice «el Vigía encontró algo que no sabe describir», da el paso que trae
+el propio aviso. Si no hay ninguno claro, [llama a un desarrollador](#llamar-desarrollador).
+
+---
+
+<a id="calendario"></a>
+## Calendario de límites conocidos
+
+Fechas aproximadas, calculadas el 28 nov 2026. El Vigía avisa antes de cada una, pero conviene decidir con tiempo.
+
+| Cuándo (aprox.) | Qué pasa | Qué decidir | Costo |
+|---|---|---|---|
+| **~mediados de enero 2027** | Las copias de seguridad llenan 1 GB de Storage | Pasar a Supabase Pro (resuelve también la fila siguiente) | USD 25/mes |
+| **~16 de enero 2027** | La base llega a 500 MB (crece unos 23 MB por semana) | Lo mismo: Supabase Pro, o el traspaso a la cuenta Pro del cliente | USD 25/mes |
+| **Principios de 2027** | Supabase retira las claves antiguas `service_role`. Si `SUPABASE_SECRET_KEY` es de ese tipo, todo deja de funcionar | Que un desarrollador compruebe que la clave empieza por `sb_secret_` y, si no, la cambie en GitHub y en Render | Gratis |
+| **Cada mes** | Se repone solo el crédito de Apify (USD 5 en la cuenta gratuita). Al acabarse, el sistema deja de pedir posts de LinkedIn hasta el mes siguiente, sin romperse | Si quieres más posts para quien va corto: Apify Starter | USD 19/mes |
+| **Cada vez que pasan 30 días sin cambios** | Aviso de [días sin cambios](#commit); a los 60 GitHub apaga todo | Dar ese paso (2 minutos) | Gratis |
+| **Cada año** | GitHub revoca la llave de «Buscar ahora» (`GITHUB_ACCIONES_TOKEN`) si pasa un año sin usarse, o en la fecha con que se creó | Ver [«Buscar ahora» no aparece](#buscar-ahora) | Gratis |
+| **27 nov 2027** | Caduca el token de Claude (solo revisión de cambios, no afecta al cliente) | [Ver su sección](#caduca-token-de-claude-claude-code-oauth-token) | — |
+| **Nov 2027 – oct 2028** | Fin de soporte de Node 24 (abr 2028), Debian 12 (jun 2028) y Python 3.12 (oct 2028) | Un desarrollador actualiza las versiones, una vez | Horas de desarrollador |
+
+---
+
+<a id="sin-aviso"></a>
+## Problemas que el Vigía no avisa
+
+Estos no los detecta nadie solo. Así se reconocen desde el panel y esto es lo que se hace.
+
+<a id="fuente-rota"></a>
+### Un portal de empleo cambia y deja de traer vacantes
+
+- **Cómo se nota:** en el panel → **Historial** → **«Cobertura por persona»**, una o varias personas del mismo país
+  llegan a menos vacantes de lo normal varios días seguidos, sin que hayas cambiado sus perfiles.
+- **Qué hacer:** no es urgente: el resto de portales sigue funcionando. [Llama a un desarrollador](#llamar-desarrollador)
+  y dile el país y desde qué día lo notas. Él usa las herramientas `diagnostico` o `nueva-fuente`. Los nombres de los
+  clientes, solo por un canal privado.
+
+<a id="cliente-sin-vacantes"></a>
+### Un cliente dice que no le llegan vacantes
+
+Revisa en este orden:
+
+1. **¿Se le envió el mensaje?** Nada se envía solo. Panel → **Mensajes**: si su mensaje sigue ahí, pulsa **«Abrir en
+   WhatsApp»** y envíalo.
+2. **¿Le llegaron al panel?** Panel → **Resumen** → su tarjeta: «recibidas hoy» de su meta. Abre su detalle y mira sus
+   últimos 7 días.
+3. **¿Tiene vacantes en «Por confirmar»?** Las que no se confirman no se entregan. Revísalas en su detalle.
+4. **¿Su perfil es muy estrecho?** Panel → **Historial** → **«Cobertura por persona»**: dice qué le falta y cuántas
+   vacantes más le llegarían con cada ajuste. Tú decides si lo cambias.
+5. **¿Hoy hubo búsqueda?** Si en el Resumen sale arriba un aviso de que la última búsqueda falló, sigue
+   [la Bodega en rojo](#rojo-bodega).
+
+<a id="panel-caido"></a>
+### El panel no abre (Render dormido o caído)
+
+- **Dormido:** en el plan gratuito, el panel se duerme si nadie lo usa. La primera visita tarda **alrededor de un
+  minuto**. Espera y recarga.
+- **Caído:** si tras 3 minutos sigue sin abrir, entra en **dashboard.render.com** → el servicio del panel → pestaña
+  **Events**. Si dice «Deploy failed», [llama a un desarrollador](#llamar-desarrollador). Si no, pulsa **Manual Deploy**
+  → **Restart service** (o **Deploy latest commit**).
+- **«Suspended»:** se acabaron las horas gratuitas del mes (750 horas por cuenta, compartidas con otros servicios
+  gratuitos de esa cuenta) o hay un problema de pago. Revisa **Billing** en Render.
+- **La búsqueda no depende del panel:** aunque el panel esté caído, las vacantes se siguen buscando y guardando.
+- **Pide iniciar sesión otra vez:** es normal tras 30 días sin entrar o tras «Cerrar sesión».
+
+<a id="buscar-ahora"></a>
+### «Buscar ahora» no aparece o da error
+
+- **Qué es:** el panel usa una llave de GitHub (`GITHUB_ACCIONES_TOKEN`) que caducó o que GitHub revocó.
+- **Qué hacer:** crea una nueva siguiendo los 6 pasos de [GUIA_CLIENTE.md](GUIA_CLIENTE.md), sección «"Buscar ahora"
+  desde el panel». Después: Render → el servicio del panel → **Environment** → `GITHUB_ACCIONES_TOKEN` → pega la
+  nueva → **Save changes**. Guárdala antes en el gestor de contraseñas.
+- Mientras tanto, la búsqueda automática de cada mañana sigue funcionando.
+
+<a id="whatsapp"></a>
+### WhatsApp no abre o abre un chat equivocado
+
+- El panel solo prepara el mensaje: **«Abrir en WhatsApp»** abre el chat con el texto escrito y tú lo envías.
+- Si abre un chat equivocado o ninguno, revisa en el cliente que el número tenga el país correcto (el prefijo).
+- Si WhatsApp Web pide escanear un código, abre WhatsApp en tu teléfono y escanéalo.
+- No hay envío automático, por diseño. No instales herramientas que envíen solas.
+
+<a id="linkedin"></a>
+### LinkedIn bloquea (días con menos vacantes)
+
+- **Cómo se nota:** un día llegan menos vacantes a varios clientes, sobre todo de LinkedIn, y la búsqueda termina en
+  verde con «CORTA».
+- **Qué hacer:** nada. Solo se entregan vacantes con el enlace comprobado y al día siguiente suele normalizarse.
+  **Nunca** pongas en el sistema tu sesión ni tu cookie de LinkedIn, ni la de nadie.
+
+<a id="correos-proveedores"></a>
+### Correos de Supabase, Apify, Render o GitHub
+
+- Supabase avisa por correo **antes de pausar** un proyecto gratuito y cuando hay un **problema de pago**: ábrelo y
+  pulsa el botón que indique (por ejemplo «Restore project») o actualiza la tarjeta en **Billing**.
+- GitHub puede mandar correos de «Run failed» de algunos flujos. Si el Vigía no dice nada, no hay que hacer nada: el
+  Vigía es el que manda.
+
+---
+
+<a id="nunca"></a>
+## Qué no hacer nunca
+
+- **No cierres ni borres el aviso «Atención: Adaptia»** ni la etiqueta `vigia`. Se cierra solo.
+- **No cambies ni borres secretos** de GitHub o Render sin guardar antes el valor nuevo (y el viejo) en el gestor de
+  contraseñas. GitHub no deja volver a verlos.
+- **Nunca cambies `SUPABASE_BACKUP_KEY`:** sin ella no se pueden abrir las copias de seguridad.
+- **No desactives el Reloj ni el Vigía**, ni ningún flujo de Actions.
+- **No edites ni borres la rama `publicado`:** es la memoria de las búsquedas.
+- **No hagas privado el repositorio:** el Reloj deja de funcionar y GitHub empieza a cobrar los minutos.
+- **No borres tablas ni ejecutes órdenes en Supabase → SQL Editor**, ni pauses el proyecto.
+- **No borres copias de seguridad**, salvo lo que dice [la sección del Storage](#storage).
+- **No pulses «Buscar ahora» ni «Re-run» más de dos veces seguidas** ni canceles una búsqueda en curso para
+  «reiniciarla».
+- **No aceptes («Merge») cambios de código** que no haya revisado un desarrollador.
+- **No pegues claves, contraseñas ni datos de clientes** en los avisos, en issues, en chats ni en documentos.
+- **No pongas la sesión ni la cookie de LinkedIn** de nadie.
+
+Para lo técnico (restaurar copias, migraciones, recuperación), la guía para desarrolladores es
+[OPERACION_Y_RECUPERACION.md](OPERACION_Y_RECUPERACION.md).

@@ -4,6 +4,9 @@ Guía en lenguaje sencillo para (1) probar el sistema antes de entregarlo, (2) p
 el día de la entrega y (3) revisarlo la primera semana. Los detalles técnicos siguen en [TRASPASO.md](TRASPASO.md),
 [OPERACION_Y_RECUPERACION.md](OPERACION_Y_RECUPERACION.md) y [PANEL_CONTROL.md](PANEL_CONTROL.md).
 
+> **¿Llegó un aviso o algo falla?** [SI_ALGO_FALLA.md](SI_ALGO_FALLA.md) explica cada aviso del Vigía y el paso a
+> dar, en español sencillo. Entrégasela a quien atienda los avisos.
+
 > **¿Ceder el mismo proyecto sin copiar nada?** (la misma base, el mismo repositorio y el panel pasan a las cuentas del
 > nuevo dueño) Ver [CEDER_EL_PROYECTO.md](CEDER_EL_PROYECTO.md). Esta guía es para copiar a un Supabase nuevo.
 
@@ -181,7 +184,7 @@ Reservar unas 2 horas fuera del horario de la nocturna (entre las 9 a. m. y las 
 | Mismo día | Varias capturas horarias en verde |
 | Día siguiente | Bodega nocturna en verde; si no, que la pasada de las 8:30 a. m. la complete |
 | Primer domingo | Copia de seguridad semanal en verde y su carpeta en Storage > `respaldos` |
-| Toda la semana | Que no lleguen correos de aviso; si llegan, abrir la ejecución indicada |
+| Toda la semana | Que no lleguen correos de aviso; si llegan, seguir la sección de [SI_ALGO_FALLA.md](SI_ALGO_FALLA.md) que enlaza cada aviso |
 
 En Supabase del cliente: Reports → Database, que CPU y Disk IO no estén al 100 % de forma sostenida. Si lo están, subir
 el tamaño de cómputo del proyecto (Project Settings → Compute and Disk).

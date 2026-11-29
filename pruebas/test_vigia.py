@@ -401,6 +401,72 @@ def test_el_cuerpo_del_issue_solo_lleva_lineas_de_la_lista_blanca():
     assert all(any(p.fullmatch(t) for p in vigia.PATRONES) for t in parrafos[:-1])
 
 
+# ── Qué hacer: cada aviso enlaza su sección de docs/SI_ALGO_FALLA.md (P-18.3) ─────────────────────────────────────
+GUIA = (RAIZ / vigia.GUIA).read_text(encoding="utf-8")
+ANCLAS_GUIA = set(re.findall(r'<a id="([a-z0-9-]+)"></a>', GUIA))
+
+
+def _reales():
+    """Un aviso de cada tipo posible, con las entradas reales de datos/caducidades.yaml."""
+    datos = yaml.safe_load((RAIZ / "datos" / "caducidades.yaml").read_text(encoding="utf-8"))
+    return ([a for a in _todos() if a.codigo not in ("caduca", "caducado")]
+            + [vigia.Aviso("caduca", nombre=e["nombre"], fecha="2027-01-01", dias=3, paso=e["paso"])
+               for e in datos["caducidades"]]
+            + [vigia.Aviso("caducado", True, nombre=e["nombre"], fecha="2026-01-01", paso=e["paso"])
+               for e in datos["caducidades"]])
+
+
+def test_cada_aviso_termina_con_su_seccion_de_la_guia_y_la_seccion_existe():
+    lineas = vigia.componer(_reales(), date(2026, 11, 28)).splitlines()[1:]
+    assert vigia.GENERICO not in lineas
+    for linea in lineas:
+        ancla = re.fullmatch(r".* Qué hacer: docs/SI_ALGO_FALLA\.md#([a-z0-9-]+)", linea).group(1)
+        assert ancla in ANCLAS_GUIA, ancla
+
+
+def test_la_guia_tiene_las_secciones_generales_y_sus_enlaces_internos_existen():
+    assert {vigia.OTRO_AVISO, "version-anterior", "llamar-desarrollador", "calendario", "sin-aviso",
+            "nunca"} <= ANCLAS_GUIA
+    assert vigia.GENERICO.endswith(f"#{vigia.OTRO_AVISO}") and vigia.texto_seguro([vigia.GENERICO]) == [vigia.GENERICO]
+    assert set(re.findall(r"\]\(#([a-z0-9-]+)\)", GUIA)) <= ANCLAS_GUIA
+
+
+def test_un_codigo_sin_ancla_enlaza_la_seccion_general():
+    assert vigia.ancla(vigia.Aviso("plantilla_nueva")) == vigia.OTRO_AVISO
+    assert vigia.ancla(vigia.Aviso("flujo_rojo", flujo="bodega")) == "rojo-bodega"
+    assert vigia._clave("Débian 12 (bookworm) del panel") == "debian-12-bookworm-del-panel"
+    assert vigia._clave("«@/»") == ""
+
+
+def test_un_ancla_inventada_no_pasa_la_lista_blanca():
+    buena = vigia.linea(vigia.Aviso("base", pct=83))
+    for mala in (buena.replace("#base", "#base-x"), buena.replace("#base", "#BASE"),
+                 buena.replace("docs/SI_ALGO_FALLA.md#base", "https://ejemplo.com")):
+        assert vigia.texto_seguro([mala]) == [vigia.GENERICO]
+
+
+def test_el_cuerpo_del_issue_enlaza_la_guia_arriba_y_cada_seccion():
+    texto = vigia.componer(_reales(), date(2026, 11, 28))
+    url = "https://github.com/dueno/repo/blob/main/docs/SI_ALGO_FALLA.md"
+    parrafos = vigia.cuerpo(texto, "@persona", "dueno/repo").split("\n\n")
+    assert parrafos[0] == f"Qué hacer con cada aviso, en español sencillo: [docs/SI_ALGO_FALLA.md]({url})."
+    assert parrafos[-1] == "Para @persona."
+    for p in parrafos[2:-1]:
+        assert f"]({url}#" in p
+        sin_enlace = re.sub(r"\[(docs/SI_ALGO_FALLA\.md#[a-z0-9-]+)\]\([^)]*\)", r"\1", p)
+        assert any(patron.fullmatch(sin_enlace) for patron in vigia.PATRONES)
+    assert vigia.cuerpo(texto, "", "no es un repo") == vigia.cuerpo(texto)  # repo inválido: sin enlaces
+
+
+def test_el_issue_real_lleva_la_guia_y_el_cierre_no(tmp_path, entorno):
+    api = GitHubFalso()
+    github = vigia.GitHub("dueno/repo", TOKEN, api)
+    vigia.avisar(github, vigia.componer([vigia.Aviso("base", pct=83)], date(2026, 11, 28)), True, True, "@a")
+    assert api.issues[1]["body"].startswith("Qué hacer con cada aviso")
+    vigia.avisar(github, "Adaptia · Vigía 2026-11-29: todo en orden.", False, True)
+    assert api.comentarios[-1][1] == "Adaptia · Vigía 2026-11-29: todo en orden."
+
+
 # ── El Reloj lo pide una vez al día ────────────────────────────────────────────────────────────────────────────────
 @pytest.mark.parametrize("hora,vigias,esperado", [
     (15, [], False),                                         # 10:00 de Bogotá: aún no
