@@ -2,7 +2,7 @@
 // aplicar y «Aplicar cambios», que guarda y deja en uso.
 import { useMemo, useState } from "react";
 import { api } from "./api";
-import type { Configuracion, EstadoConfig } from "./types";
+import type { CampoCargo, Configuracion, EstadoConfig } from "./types";
 import { conMetas } from "./perfiles";
 
 const vacio: Configuracion = { clientes: [], cargos: [], perfiles: [] };
@@ -28,6 +28,27 @@ export function avisosCobertura(avisos?: string[]) {
         avisos.join(" ") +
         " Mira «Huecos por país» en Historial para pedir una fuente nueva hoy."
     : "";
+}
+
+// P-19.2: la configuración con `termino` añadido a similares o cercanos de un cargo, como si el operador lo escribiera.
+// `null` si el cargo ya no está; la misma configuración si ya tenía ese término (mayúsculas y espacios dan igual).
+export function conTermino(
+  config: Configuracion,
+  cargoId: string,
+  campo: CampoCargo,
+  termino: string,
+): Configuracion | null {
+  const cargo = config.cargos.find((c) => c.id === cargoId);
+  if (!cargo) return null;
+  const clave = (x: string) => x.trim().toLowerCase().split(/\s+/).join(" ");
+  const lista = cargo[campo] || [];
+  if (lista.some((x) => clave(x) === clave(termino))) return config;
+  return {
+    ...config,
+    cargos: config.cargos.map((c) =>
+      c.id === cargoId ? { ...c, [campo]: [...lista, termino] } : c,
+    ),
+  };
 }
 
 export function useConfiguracion(notify: (s: string, error?: boolean) => void) {
@@ -141,7 +162,42 @@ export function useConfiguracion(notify: (s: string, error?: boolean) => void) {
       setBusy(false);
     }
   }
+  // P-19.2: «Añadir al cargo» desde «Para que le lleguen más». Nunca mezcla el término con otros cambios que el operador
+  // aún no aplicó. Devuelve true solo si quedó en uso (la próxima búsqueda ya lo usa).
+  async function anadirTermino(
+    cargoId: string,
+    termino: string,
+    campo: CampoCargo,
+  ): Promise<boolean> {
+    if (busy) return false;
+    if (pendienteDeAplicar) {
+      notify(
+        "Tienes cambios sin aplicar: aplícalos o deshazlos y vuelve a pulsar «Añadir al cargo».",
+        true,
+      );
+      return false;
+    }
+    const nueva = conTermino(draft, cargoId, campo, termino);
+    const cargo = draft.cargos.find((c) => c.id === cargoId);
+    if (!nueva || !cargo) {
+      notify(
+        "Ese cargo ya no está en la configuración: recarga la página.",
+        true,
+      );
+      return false;
+    }
+    if (nueva === draft) {
+      notify(`${cargo.nombre} ya tiene «${termino}».`);
+      return true;
+    }
+    const r = await aplicar(
+      nueva,
+      `«${termino}» añadido a ${cargo.nombre}: vale para todos los perfiles de ese cargo y se deshace editando el cargo. Cambios aplicados: la próxima búsqueda los usa.`,
+    );
+    return r.aplicado;
+  }
   return {
+    anadirTermino,
     estado,
     setEstado,
     draft,

@@ -5682,6 +5682,18 @@ input[type="date"]::-webkit-calendar-picker-indicator:hover {
   font-size: 0.82rem;
 }
 
+/* P-19.2: «Para que le lleguen más» (términos del mapa para ampliar el cargo). */
+.ampliar-cargo {
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+  display: grid;
+  gap: 4px;
+}
+.ampliar-cargo .que-hacer li .button {
+  margin-left: auto;
+}
+
 /* Contrato v45: quiénes no llegan a su meta, en el diálogo de «Buscar ahora». */
 .faltan-lista {
   list-style: none;

@@ -645,6 +645,23 @@ puede comprobar (v50). Presupuestos en `datos/config.yaml`.
   `listas_sin_recibir`, `por_comprobar` ni `ajuste_perfil`. El «Copiar pedido de fuente nueva» lleva solo país,
   idiomas, familias y modalidades. Nada de esto va a mensajes, logs de Actions, `publicado` ni `reportes/`: solo panel
   y su API autenticada. Guía: `docs/PANEL_CONTROL.md` §3b.
+- **«Para que le lleguen más»** (P-19.2, decisión de Oscar del 29 nov), en la fila de la persona en «Cobertura por
+  persona»: el panel **propone** ampliar el cargo; nunca añade nada solo. Sin IA: solo el mapa de cargos.
+  - **Cuándo:** la persona está «pendiente», su `causa_codigo` es de mercado (`pocas_en_fuentes` o
+    `sin_vacantes_cargo`) y recibió menos de su meta (mínimo 5) en **3 o más de sus últimos 7 días** medidos. Con
+    otra causa (listas sin recibir, enlaces por comprobar, ajuste del perfil, oficina en otro país) no se propone.
+  - **Qué términos:** los del mapa que el cargo aún no tiene: «similares» de su familia (van a similares), «cercanos»
+    de su familia y títulos exactos de las familias vecinas que ya listan a su familia como cercana (van a cercanos).
+    Sin lo que ya usa (sus términos y los nombres en español que usa solos), sin portugués, sin lo que choca con un
+    excluido y sin títulos de una sola palabra.
+  - **Cuántas más:** con la misma regla `grado` de la selección (los cercanos, solo con grado cercano) y `evaluar`
+    (lugar, idioma, plazo de 30 días), sin enlaces rechazados: «+N» son las vacantes de la bodega (catálogo activo y
+    ya entregadas) que le servirían y nunca recibió, y «al día» las que le sirven repartidas en los 30 días. Ordenado
+    por ganancia, como mucho 8 y nada con 0.
+  - **El botón «Añadir al cargo»** escribe el término en similares o cercanos del cargo, como si el operador lo
+    escribiera, y aplica los cambios (si hay otros sin aplicar, pide aplicarlos o deshacerlos antes). Vale para todos
+    los perfiles de ese cargo; se deshace editando el cargo. La selección no cambia hasta que el operador lo pulsa.
+  - Solo en el panel y su API autenticada: nada al cliente, a logs de Actions, `publicado` ni `reportes/`.
 - Ficha de la vacante con la descripción en bloques, nunca como HTML; la descripción que falta se trae una vez de la
   ficha original solo de dominios de la lista fija (1 MB, 12 s) (v29). `**negritas**` de LinkedIn se pintan como texto
   (v34).

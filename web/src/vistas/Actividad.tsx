@@ -2,7 +2,7 @@
 import React, { useEffect, useState } from "react";
 import { api } from "../api";
 import { Ayuda, Plegable } from "../comunes";
-import type { Embudo, Regla } from "../types";
+import type { AnadirAlCargo, CampoCargo, Embudo, Regla } from "../types";
 import { HuecosPorPais, type HuecoPais } from "./HuecosPais";
 
 // Contrato v17: reglas de ubicación. Las «aprendidas» las crea el código solo a partir de tus decisiones.
@@ -308,6 +308,16 @@ type FilaCobertura = {
   pocas_fuentes?: boolean;
   // Contrato v44: qué hacer, con cuántas vacantes más le llegarían (de los últimos 30 días).
   que_hacer?: { clave: string; accion: string; detalle: string; mas: number }[];
+  // P-19.2: términos del mapa para ampliar su cargo (solo se proponen; el operador decide).
+  cargo_id: string;
+  ampliar?: Ampliacion[];
+};
+type Ampliacion = {
+  termino: string;
+  campo: CampoCargo;
+  origen: "similar" | "cercano" | "vecina";
+  total: number;
+  por_dia: number;
 };
 type Grupo = {
   perfiles: number;
@@ -349,13 +359,98 @@ function textoBusquedas(b?: Record<string, number>) {
   return partes.length ? partes.join(" · ") : "—";
 }
 
+// P-19.2: «Para que le lleguen más». Cada término va a similares o a cercanos del cargo, como si el operador lo
+// escribiera, y vale para todos los perfiles de ese cargo; se deshace editando el cargo.
+// El estado es de toda la tabla: un término añadido queda «Añadido» en todas las personas de ese cargo y no se pueden
+// lanzar dos a la vez.
+const claveAnadido = (cargoId: string, termino: string) =>
+  cargoId + "|" + termino;
+function ParaQueLleguenMas({
+  fila,
+  anadidos,
+  ocupado,
+  anadir,
+}: {
+  fila: FilaCobertura;
+  anadidos: Set<string>;
+  ocupado: boolean;
+  anadir?: (fila: FilaCobertura, a: Ampliacion) => void;
+}) {
+  const lista = fila.ampliar || [];
+  if (!lista.length) return null;
+  return (
+    <div className="ampliar-cargo">
+      <strong>Para que le lleguen más</strong>
+      <span className="que-hacer-detalle">
+        Nombres del mapa de cargos que «{fila.cargo}» aún no usa. Añadir uno
+        vale para todos los perfiles de ese cargo; se deshace editando el cargo.
+      </span>
+      <ul className="que-hacer" aria-label="Para que le lleguen más">
+        {lista.map((a) => (
+          <li key={a.termino}>
+            <span>{a.termino}</span>
+            <span
+              className="pill green"
+              title={`${a.total} vacantes más en la bodega`}
+            >
+              +{a.total}
+              <span className="sr-only"> vacantes más en la bodega</span>
+            </span>
+            <span className="que-hacer-detalle">
+              {a.por_dia > 0
+                ? `Unas ${a.por_dia.toLocaleString("es")} al día`
+                : "Menos de 0,1 al día"}{" "}
+              · va a{" "}
+              {a.campo === "terminos_cercanos" ? "cercanos" : "similares"}
+            </span>
+            {anadir &&
+              (() => {
+                const hecho = anadidos.has(
+                  claveAnadido(fila.cargo_id, a.termino),
+                );
+                return (
+                  <button
+                    type="button"
+                    className="button secondary"
+                    disabled={ocupado || hecho}
+                    aria-label={`Añadir «${a.termino}» al cargo ${fila.cargo}`}
+                    onClick={() => anadir(fila, a)}
+                  >
+                    {hecho ? "Añadido" : "Añadir al cargo"}
+                  </button>
+                );
+              })()}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
 export function CoberturaPersonas({
   nombrePais,
+  onAnadir,
 }: {
   nombrePais: (codigo: string) => string;
+  onAnadir?: AnadirAlCargo;
 }) {
   const [datos, setDatos] = useState<Cobertura | null>(null);
   const [error, setError] = useState("");
+  const [anadidos, setAnadidos] = useState<Set<string>>(new Set());
+  const [ocupado, setOcupado] = useState(false);
+  const anadir = onAnadir
+    ? async (f: FilaCobertura, a: Ampliacion) => {
+        setOcupado(true);
+        try {
+          if (await onAnadir(f.cargo_id, a.termino, a.campo))
+            setAnadidos(
+              (s) => new Set([...s, claveAnadido(f.cargo_id, a.termino)]),
+            );
+        } finally {
+          setOcupado(false);
+        }
+      }
+    : undefined;
   useEffect(() => {
     api<Cobertura>("/cobertura")
       .then(setDatos)
@@ -508,6 +603,12 @@ export function CoberturaPersonas({
                           ))}
                         </ul>
                       )}
+                      <ParaQueLleguenMas
+                        fila={f}
+                        anadidos={anadidos}
+                        ocupado={ocupado}
+                        anadir={anadir}
+                      />
                     </td>
                   </tr>
                 ))}
