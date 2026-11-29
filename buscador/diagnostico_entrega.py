@@ -12,7 +12,8 @@ Además: cuántas esperan en «Por confirmar» para ese perfil (y por qué duda)
 alcanzan su meta (P-16.4); «capacidad»: le servirían pero no se comprobó su enlace por turno o tiempo; «sistema»: hay
 candidatas y se caen en un paso, que se nombra), cuántas «nuevas de hoy» tiene (vistas por primera vez en la última
 búsqueda y que pasan todo el embudo hasta «no recibida») y el conteo de repeticiones de la 12.15: pares
-(perfil, vacante) asignados más de una vez, por camino y por fecha.
+(perfil, vacante) asignados más de una vez, por camino y por fecha. Desde la P-19.1, las que pasan el lugar y no el
+idioma se parten en inglés, desconocido (sin idioma: casi siempre sin descripción) y otro, por perfil y por fuente.
 
 Usa las mismas reglas que la selección (`panel.afinidad.lugar` y `evaluar`, `panel.terminos.grado` con el cargo
 operativo de `panel.ejecutor.cargos_operativos`) y las lecturas de `panel/repositorio.py` (`paginar`, `recibidas`,
@@ -68,6 +69,18 @@ LUGARES = {"modalidad diferente": "modalidad", "país sin elegibilidad confirmad
            MOTIVO_SIN_CIUDAD: "sin_ciudad", MOTIVO_CIUDAD_SIN_CONFIRMAR: "ciudad_sin_confirmar",
            "oficina en otra ciudad": "otra_ciudad"}
 LUGAR_OTRO = "otro"
+
+# P-19.1: por qué no pasa el idioma (el de la vacante, no el del perfil). «desconocido» es el idioma vacío de
+# `buscador.etiquetas.idioma`: casi siempre un aviso sin descripción leída (LinkedIn sin ficha). «otro» es cualquier
+# otro idioma que el perfil no acepta (portugués, alemán… y el español para quien solo acepta inglés).
+IDIOMA_INGLES, IDIOMA_DESCONOCIDO, IDIOMA_OTRO = "idioma_ingles", "idioma_desconocido", "idioma_otro"
+IDIOMAS = (IDIOMA_INGLES, IDIOMA_DESCONOCIDO, IDIOMA_OTRO)
+
+
+def categoria_idioma(idioma):
+    """El grupo fijo del idioma de una vacante que el perfil no acepta."""
+    idioma = str(idioma or "").strip().lower()
+    return IDIOMA_DESCONOCIDO if not idioma else IDIOMA_INGLES if idioma == "en" else IDIOMA_OTRO
 
 # Familias de fuente (texto fijo; el nombre de cada portal se reduce a una de estas). El orden importa: Apify antes
 # que LinkedIn.
@@ -180,11 +193,14 @@ def leer_catalogo(pedir):
             if not d.get("duplicada_de") and d.get("tipo") != "post"]
 
 
-def embudo(del_cargo, p, fecha, recibidas_antes, asignadas_hoy, por_fuente=None, ahora=None, dia_busqueda=""):
+def embudo(del_cargo, p, fecha, recibidas_antes, asignadas_hoy, por_fuente=None, ahora=None, dia_busqueda="",
+           idioma_por_fuente=None):
     """Cuántas vacantes del cargo pasan cada paso para el perfil `p`. `por_fuente` (opcional) acumula lo mismo por
     familia de fuente y para las que trajo Apify. El cuarto valor son las «nuevas de hoy»: llegan hasta «no recibida»
-    y se vieron por primera vez el `dia_busqueda` (la fecha de la última búsqueda): el flujo diario del perfil."""
-    n, enlace, motivos_lugar = Counter(), Counter(), Counter()
+    y se vieron por primera vez el `dia_busqueda` (la fecha de la última búsqueda): el flujo diario del perfil.
+    El quinto (P-19.1), las que pasan el lugar y no el idioma, por grupo de `categoria_idioma`; `idioma_por_fuente`
+    (opcional) acumula lo mismo por familia de fuente."""
+    n, enlace, motivos_lugar, motivos_idioma = Counter(), Counter(), Counter(), Counter()
     nuevas = 0
 
     def paso(v, nombre):
@@ -202,6 +218,10 @@ def embudo(del_cargo, p, fecha, recibidas_antes, asignadas_hoy, por_fuente=None,
             continue
         paso(v, "lugar")
         if v.get("idioma") not in p.idiomas:
+            motivo = categoria_idioma(v.get("idioma"))
+            motivos_idioma[motivo] += 1
+            if idioma_por_fuente is not None:
+                idioma_por_fuente[v["_fuente"]][motivo] += 1
             continue
         paso(v, "idioma")
         if not evaluar(v, p, fecha)["compatible"]:
@@ -218,7 +238,8 @@ def embudo(del_cargo, p, fecha, recibidas_antes, asignadas_hoy, por_fuente=None,
         nuevas += bool(dia_busqueda) and v.get("_visto") == dia_busqueda
         if v["_ids"] & asignadas_hoy:
             paso(v, "asignada")
-    return {k: n.get(k, 0) for k in PASOS}, dict(enlace), dict(motivos_lugar), nuevas
+    return ({k: n.get(k, 0) for k in PASOS}, dict(enlace), dict(motivos_lugar), nuevas,
+            {k: motivos_idioma.get(k, 0) for k in IDIOMAS})
 
 
 def causa_de(pasos, enlace, objetivo, hoy_n):
@@ -274,8 +295,8 @@ def calcular(fecha, cfg, cargos, catalogo, ejecuciones, conteo, metas, recibidas
         for info in r.get("perfiles") or []:
             if isinstance(info, dict) and info.get("perfil_id"):
                 dudas[str(info["perfil_id"])][tipo_duda(r.get("motivo"))] += 1
-    por_fuente = defaultdict(Counter)
-    enlace_total, lugar_total = Counter(), Counter()
+    por_fuente, idioma_fuente = defaultdict(Counter), defaultdict(Counter)
+    enlace_total, lugar_total, idioma_total = Counter(), Counter(), Counter()
     filas = []  # (fila pública, datos solo para los totales: dirían la meta del perfil)
     for c in cfg.cargos:
         raw = cargos.get(str(c.id))
@@ -295,11 +316,14 @@ def calcular(fecha, cfg, cargos, catalogo, ejecuciones, conteo, metas, recibidas
             hoy_ids = {str(x) for x in asignadas_hoy.get(pid, ())}
             hoy_n = conteo.get((ultima, pid), 0) if ultima else 0
             antes = {str(x) for x in recibidas.get(pid, ())} - hoy_ids
-            pasos, enlace, lugares, nuevas = embudo(del_cargo, p, fecha, antes, hoy_ids,
-                                                    por_fuente if tipo == "cliente" else None, ahora, dia_busqueda)
-            if tipo == "cliente":
+            cliente = tipo == "cliente"
+            pasos, enlace, lugares, nuevas, idiomas = embudo(
+                del_cargo, p, fecha, antes, hoy_ids, por_fuente if cliente else None, ahora, dia_busqueda,
+                idioma_fuente if cliente else None)
+            if cliente:
                 enlace_total.update(enlace)
                 lugar_total.update(lugares)
+                idioma_total.update(idiomas)
             causa, freno = causa_de(pasos, enlace, meta, hoy_n) if ultima else (CAUSA_SIN_DATOS, "")
             numeros = [n for n, _ in serie]
             filas.append(({
@@ -311,6 +335,7 @@ def calcular(fecha, cfg, cargos, catalogo, ejecuciones, conteo, metas, recibidas
                 "dias_bajo_meta": sum(1 for n, m in serie if n < m),
                 "hoy": hoy_n, "cumple_meta_hoy": hoy_n >= meta,
                 "embudo": pasos, "nuevas_hoy": nuevas, "enlace_sin_comprobar": enlace, "lugar_motivos": lugares,
+                "idioma_motivos": idiomas,
                 "por_confirmar": {"total": sum(dudas[pid].values()), **{k: dudas[pid].get(k, 0) for k in DUDAS}},
                 "causa": causa, "paso": freno,
             }, {"grupo": grupo_de(p), "faltan": max(0, meta - hoy_n),
@@ -364,6 +389,9 @@ def calcular(fecha, cfg, cargos, catalogo, ejecuciones, conteo, metas, recibidas
         "apify": {p: apify.get(p, 0) for p in PASOS},
         "enlace_sin_comprobar": {k: enlace_total.get(k, 0) for k in ENLACES},
         "lugar_motivos": dict(sorted(lugar_total.items(), key=lambda x: -x[1])),
+        "idioma_motivos": {k: idioma_total.get(k, 0) for k in IDIOMAS},
+        "idioma_por_fuente": {k: {i: idioma_fuente[k].get(i, 0) for i in IDIOMAS}
+                              for k in FUENTES if k in idioma_fuente},
         "por_confirmar": {"pendientes": len(revisiones), "por_antiguedad_dias": {k: edades.get(k, 0)
                                                                                for k in ("0_2", "3_7", "8_o_mas")},
                           **{k: sum(d.get(k, 0) for d in dudas.values()) for k in DUDAS}},
@@ -451,7 +479,8 @@ from panel.medir_confirmar import CLAVES as _CLAVES_CONFIRMAR  # noqa: E402 - P-
 
 # ── Lista blanca de lo que sale ────────────────────────────────────────────────────────────────────────────────────
 CLAVES = frozenset({
-    *PASOS, *ENLACES, *FUENTES, *GRUPOS, *DUDAS, *set(LUGARES.values()), LUGAR_OTRO,
+    *PASOS, *ENLACES, *FUENTES, *GRUPOS, *DUDAS, *set(LUGARES.values()), LUGAR_OTRO, *IDIOMAS, "idioma_motivos",
+    "idioma_por_fuente",
     "fecha", "ultima_busqueda", "busquedas_en_ventana", "dias_ventana", "catalogo_activo", "totales", "perfiles",
     "comunidad", "en_0_algun_dia", "bajo_5_de_media", "estables_en_meta", "cumplen_hoy", "sin_datos", "faltan_hoy",
     "causas", "causa", "paso", "deficit_medio_14d", "grupos", "media", "por_fuente", "apify",
@@ -509,10 +538,11 @@ def resumen_md(r):
         "",
         "### Por perfil",
         _tabla(["perfil", "tipo", "días", "media", "mín", "en 0", "<5", "<meta", "hoy", *PASOS, "nuevas hoy",
-                "sin comprobar", "por confirmar", "causa", "paso"],
+                "no pasan idioma (inglés/desconocido/otro)", "sin comprobar", "por confirmar", "causa", "paso"],
                [(f["indice"], f["tipo"], f["dias_medidos"], "—" if f["media"] is None else f["media"],
                  "—" if f["minimo"] is None else f["minimo"], f["dias_en_0"], f["dias_bajo_5"], f["dias_bajo_meta"],
                  f["hoy"], *(f["embudo"][p] for p in PASOS), f["nuevas_hoy"],
+                 "/".join(str(f["idioma_motivos"][k]) for k in IDIOMAS),
                  " ".join(f"{k}:{v}" for k, v in f["enlace_sin_comprobar"].items()) or "—",
                  f["por_confirmar"]["total"], f["causa"], f["paso"] or "—") for f in r["perfiles"]]),
         "",
@@ -527,6 +557,11 @@ def resumen_md(r):
         "",
         "Enlace sin comprobar: " + ", ".join(f"{k} {v}" for k, v in r["enlace_sin_comprobar"].items())
         + " · Lugar (primer motivo): " + (", ".join(f"{k} {v}" for k, v in r["lugar_motivos"].items()) or "—"),
+        "",
+        "No pasan el idioma (pares perfil-vacante de clientes que sí pasan el lugar): "
+        + ", ".join(f"{k} {v}" for k, v in r["idioma_motivos"].items()) + " · por fuente (inglés/desconocido/otro): "
+        + ("; ".join(f"{k} " + "/".join(str(v[i]) for i in IDIOMAS) for k, v in r["idioma_por_fuente"].items()
+                     if any(v.values())) or "—"),
         "",
         "«Por confirmar» pendientes: " + str(r["por_confirmar"]["pendientes"]) + " · por antigüedad (días): "
         + ", ".join(f"{k} {v}" for k, v in r["por_confirmar"]["por_antiguedad_dias"].items())

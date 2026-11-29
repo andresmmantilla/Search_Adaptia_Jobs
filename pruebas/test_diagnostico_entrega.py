@@ -42,6 +42,8 @@ CATALOGO = [
     fila(9, estado="rechazada", motivo="página general sin vacante", fuente="LinkedIn (Apify)"),
     fila(10, comprobada_en="2026-11-25T08:00:00+00:00"),            # comprobada hace 3 días: ya no vale
     fila(11, estado="pendiente", motivo="sin comprobación directa", fuente="Indeed"),
+    fila(12, idioma="", fuente="LinkedIn"),                           # sin idioma (sin descripción leída)
+    fila(13, idioma="pt"),                                            # otro idioma
 ]
 
 
@@ -64,16 +66,33 @@ def test_embudo_cuenta_cada_paso_con_las_reglas_de_la_seleccion():
     cargo = _cargos(cfg)[str(p.cargo_id)]
     catalogo = [de._vacante(f) for f in CATALOGO]
     del_cargo = [v for v in catalogo if grado(v["titulo"], cargo, cercanos=True)[0]]
-    por_fuente = defaultdict(Counter)
-    pasos, enlace, lugares, nuevas = de.embudo(del_cargo, p, FECHA, {"v2"}, {"v1"}, por_fuente, AHORA, FECHA)
-    assert pasos == {"cargo": 10, "lugar": 9, "idioma": 8, "requisitos": 7, "enlace": 2, "no_recibida": 1,
+    por_fuente, idioma_fuente = defaultdict(Counter), defaultdict(Counter)
+    pasos, enlace, lugares, nuevas, idiomas = de.embudo(del_cargo, p, FECHA, {"v2"}, {"v1"}, por_fuente, AHORA, FECHA,
+                                                        idioma_fuente)
+    assert pasos == {"cargo": 12, "lugar": 11, "idioma": 8, "requisitos": 7, "enlace": 2, "no_recibida": 1,
                      "asignada": 1}
     assert enlace == {"sin_turno": 1, "bloqueo": 1, "rechazada": 1, "vencida": 1, "solo_vista": 1}
     assert lugares == {"modalidad": 1}
+    # P-19.1: lo que pasa el lugar y no el idioma, partido (suma lugar - idioma)
+    assert idiomas == {"idioma_ingles": 1, "idioma_desconocido": 1, "idioma_otro": 1}
+    assert sum(idiomas.values()) == pasos["lugar"] - pasos["idioma"]
+    assert idioma_fuente["LinkedIn"] == {"idioma_desconocido": 1}
+    assert idioma_fuente["Computrabajo"] == {"idioma_ingles": 1, "idioma_otro": 1}
     assert nuevas == 1  # v1: vista por primera vez el día de la búsqueda y no recibida antes
     assert de.embudo(del_cargo, p, FECHA, {"v2"}, {"v1"}, None, AHORA)[3] == 0  # sin fecha de búsqueda no se cuenta
     assert por_fuente["_apify"]["cargo"] == 1 and por_fuente["_apify"]["enlace"] == 0
     assert por_fuente["Computrabajo"]["asignada"] == 1
+
+
+def test_categoria_idioma():
+    assert de.categoria_idioma("en") == "idioma_ingles" and de.categoria_idioma(" EN ") == "idioma_ingles"
+    assert de.categoria_idioma("") == de.categoria_idioma(None) == "idioma_desconocido"
+    assert de.categoria_idioma("pt") == de.categoria_idioma("es") == "idioma_otro"  # «es» para quien solo acepta inglés
+    perfil_en = _cfg().perfiles[0].model_copy(update={"idiomas": ["en"]})
+    cargo = _cargos(_cfg())[str(perfil_en.cargo_id)]
+    del_cargo = [v for v in (de._vacante(f) for f in CATALOGO) if grado(v["titulo"], cargo, cercanos=True)[0]]
+    idiomas = de.embudo(del_cargo, perfil_en, FECHA, set(), set(), None, AHORA)[4]
+    assert idiomas == {"idioma_ingles": 0, "idioma_desconocido": 1, "idioma_otro": 9}
 
 
 def test_causa_es_el_primer_paso_bajo_la_meta():
@@ -117,7 +136,13 @@ def test_calcular_mide_14_dias_y_ordena_de_quien_menos_recibe():
     assert primero["dias_bajo_5"] == 3 and primero["dias_bajo_meta"] == 3 and primero["hoy"] == 1
     assert primero["embudo"]["asignada"] == 1 and primero["nuevas_hoy"] == 1
     assert r["totales"]["nuevas_hoy"] == 3  # v1 es nueva para los 3 perfiles de clientes con ese cargo
-    assert (primero["causa"], primero["paso"]) == ("sistema", "lugar")  # 10 del cargo, 9 pasan el lugar (meta 10)
+    assert (primero["causa"], primero["paso"]) == ("sistema", "idioma")  # 11 pasan el lugar, 8 el idioma (meta 10)
+    assert primero["idioma_motivos"] == {"idioma_ingles": 1, "idioma_desconocido": 1, "idioma_otro": 1}
+    # P-19.1: totales y por fuente, solo de los 3 perfiles de clientes (la Comunidad no suma)
+    assert r["idioma_motivos"] == {"idioma_ingles": 3, "idioma_desconocido": 3, "idioma_otro": 3}
+    assert r["idioma_por_fuente"] == {"LinkedIn": {"idioma_ingles": 0, "idioma_desconocido": 3, "idioma_otro": 0},
+                                      "Computrabajo": {"idioma_ingles": 3, "idioma_desconocido": 0, "idioma_otro": 3}}
+    assert "idioma_desconocido 3" in de.resumen_md({**r, "repeticiones": {"disponible": False}})
     assert primero["por_confirmar"] == {"total": 2, "ubicacion": 1, "funciones": 1, "otro_oficio": 0}
     estable = next(f for f in r["perfiles"] if f["media"] == 11.0)
     assert estable["causa"] == "cumple" and estable["dias_bajo_meta"] == 0 and 99 not in estable["por_dia"]
