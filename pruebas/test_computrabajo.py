@@ -190,3 +190,76 @@ def test_busqueda_remota_pide_la_ruta_en_remoto_y_marca_remoto():
     vacantes, _, _ = bodega.limpiar([], crudas, "2026-11-12", 30, set(), set())
     v = next(x for x in vacantes if x["empresa"] == "Empresa Remota SAS")
     assert v["modalidad"] == "remoto" and v["paises"] == ["CO"]
+
+
+# ── P-19.3: rotación que cubre cada combinación cargo × país × modalidad ─────────────────────────────────────────────
+def _con_personas(personas, funcion):
+    from buscador import cobertura
+    cobertura.configurar_personas(personas)
+    try:
+        return funcion()
+    finally:
+        cobertura.configurar_personas()
+
+
+def _noches(familia, personas, dias, presupuesto, cliente_clase=None):
+    """Búsquedas por noche (lugares) durante `dias` noches seguidas, con el mismo estado y sin red."""
+    estado, por_noche = {}, []
+    for d in range(dias):
+        hoy = f"2026-11-{10 + d:02d}"
+        cliente = (cliente_clase or ClienteVacio)()
+        _con_personas(personas, lambda c=cliente, h=hoy: ct.buscar(c, [familia], [("CO", "Colombia"), ("MX", "México")],
+                                                                   estado, presupuesto, hoy=h, max_fichas=0))
+        por_noche.append({k for k, v in estado.items() if "#" not in k and not k.startswith("~") and v == hoy})
+    return por_noche
+
+
+class ClienteVacio(Cliente):
+    def get(self, url, params=None):
+        self.pedidas.append(url)
+        return Respuesta("")
+
+
+def test_combinacion_secundaria_no_se_queda_sin_buscar():
+    # Una persona vive en CO (lugares principales: CO y su remoto) y también acepta MX. Con 2 búsquedas por noche, antes
+    # el reparto repetía cada noche sus principales y «MX» no se buscaba nunca (hasta 28 días sin buscar en la medición).
+    f = _familia(lugares=[("REMOTO_CO", {}), ("MX", {})])
+    persona = {"familia": "cargo:dev", "perfil": "p1", "lugares": ["CO", "REMOTO_CO", "MX"], "peso": 10, "corto": False,
+               "principales": ["CO", "REMOTO_CO"], "idiomas": ["es", "en"]}
+    noches = _noches(f, [persona], 7, 2)
+    todas = {"cargo:dev@CO", "cargo:dev@CO:REMOTO", "cargo:dev@MX"}
+    assert all(len(n) == 2 for n in noches)  # el tope de búsquedas por noche no sube
+    for ventana in range(len(noches) - ct.DIAS_SIN_BUSCAR + 1):
+        buscadas = set().union(*noches[ventana:ventana + ct.DIAS_SIN_BUSCAR])
+        assert buscadas == todas, f"ventana {ventana}: faltan {todas - buscadas}"
+
+
+def test_la_vencida_de_quien_va_corto_va_antes_que_otra_igual_de_vieja():
+    f = _familia(paises_objetivo=["CO", "MX"], lugares=[("CO", {}), ("MX", {})])
+    personas = [{"familia": "cargo:dev", "perfil": "p1", "lugares": ["CO", "MX"], "peso": 10, "corto": False,
+                 "principales": [], "idiomas": ["es", "en"]}]
+    from buscador import cobertura
+    combos = ct.combinaciones([f], {})
+    estado = {"cargo:dev@CO": "2026-11-01", "cargo:dev@MX": "2026-11-01"}
+    cobertura.configurar_primero({"cargo:dev": {"MX"}})
+    try:
+        orden = _con_personas(personas, lambda: [c[2] for c in ct.vencidas_primero(combos, estado, "2026-11-12")])
+    finally:
+        cobertura.configurar_primero()
+    assert orden == ["MX", "CO"]
+    # Lo buscado hace menos de DIAS_SIN_BUSCAR no se adelanta; sin personas (modo heredado) nada cambia.
+    reciente = {"cargo:dev@CO": "2026-11-11", "cargo:dev@MX": "2026-11-11"}
+    assert _con_personas(personas, lambda: ct.vencidas_primero(combos, reciente, "2026-11-12")) == combos
+    assert ct.vencidas_primero(combos, estado, "2026-11-12") == combos
+
+
+def test_un_bloqueo_sin_leer_nada_no_cuenta_como_busqueda_hecha():
+    class Cae(Cliente):
+        def get(self, url, params=None):
+            self.pedidas.append(url)
+            return Respuesta("", 429 if "/co." in url or "co.computrabajo" in url else 200)
+
+    f = _familia(paises_objetivo=["CO", "MX"], lugares=[("MX", {})])
+    estado = {}
+    ct.buscar(Cae(), [f], [("CO", "Colombia"), ("MX", "México")], estado, 5, hoy="2026-11-12", max_fichas=0)
+    assert "cargo:dev@CO" not in estado and estado["cargo:dev@MX"] == "2026-11-12"  # CO sigue pendiente

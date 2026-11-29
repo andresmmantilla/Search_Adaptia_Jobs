@@ -15,6 +15,13 @@ from datetime import date, datetime, timedelta, timezone
 from buscador import cobertura
 
 POR_PAGINA = 20  # avisos por página de la búsqueda
+# P-19.3: una combinación (cargo × país × modalidad) que le sirve a alguien y lleva este número de días sin buscarse pasa
+# al frente de la noche, sin subir el tope de búsquedas. Con el escenario de `docs/HISTORIAL_CAMBIOS.md` (≈130–160
+# combinaciones útiles, 90 páginas por noche y entre 1 y 2 páginas por combinación) alcanzan unas 45–90 combinaciones
+# por noche: se recorren todas en 2 a 4 días.
+DIAS_SIN_BUSCAR = 3
+NUNCA = 10 ** 4  # edad de una combinación que jamás se buscó
+BLOQUEO = (403, 429)
 
 NOMBRE = "Computrabajo"
 SITIOS = {"AR": "ar", "BO": "bo", "CL": "cl", "CO": "co", "CR": "cr", "DO": "do", "EC": "ec", "GT": "gt", "HN": "hn",
@@ -138,6 +145,32 @@ def combinaciones(mapa, nombres):
     return salida
 
 
+def edad(combinacion, estado, hoy):
+    """Días desde la última vez que se buscó la combinación (`NUNCA` si jamás)."""
+    ultima = estado.get(f"{combinacion[0]}@{combinacion[2]}")
+    try:
+        return (date.fromisoformat(hoy) - date.fromisoformat(ultima)).days
+    except (TypeError, ValueError):
+        return NUNCA
+
+
+def vencidas_primero(todas, estado, hoy, dias=DIAS_SIN_BUSCAR):
+    """P-19.3: el reparto por persona (`cobertura.repartir`) pone siempre al frente los lugares principales de cada
+    persona, así que una combinación secundaria (otro país, el turno remoto o el de nombres en español) podía no
+    buscarse nunca. Aquí las que sirven a alguien y llevan `dias` o más sin buscarse van primero, las más viejas antes
+    (quien va corto cuenta como si llevara `dias` días más); el resto sigue en el orden del reparto. Solo cambia el
+    orden: el tope de búsquedas es el mismo. En «Buscar ahora» (contrato v47) y sin personas (modo heredado) no cambia."""
+    if cobertura.modo_faltantes():
+        return todas
+    servidas = {id(c) for lista in cobertura.de_personas(todas).values() for c in lista}
+    vencidas = [c for c in todas if id(c) in servidas and edad(c, estado, hoy) >= dias]
+    if not vencidas:
+        return todas
+    vencidas.sort(key=lambda c: -(edad(c, estado, hoy) + (dias if cobertura.va_primero(c[0], c[2]) else 0)))
+    ids = {id(c) for c in vencidas}
+    return vencidas + [c for c in todas if id(c) not in ids]
+
+
 def buscar(cliente, mapa, paises_activos, estado, presupuesto, hoy=None, max_fichas=120, reloj=time.monotonic,
            limite_segundos=None, prioritarias=(), max_paginas=2, desfase_terminos=0):
     """Recorre (familia, país) menos recientes hasta gastar el presupuesto de páginas y lee las fichas.
@@ -146,7 +179,7 @@ def buscar(cliente, mapa, paises_activos, estado, presupuesto, hoy=None, max_fic
     inicio = reloj()
     nombres = dict(paises_activos)
     todas = combinaciones(mapa, nombres)
-    todas = cobertura.repartir(todas, estado, hoy, prioritarias)
+    todas = vencidas_primero(cobertura.repartir(todas, estado, hoy, prioritarias), estado, hoy)
     avisos, vistos = [], set()
     hechas = fallidas = seguidas = 0
     busquedas_remoto = avisos_remoto = 0
@@ -159,6 +192,7 @@ def buscar(cliente, mapa, paises_activos, estado, presupuesto, hoy=None, max_fic
             continue
         consulta = b.terminos[0]
         sitio = SITIOS[codigo]
+        leida = bloqueada = False
         en_remoto = lugar.endswith(REMOTO)
         ruta = f"/trabajo-de-{slug(consulta)}" + ("-en-remoto" if en_remoto else "")
         for pagina in range(b.desde + 1, b.desde + max_paginas + 1):  # en Computrabajo las páginas empiezan en 1
@@ -172,8 +206,10 @@ def buscar(cliente, mapa, paises_activos, estado, presupuesto, hoy=None, max_fic
             if r is None or r.status_code != 200:
                 fallidas += 1
                 seguidas += 1
+                bloqueada = r is None or r.status_code in BLOQUEO or r.status_code >= 500
                 break
             seguidas = 0
+            leida = True
             filas = tarjetas(r.text, sitio)
             for f in filas:
                 if f["id"] not in vistos:
@@ -185,7 +221,8 @@ def buscar(cliente, mapa, paises_activos, estado, presupuesto, hoy=None, max_fic
             cobertura.anotar_paginas(estado, b, hoy, pagina, len(filas) < POR_PAGINA)
             if len(filas) < POR_PAGINA:
                 break
-        cobertura.anotar_hecha(estado, b, hoy)
+        if leida or not bloqueada:  # P-19.3: un bloqueo o una caída sin leer nada no cuenta como búsqueda hecha
+            cobertura.anotar_hecha(estado, b, hoy)
     # Contrato v49: solo se lee la ficha de un aviso cuyo título es de un cargo buscado (los demás se descartan después
     # por «sin familia» y gastaban las fichas: el 25 nov quedaron 554 de 739 avisos guardados sin descripción), y
     # primero las de cargos con personas cortas en ese país.
