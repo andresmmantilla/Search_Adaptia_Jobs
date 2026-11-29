@@ -65,7 +65,7 @@ refuerzo:
 # - ritmo_diario_usd: lo que se puede reservar por día. 0,16 = 5/31: los USD 5 alcanzan el mes entero, aunque tenga
 #   31 días y aunque el ciclo de Apify no empiece el día 1 (31 × 0,16 = 4,96). Con Starter: 0,61 (19/31).
 # - posts_rescate: TOPE de posts por corrida. Lo que se pide es lo que cabe en el ritmo del día: (0,16 − 0,01) / 0,002
-#   = 75 posts con la cuenta gratis (≈ USD 2 por 1.000 posts + 0,01 de margen); con Starter, 300. No hay que tocarlo.
+#   = 75 posts con la cuenta gratis (69 con 12 consultas: cada una vacía cobra 0,001) (≈ USD 2 por 1.000 posts + 0,01 de margen); con Starter, 300. No hay que tocarlo.
 # - build_publicaciones: build fijado del actor de posts ("" = la que Apify tenga por defecto). Cambiarlo solo tras probar otra.
 # - posts_consultas: consultas por corrida (cargo + idioma del perfil, sin país; «remote» solo en inglés: P-19.6); cada una trae
 #   hasta posts ÷ consultas (75 ÷ 12 = 6).

@@ -464,7 +464,10 @@ def medicion_posts(items, consultas, ejecucion):
     if en_dataset is not None:
         salida["posts_dataset"] = en_dataset
     vistas = {str(i["query"].get("search") or "") for i in leidos if isinstance(i.get("query"), dict)} - {""}
-    if vistas and (en_dataset is None or en_dataset <= len(leidos)):
+    todo_leido = en_dataset is None or en_dataset <= len(leidos)
+    if isinstance(items, list) and not leidos and en_dataset == 0:  # todas vacías: cada consulta se cobra
+        vistas, todo_leido = {""}, True
+    if vistas and todo_leido:
         pedidas = set(consultas)
         salida["consultas_sin_resultados"] = len(pedidas - vistas)
         salida["usd_eventos"] = eventos_posts(en_dataset if en_dataset is not None else len(leidos),
@@ -543,7 +546,7 @@ def buscar_posts(cliente, actor, consultas, familias_validas, hoy, maximo=30, to
     # `posts_rescate` sirve con la cuenta gratis y con Starter, sin tocarlo. Apify nunca cobra más que `cargo`.
     maximo = posts_que_caben(cargo, maximo, len(consultas))
     items, ejecucion = ejecutar(cliente, actor, entrada(actor, consultas, max(1, maximo // len(consultas)), hoy), token,
-                                cargo, max_items=maximo, build=build, limite_segundos=180)
+                                cargo, max_items=maximo, build=build, limite_segundos=180, contar=True)
     if ejecucion.get("credito_agotado"):
         return [], [], _sin_credito(control_gasto, ejecucion)
     if ejecucion.get("error"):

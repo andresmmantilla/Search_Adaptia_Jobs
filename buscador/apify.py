@@ -114,7 +114,7 @@ class Presupuesto(Control):
 
 
 def ejecutar(cliente, actor, entrada, token, max_usd, max_items=20, build=None, limite_segundos=180,
-             reloj=time.monotonic, esperar=time.sleep):
+             reloj=time.monotonic, esperar=time.sleep, contar=False):
     inicio = reloj()
     cabeceras = {"Authorization": f"Bearer {token}"}
     params = {"maxTotalChargeUsd": max_usd, "waitForFinish": 30, "timeout": max(1, int(limite_segundos))}
@@ -156,11 +156,11 @@ def ejecutar(cliente, actor, entrada, token, max_usd, max_items=20, build=None, 
     items = cliente.json(f"{API}/datasets/{dataset}/items?clean=true&format=json&limit={max_items}",
                          headers=cabeceras, pausar=False)
     # P-20.4: lo que el dataset trae de verdad (se cobra todo, no solo lo leido con `limit`); si no se sabe, se omite.
-    info = cliente.json(f"{API}/datasets/{dataset}", headers=cabeceras, pausar=False)
+    info = cliente.json(f"{API}/datasets/{dataset}", headers=cabeceras, pausar=False) if contar else None
     datos = info.get("data") if isinstance(info, dict) else None
     cuenta = datos.get("itemCount") if isinstance(datos, dict) else None
     if isinstance(cuenta, int) and not isinstance(cuenta, bool):
-        stats["items_dataset"] = cuenta
+        stats["items_dataset"] = max(cuenta, len(items)) if isinstance(items, list) else cuenta
     if not isinstance(items, list):
         return [], dict(stats, error="No se pudo leer el dataset; se conserva la reserva")
     return items, stats

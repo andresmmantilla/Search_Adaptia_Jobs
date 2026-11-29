@@ -264,3 +264,12 @@ def test_la_medicion_guarda_los_posts_del_dataset_y_las_consultas_vacias():
     assert stats["posts_dataset"] == 2 and stats["consultas_sin_resultados"] == 1
     assert stats["usd_eventos"] == round(2 * 0.002 + 0.001, 6)
     assert "usd_reportado" in stats
+
+
+def test_todas_las_consultas_vacias_se_miden():
+    class Cliente(ClientePosts):
+        def json(self, url, **k):
+            return {"data": {"itemCount": 0}} if url.endswith("/datasets/d") else []
+    _, _, stats = pa.buscar_posts(Cliente([]), ACTOR, ["a", "b", "c"], VALIDAS, hoy(), token="t",
+                                  control_gasto=apify.Presupuesto({}, hoy()))
+    assert stats["posts_dataset"] == 0 and stats["consultas_sin_resultados"] == 3 and stats["usd_eventos"] == 0.003
