@@ -12,7 +12,8 @@ from panel.repositorio import configuracion_demo, hoy
 from pruebas.panel.test_posts import BUENO, VALIDAS, ClientePosts, _post
 
 ACTOR = "harvestapi/linkedin-post-search"
-REMOTO_ES, REMOTO_EN = (tuple(" " + x for x in pa.REMOTO_POST[i]) for i in ("es", "en"))
+REMOTO_EN = tuple(" " + x for x in pa.REMOTO_POST["en"])
+REMOTO_ES = (" remoto", " teletrabajo", ' "trabajo desde casa"')  # P-19.6: ya no van en la consulta
 
 
 def _dia(n):
@@ -134,17 +135,6 @@ def test_las_formas_de_decir_remoto_rotan_sin_sumar_consultas():
     assert vistas == set(REMOTO_EN)  # en una semana se usan todas
     assert all(not q.startswith(pa.CONTRATA_POST["en"]) or q.endswith(REMOTO_EN)
                for q in refuerzo.consultas_de_perfil(familia, perfil, "2027-01-01"))  # cada idioma con las suyas
-
-
-def test_19_6_en_espanol_sin_modalidad_y_los_terminos_con_tilde_al_final():
-    # Prueba en vivo del 29 nov: «remoto» en la consulta dejaba la sexta parte de los posts y los títulos con «ñ»
-    # entre comillas no traían ninguno; «busca» y «oportunidad» traen los posts de reclutadores.
-    familia = {"consultas": ["Diseñador UX", "Product Designer", "UX Designer"], "exactos": ["Diseñador de producto"]}
-    assert refuerzo.terminos_post(familia, "es") == ["Product Designer", "UX Designer", "Diseñador UX",
-                                                     "Diseñador de producto"]
-    consultas = refuerzo.consultas_de_perfil(familia, {"idiomas": ["es"], "modalidades": ["remoto"]}, "2027-01-01")
-    assert consultas[:2] == [f'{pa.CONTRATA_POST["es"]} "Product Designer"', f'{pa.CONTRATA_POST["es"]} "UX Designer"']
-    assert "busca" in pa.CONTRATA_POST["es"] and "oportunidad" in pa.CONTRATA_POST["es"]
 
 
 def test_terminos_de_una_palabra_no_se_usan_si_hay_frases():

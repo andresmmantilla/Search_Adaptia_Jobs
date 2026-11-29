@@ -29,16 +29,20 @@ CONTRATA = re.compile(r"\b(hiring|we.?re hiring|we are hiring|now hiring|join ou
                       r"contratando|buscamos|estamos buscando|estamos en busqueda|se busca|oportunidad laboral|"
                       r"oferta laboral|unete|sumate|postulate|postula|envia tu cv|envianos tu cv|send your cv|"
                       r"send me your cv|dm me|busca|esta buscando|en busqueda de (?:un|una|un/a)|nueva vacante|"
-                      r"oportunidad (?:100 ?% )?remota|posicion (?:abierta|remota))\b")
+                      r"oportunidad (?:100 )?remota|posicion (?:abierta|remota))\b")  # «100%» queda «100» al normalizar
 # P-19.6: «me encuentro en búsqueda de un UX Designer» es un reclutador; solo es quien busca empleo si lo que busca es
-# empleo, trabajo u oportunidades. Y quien busca proveedores o agencias no ofrece un empleo.
-RUIDO = re.compile(r"\b(open ?to ?work|opentowork|busco empleo|busco trabajo|estoy buscando (?:empleo|trabajo|"
-                   r"nuevas oportunidades|una nueva oportunidad|mi (?:proximo|siguiente) (?:reto|desafio|empleo|trabajo))|"
-                   r"(?:me encuentro|estoy) (?:buscando|en busqueda)(?: activa)?(?: de)? (?:(?:un |una )?"
-                   r"(?:nuevo |nueva |nuevos |nuevas )?(?:empleo|trabajo|oportunidad|oportunidades|reto|retos|desafio|"
-                   r"desafios)|mi (?:proximo|siguiente))|"
+# empleo, trabajo, una oportunidad o un rol (en primera o tercera persona: «Ana busca trabajo», «busco un nuevo rol
+# como…»). Tampoco ofrece un empleo quien busca proveedores o agencias, ni los consejos («¿qué busca un reclutador…?»)
+# ni quien ofrece sus servicios («¿tu empresa busca un…?»).
+_OBJETO_EMPLEO = (r"(?:un |una )?(?:nuevo |nueva |nuevos |nuevas )?(?:empleo|trabajo|oportunidad|oportunidades|reto|"
+                  r"retos|desafio|desafios|rol|puesto|posicion|cargo|vacante)")
+RUIDO = re.compile(r"\b(open ?to ?work|opentowork|"
+                   rf"(?:busco|busca|estoy buscando|me encuentro buscando|(?:me encuentro|estoy) en busqueda"
+                   rf"(?: activa)?(?: de)?) {_OBJETO_EMPLEO}|"
+                   r"(?:estoy buscando|me encuentro buscando|en busqueda de) mi (?:proximo|siguiente)|"
                    r"en busqueda (?:activa )?de (?:empleo|trabajo|nuevas oportunidades|una nueva oportunidad)|"
                    r"(?:buscando|buscamos|busqueda de) (?:proveedores|empresas o pymes|agencias)|"
+                   r"que busca(?:n)? (?:un|los|las) reclutador|tu empresa (?:busca|necesita)|"
                    r"disponible para (?:nuevos? )?(?:proyectos|oportunidades|trabajar|empleo)|"
                    r"i.?m looking for (?:a new|my next|new opportunities|a job|work)|looking for my next|"
                    r"i.?m (?:currently )?(?:open|available) (?:to|for) (?:new )?(?:opportunities|roles|work)|"
@@ -184,7 +188,7 @@ def empresa_de(item):
 
 
 # P-19.6: cuando quien publica es una persona sin «at/en <Empresa>» en su titular, la empresa puede estar en el propio
-# texto: «Contra está buscando…», «Valis busca un…», «En Bord seguimos creciendo…», «Nueva vacante en Think Us». Solo
+# texto: «Acme está buscando…», «Acme busca un…», «En Acme seguimos creciendo…», «Nueva vacante en Acme». Solo
 # nombres con mayúscula inicial justo antes o después de esas frases; nada se deduce.
 _NOMBRE = r"((?:[A-Z0-9][\w&.'’-]*)(?: (?:de |& )?[A-Z0-9][\w&.'’-]*){0,3})"
 _EMPRESA_TEXTO = [re.compile(p) for p in (
@@ -204,8 +208,11 @@ def empresa_en_texto(texto):
     """Empresa que el post nombra como la que contrata ('' si no se sabe)."""
     for patron in _EMPRESA_TEXTO:
         for m in patron.finditer(texto or ""):
-            nombre = m.group(1).strip(" .,-–")
-            primera = normalizar.texto(nombre.split()[0]) if nombre else ""
+            palabras = m.group(1).strip(" .,-–").split()
+            while len(palabras) > 1 and normalizar.texto(palabras[0]) in _NO_EMPRESA:  # «Hoy Acme busca…» → Acme
+                palabras = palabras[1:]
+            nombre = " ".join(palabras)
+            primera = normalizar.texto(palabras[0]) if palabras else ""
             if (1 < len(nombre) <= 40 and primera not in _NO_EMPRESA
                     and not paises.paises_en_texto(normalizar.texto(nombre))):
                 return nombre
@@ -213,15 +220,32 @@ def empresa_en_texto(texto):
 
 
 # P-19.6: un post con 4 o más líneas de lista que son cargos («• Product Designer», «1. Senior Data Engineer») es una
-# lista de vacantes de un tablero o un agregador, no la vacante de una empresa (aunque no traiga enlaces).
-_LINEA_CARGO = re.compile(r"(?im)^\s*(?:[•·▪●◦*\-–]|\d{1,2}[.)])\s*[^\n]{0,45}?\b(?:designer|developer|engineer|manager|"
-                          r"specialist|analyst|coordinator|associate|assistant|representative|dise[nñ]ador\w*|"
-                          r"desarrollador\w*|ingenier[oa]s?|analista|especialista|coordinador\w*|gerente|asistente|"
+# lista de vacantes de un tablero o un agregador, no la vacante de una empresa (aunque no traiga enlaces). Una línea
+# de tareas no cuenta: empieza con un verbo («• Colaborar con el Product Manager», «• Work with engineers») o nombra
+# el oficio en plural («desarrolladores»).
+_LINEA_CARGO = re.compile(r"(?im)^[ \t]*(?:[•·▪●◦*\-–]|\d{1,2}[.)])[ \t]*"
+                          r"(?![a-záéíóúñ]+(?:ar|ir)\b|(?:hacer|tener|mantener|conocer|proponer|ser|aprender|entender|"
+                          r"establecer|promover|resolver|atender|ofrecer|fortalecer|leer|vender|"
+                          r"work|collaborate|partner|support|report|mentor|help|manage|lead|drive|build|own|design|"
+                          r"create)\b)"
+                          r"[^\n]{0,35}?\b(?:designer|developer|engineer|manager|specialist|analyst|coordinator|"
+                          r"associate|assistant|representative|dise[nñ]ador(?:/?a)?|desarrollador(?:/?a)?|"
+                          r"ingenier[oa]|analista|especialista|coordinador(?:/?a)?|gerente|asistente|"
                           r"ejecutiv[oa])\b[^\n]{0,45}$")
 
 
+MIN_LINEAS_LISTA = 4
+
+
 def lista_de_cargos(texto):
-    return len(_LINEA_CARGO.findall(texto or "")) >= 4
+    return len(_LINEA_CARGO.findall(texto or "")) >= MIN_LINEAS_LISTA
+
+
+def _frase_de_oficio(frase):
+    """P-19.6: una sigla sola («ux/ui», «ui ux») no nombra el cargo en un post: aparece también como habilidad en posts
+    de otros oficios («Frontend Developer… UX/UI»). Hace falta una palabra de 3 letras o más («designer»; «SAP MM» sí
+    vale)."""
+    return any(len(w) > 2 for w in re.split(r"[ /]", frase))
 
 
 def cargo_de(texto, familias_validas):
@@ -231,10 +255,8 @@ def cargo_de(texto, familias_validas):
         if fam["id"] not in familias_validas:
             continue
         for grado in ("exacto", "similar"):
-            # P-19.6: una sigla sola («ux/ui», «ui ux») no nombra el cargo en un post: aparece también como habilidad en
-            # posts de otros oficios («Frontend Developer… UX/UI»). Hace falta una palabra del oficio («designer»).
-            frases = sorted((f for f in fam["_titulos"][grado] if (" " in f or "/" in f)
-                             and any(len(w) > 3 for w in re.split(r"[ /]", f))), key=len, reverse=True)
+            frases = sorted((f for f in fam["_titulos"][grado] if (" " in f or "/" in f) and _frase_de_oficio(f)),
+                            key=len, reverse=True)
             for frase in frases:
                 if normalizar.contiene_frase(t, frase):
                     crudo = next((c for c in fam.get("exactos" if grado == "exacto" else "similares", [])
@@ -428,27 +450,26 @@ def posts_que_caben(reservado, maximo):
     return max(1, min(int(maximo), int((float(reservado) - USD_POR_CORRIDA) / USD_POR_POST + 1e-9)))
 
 
-# P-16.2: palabras de contratación en el idioma del perfil, para que el post venga en ese idioma (un post en español
-# suele nombrar el cargo en inglés: «Buscamos Product Designer»), y la modalidad en ese idioma. Nunca un país ni una
-# ciudad: remoto = de todo el mundo con los demás requisitos (decisión de Oscar, 28 nov), y así la consulta no lleva
-# datos de nadie (solo cargo, idioma y modalidad).
-# P-19.6 (prueba en vivo del 29 nov): en español, «busca» y «oportunidad» traen los posts de reclutadores («Valis busca
-# un Product Designer», «Oportunidad 100% remota en Latam…») que la forma anterior no traía.
+# P-16.2 y P-19.6: palabras de contratación en el idioma del perfil, para que el post venga en ese idioma (un post en
+# español suele nombrar el cargo en inglés: «Buscamos Product Designer»). En español, «busca» y «oportunidad» traen
+# los posts de reclutadores («Acme busca un…», «Oportunidad 100% remota en Latam…»; prueba en vivo del 29 nov). Nunca
+# un país ni una ciudad: remoto = de todo el mundo con los demás requisitos (decisión de Oscar, 28 nov), y así la
+# consulta no lleva datos de nadie (solo cargo, idioma y, en inglés, modalidad).
 CONTRATA_POST = {"es": "(vacante OR buscamos OR busca OR oportunidad OR contratando)",
                  "en": '(hiring OR "we are hiring" OR "join our team")'}
-# Formas de decir «remoto» en cada idioma: cada consulta usa una y rotan por día y por consulta (no suman consultas).
-# P-19.6: las consultas en español ya no la llevan (`refuerzo.consultas_de_perfil`): con «remoto» la misma consulta
-# traía 6 posts en una semana y sin él 10 en dos días; la modalidad se lee después en el texto.
-REMOTO_POST = {"es": ("remoto", "teletrabajo", '"trabajo desde casa"'), "en": ("remote", '"work from home"')}
-MODALIDAD_EN_CONSULTA = {"es": False, "en": True}
+# Formas de decir «remoto» por idioma: cada consulta usa una y rotan por día y por consulta (no suman consultas). Un
+# idioma sin formas busca sin modalidad y la lee después en el texto: en español, con «remoto» la misma consulta traía
+# 6 posts en una semana y sin él 10 en dos días (P-19.6).
+REMOTO_POST = {"en": ("remote", '"work from home"')}
 
 
 def consulta_post(termino, idioma="en", remoto=False):
     """Una consulta del buscador de posts: contratación en `idioma` + el término exacto + la modalidad. `remoto`:
-    False (sin modalidad), True (la primera forma de `REMOTO_POST`) o la forma que se quiera usar."""
+    False (sin modalidad), True (la primera forma de `REMOTO_POST` del idioma; ninguna si no tiene) o la forma que se
+    quiera usar."""
     salida = f'{CONTRATA_POST.get(idioma, CONTRATA_POST["en"])} "{termino}"'
     if remoto is True:
-        remoto = REMOTO_POST.get(idioma, REMOTO_POST["en"])[0]
+        remoto = next(iter(REMOTO_POST.get(idioma, ())), False)
     return f"{salida} {remoto}" if remoto else salida
 
 

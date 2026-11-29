@@ -421,12 +421,15 @@ puede comprobar (v50). Presupuestos en `datos/config.yaml`.
   posts nuevos): el actor cobra cada post que devuelve, también los ya vistos, así que una ventana de 3 a 7 días
   pagaría los mismos posts varias veces sin sumar posts nuevos al día.
 - **Filtro de posts en español (P-19.6):** anuncian una contratación también «X busca un…», «X está buscando», «me
-  encuentro en búsqueda de un…», «nueva vacante» y «oportunidad remota»; quien «está en búsqueda (activa) de una nueva
-  oportunidad» o busca proveedores o agencias no ofrece un empleo. Si quien publica es una persona sin «at/en
+  encuentro en búsqueda de un…», «nueva vacante» y «oportunidad remota»; no ofrece un empleo quien busca empleo,
+  trabajo, una oportunidad o un rol (en primera o tercera persona: «estoy en búsqueda activa de una nueva
+  oportunidad», «Ana busca trabajo», «busco un nuevo rol»), quien busca proveedores o agencias, quien ofrece sus
+  servicios («¿tu empresa busca un…?») ni un consejo («¿qué busca un reclutador…?»). Si quien publica es una persona sin «at/en
   <Empresa>» en su titular, la empresa puede salir del propio texto («Acme está buscando…», «En Acme seguimos…»,
   «Nueva vacante en Acme», «unirse al equipo de Acme»), solo un nombre con mayúscula justo junto a esas frases. Un post
-  con 4 o más líneas de lista que son cargos es una lista de vacantes de terceros. Una sigla sola («UX/UI») no nombra
-  el cargo de un post: hace falta una palabra del oficio («UX/UI Designer»). Las letras «negritas» de Unicode se leen
+  con 4 o más líneas de lista que son cargos es una lista de vacantes de terceros (también si es de la propia empresa
+  sin enlaces; las líneas de tareas, que empiezan con un verbo, no cuentan). Una sigla sola («UX/UI», «UI UX») no
+  nombra el cargo de un post: hace falta una palabra de 3 letras o más («UX/UI Designer»; «SAP MM» sí vale). Las letras «negritas» de Unicode se leen
   como letras normales.
 - **Medición de Apify** (8.2): por corrida (`apify` en el reporte) y acumulada en el mes (`trabajo/apify_medicion.json`),
   solo cifras: USD reservados y reportados por Apify, avisos traídos, vacantes de la selección que **solo** trajo
