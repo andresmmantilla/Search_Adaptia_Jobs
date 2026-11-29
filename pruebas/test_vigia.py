@@ -236,7 +236,8 @@ def _todos():
             + [vigia.Aviso("caducado", True, nombre="Token", fecha="2027-11-27", paso="Genera otro.")]
             + [vigia.Aviso("no_medido", que=q) for q in vigia.NO_MEDIDO]
             + [vigia.Aviso(c, True, pct=96) for c in ("base_pro", "storage_pro")]          # P-18.6
-            + [vigia.Aviso("fuente_cero", fuente="Torre", n=3)])
+            + [vigia.Aviso("fuente_cero", fuente="Torre", n=3)]
+            + [vigia.Aviso("reactivar_fallo", True, flujo=c) for c in vigia.FLUJOS])         # P-18.8
 
 
 def test_cada_plantilla_encaja_en_la_lista_blanca_y_da_un_solo_paso():
@@ -506,7 +507,8 @@ def _flujo(nombre):
 
 def test_el_flujo_del_vigia_solo_lee_y_no_pega_valores_en_los_guiones():
     flujo = _flujo("vigia.yml")
-    assert flujo["permissions"] == {"actions": "read", "contents": "read", "issues": "write"}
+    # P-18.8: `actions: write` solo para reactivar un flujo que GitHub apagó por inactividad («Enable a workflow»)
+    assert flujo["permissions"] == {"actions": "write", "contents": "read", "issues": "write"}
     assert flujo[True]["schedule"] and "workflow_dispatch" in flujo[True]
     trabajo = flujo["jobs"]["vigia"]
     assert trabajo["if"] == "github.ref == 'refs/heads/main'" and trabajo["timeout-minutes"] <= 15

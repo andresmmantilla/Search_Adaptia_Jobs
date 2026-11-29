@@ -16,7 +16,11 @@ base: una vez al día (lo pide el Reloj, `arranque.toca_vigia`, y tiene un horar
   con `si: clave_supabase_antigua` solo cuenta si `SUPABASE_SECRET_KEY` no es una `sb_secret_…` (P-18.6; el valor de
   la clave nunca se guarda ni se imprime);
 - P-18.6: una fuente de la Bodega con 0 avisos y sin error en 3 búsquedas completas seguidas (`de_fuentes`, con el
-  `datos/salud_bodega.json` agregado de la rama `publicado` y una memoria de cifras en la caché de Actions).
+  `datos/salud_bodega.json` agregado de la rama `publicado` y una memoria de cifras en la caché de Actions);
+- P-18.8: el estado real de TODOS los flujos. Los que GitHub apagó por inactividad (`disabled_inactivity`) los
+  reactiva solo (`arranque.reactivar_flujos`, API «Enable a workflow», permiso `actions: write`) y lo deja en el
+  registro; uno `disabled_manually` no se toca y, si es de los clave, se avisa. Si no puede reactivar uno clave, aviso
+  `reactivar_fallo`. El Reloj hace lo mismo con el Vigía, así ninguno depende solo de sí mismo.
 
 Umbrales: aviso al 80 % y urgente al 95 %; 30 días sin commits; caducidades 180 días antes (soporte) o 30 (claves).
 
@@ -50,7 +54,8 @@ import requests
 import yaml
 
 from buscador import almacen_respaldos, inventario, migraciones, supabase
-from buscador.arranque import BOGOTA, MARCA_BUENA, _instante, _leer_json
+from buscador.arranque import (BOGOTA, _ARCHIVO, MARCA_BUENA, ErrorReactivar, _estados, _instante, _leer_json,
+                               reactivar_flujos)
 
 RAIZ = Path(__file__).resolve().parent.parent
 CADUCIDADES = RAIZ / "datos" / "caducidades.yaml"
@@ -129,6 +134,9 @@ PLANTILLAS = {
     # P-18.6: una fuente que deja de traer vacantes sin dar error (`de_fuentes`).
     "fuente_cero": ("La fuente «{fuente}» no trajo ninguna vacante en las últimas {n} búsquedas, sin dar error.",
                     "Avisa a soporte técnico con el enlace de este issue: puede que ese portal haya cambiado."),
+    # P-18.8: GitHub apagó un flujo por inactividad y el Vigía no pudo reactivarlo solo (`de_flujos`).
+    "reactivar_fallo": ("«{flujo}» estaba apagado por GitHub por falta de actividad y no se pudo reactivar solo.",
+                        "Entra en GitHub → Actions → {flujo} y pulsa «Enable workflow»."),
 }
 TEXTO_LIBRE = r"[A-Za-zÁÉÍÓÚÜÑáéíóúüñ0-9 .,;:()«»→_\-]{1,160}"  # sin @ ni «/»: ni correos ni enlaces
 
@@ -142,6 +150,7 @@ ANCLAS = {
     "caduca": "caduca-{clave}", "caducado": "caduca-{clave}", "no_medido": "no-medido-{que}",
     "version_anterior": "version-anterior", "marca_parada": "version-buena-sin-marca",  # P-18.2
     "base_pro": "base-pro", "storage_pro": "storage-pro", "fuente_cero": "fuente-en-cero",  # P-18.6
+    "reactivar_fallo": "reactivar-fallo",  # P-18.8
 }
 OTRO_AVISO = "otro-aviso"
 GENERICO = ("AVISO: el Vigía encontró algo que no sabe describir. Paso: " + SOPORTE
@@ -236,11 +245,18 @@ def de_marca(marca, corridas, rama, ahora):
     return [Aviso("marca_parada")] if verdes and marca not in verdes else []
 
 
-def de_flujos(flujos):
-    """`gh workflow list --all --json path,state`: los flujos clave que no están activos (p. ej. `disabled_inactivity`)."""
-    estados = {Path(str(f.get("path", ""))).name: f.get("state") for f in flujos if isinstance(f, dict)}
-    return [Aviso("flujo_desactivado", True, flujo=clave) for clave, f in FLUJOS.items()
-            if f.archivo in estados and estados[f.archivo] != "active"]
+def de_flujos(flujos, reactivados=(), fallidos=()):
+    """`gh workflow list --all --json path,state`: los flujos clave que no están activos. P-18.8: `reactivados` y
+    `fallidos` son los archivos que el Vigía acaba de intentar reactivar (`arranque.reactivar_flujos`): uno reactivado
+    ya no avisa (queda la línea en el registro); uno que GitHub apagó por inactividad y no se pudo reactivar da
+    `reactivar_fallo`; el resto (apagado a mano, sin intento) sigue dando `flujo_desactivado`."""
+    estados = _estados(flujos)
+    avisos = []
+    for clave, f in FLUJOS.items():
+        if f.archivo not in estados or estados[f.archivo] == "active" or f.archivo in reactivados:
+            continue
+        avisos.append(Aviso("reactivar_fallo" if f.archivo in fallidos else "flujo_desactivado", True, flujo=clave))
+    return avisos
 
 
 def de_commit(fecha, ahora):
@@ -598,6 +614,16 @@ class GitHub:
         return self.pedir("GET", "/actions/workflows/bodega.yml/runs",
                           params={"per_page": 100}).json().get("workflow_runs") or []
 
+    def habilitar(self, archivo):
+        """P-18.8: «Enable a workflow» (PUT, 204). Pide `actions: write`; `archivo` es el nombre del flujo (la API acepta
+        el ID o el nombre del archivo). https://docs.github.com/en/rest/actions/workflows#enable-a-workflow"""
+        if not _ARCHIVO.fullmatch(archivo):
+            raise ErrorReactivar("flujo inválido")
+        try:
+            self.pedir("PUT", f"/actions/workflows/{archivo}/enable")
+        except ErrorGitHub as e:  # el mismo tipo que `arranque.habilitar_flujo`: así el registro dice «HTTP 403»
+            raise ErrorReactivar(str(e)) from None
+
     def marca_buena(self):
         """P-18.2: el commit de la etiqueta `ultima-buena`, o None si no existe (también si alguien la creó anotada)."""
         r = self.pedir("GET", f"/git/ref/tags/{MARCA_BUENA}", aceptar=(404,))
@@ -646,13 +672,14 @@ def _memoria(ruta):
 
 
 def revisar(carpeta, ahora=None, base=medir_base, storage=medir_storage, caducidades=CADUCIDADES, pedir_bodegas=None,
-            pedir_marca=None, memoria_fuentes=None, entorno=None):
+            pedir_marca=None, memoria_fuentes=None, entorno=None, habilitar=None):
     """Todos los avisos de hoy. `carpeta` trae lo que reúne vigia.yml con `gh` (ver el flujo); `base` y `storage`
     miden en bytes (en las pruebas, funciones falsas); `pedir_bodegas` y `pedir_marca` (P-18.2) dan las Bodegas
     recientes de cualquier rama y el commit de la marca `ultima-buena`
     (None = no se mira; si falla, solo se dice en el registro: el rojo de la Bodega ya se avisa por su lado).
     P-18.6: `memoria_fuentes` es el archivo de la memoria de fuentes en cero (se lee y se reescribe; None = no se
-    mira); `entorno` (por defecto os.environ) da `SUPABASE_PLAN` y si la clave de Supabase es la antigua."""
+    mira); `entorno` (por defecto os.environ) da `SUPABASE_PLAN` y si la clave de Supabase es la antigua.
+    P-18.8: `habilitar(archivo)` reactiva un flujo apagado por inactividad (None = no se intenta; en las pruebas, falso)."""
     entorno = os.environ if entorno is None else entorno
     ahora = ahora or datetime.now(timezone.utc)
     hoy = ahora.astimezone(BOGOTA).date()
@@ -665,7 +692,13 @@ def revisar(carpeta, ahora=None, base=medir_base, storage=medir_storage, caducid
         if isinstance(lista, list):
             avisos += de_corridas(clave, lista, rama, ahora)
     flujos = _leer_json(carpeta / "flujos.json")
-    avisos += de_flujos(flujos) if isinstance(flujos, list) else [Aviso("no_medido", que="flujos")]
+    if not isinstance(flujos, list):
+        avisos.append(Aviso("no_medido", que="flujos"))
+    else:
+        hechos, fallidos = [], []
+        if habilitar is not None:
+            hechos, fallidos, _ = reactivar_flujos(flujos, "", habilitar)
+        avisos += de_flujos(flujos, hechos, fallidos)
     avisos += de_commit(_texto(carpeta / "commit.txt"), ahora)
     publicado = _texto(carpeta / "publicado.txt")
     if publicado is None:
@@ -718,7 +751,8 @@ def main(argv=None, ahora=None, sesion=None, base=medir_base, storage=medir_stor
     args = ap.parse_args(argv)
     avisos, hoy = revisar(args.datos, ahora, base=base, storage=storage, caducidades=caducidades,
                           pedir_bodegas=lambda: _api(sesion).bodegas_recientes(),
-                          pedir_marca=lambda: _api(sesion).marca_buena(), memoria_fuentes=args.fuentes)
+                          pedir_marca=lambda: _api(sesion).marca_buena(), memoria_fuentes=args.fuentes,
+                          habilitar=lambda archivo: _api(sesion).habilitar(archivo))
     texto = componer(avisos, hoy)
     print(texto)
     destino = os.environ.get("GITHUB_STEP_SUMMARY")
