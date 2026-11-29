@@ -7,6 +7,9 @@ el día de la entrega y (3) revisarlo la primera semana. Los detalles técnicos 
 > **¿Ceder el mismo proyecto sin copiar nada?** (la misma base, el mismo repositorio y el panel pasan a las cuentas del
 > nuevo dueño) Ver [CEDER_EL_PROYECTO.md](CEDER_EL_PROYECTO.md). Esta guía es para copiar a un Supabase nuevo.
 
+> **Traspaso paso a paso (día de la entrega, 1 dic):** la lista de comprobación con quién hace cada paso y cuánto
+> tarda está en [TRASPASO_PASO_A_PASO.md](TRASPASO_PASO_A_PASO.md). Ese día se cede sin copiar: la sección 6 no se usa.
+
 Todo lo que se hace en GitHub está en la pestaña **Actions** del repositorio: se elige el flujo a la izquierda y se
 pulsa **Run workflow**. Las claves se guardan en **Settings → Secrets and variables → Actions → Secrets**. Nunca se
 pegan claves en el código, en el chat ni en documentos.
