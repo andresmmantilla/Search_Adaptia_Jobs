@@ -1,5 +1,7 @@
-"""Portales de empleo de las empresas (Greenhouse, Lever, Ashby, Workable, SmartRecruiters, Recruitee): API públicas,
-gratis, y todo lo que publican está abierto y es el aviso original.
+"""Portales de empleo de las empresas (Greenhouse, Lever, Ashby, Workable, SmartRecruiters, Recruitee y, desde la
+P-17.9, Teamtailor, Personio y JazzHR): API y feeds públicos, gratis, y todo lo que publican está abierto y es el aviso
+original. Los tres últimos responden XML (RSS de Teamtailor, XML de Personio, feed de JazzHR) y se leen a un dict
+`{"jobs": [...]}` con los campos ya extraídos; el resto del módulo los trata como a los demás.
 
 La lista de empresas (`datos/empresas_ats.csv`) crece sola: cada noche se prueban, en cada sistema, los nombres de las
 empresas que trajeron las demás fuentes (LinkedIn, Indeed, tableros remotos). Las que tienen
@@ -9,7 +11,10 @@ import csv
 import logging
 import re
 import time
+# Se rechazan DOCTYPE y entidades antes de leer (`_xml`): sin ellos no hay expansión de entidades.
+import xml.etree.ElementTree as ET  # nosec B405
 from datetime import datetime, timezone
+from email.utils import parsedate_to_datetime
 from pathlib import Path
 
 from requests import RequestException
@@ -20,7 +25,17 @@ from buscador import familias, normalizar
 NOMBRE = "Portales de empresas"
 RUTA = Path(__file__).resolve().parent.parent.parent / "datos" / "empresas_ats.csv"   # lista inicial (en main)
 CAMPOS = ["empresa", "sistema", "slug", "origen", "agregada"]
-SISTEMAS = ["greenhouse", "lever", "ashby", "workable", "smartrecruiters", "recruitee"]
+SISTEMAS = ["greenhouse", "lever", "ashby", "workable", "smartrecruiters", "recruitee", "teamtailor", "personio", "jazzhr"]
+# P-17.9: sistemas que responden XML. Comparten un tope de tiempo propio en `buscar` y se leen primero (son tableros
+# pequeños de empresas hispanas): así no los deja fuera el límite de la fuente ni le quitan más que ese tope.
+XML = ("teamtailor", "personio", "jazzhr")
+TOPE_SEGUNDOS_XML = 240
+TT_POR_PAGINA = 500        # Teamtailor da 100 por defecto; con per_page acepta más y pagina con offset
+TT_MAX_PAGINAS = 10
+# El identificador va como etiqueta DNS en estos sistemas (Teamtailor admite además una región: «alegra.na»).
+_ETIQUETA = r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?"
+_EN_HOST = {"recruitee": re.compile(_ETIQUETA, re.I), "personio": re.compile(_ETIQUETA, re.I),
+            "teamtailor": re.compile(rf"{_ETIQUETA}(?:\.(?:na|eu))?", re.I)}
 
 
 def url_api(sistema, slug):
@@ -31,7 +46,110 @@ def url_api(sistema, slug):
         "workable": f"https://apply.workable.com/api/v1/widget/accounts/{slug}",
         "smartrecruiters": f"https://api.smartrecruiters.com/v1/companies/{slug}/postings?limit=100",
         "recruitee": f"https://{slug}.recruitee.com/api/offers/",
+        "teamtailor": f"https://{slug}.teamtailor.com/jobs.rss?per_page={TT_POR_PAGINA}",
+        # Solo el dominio .de: el robots.txt de jobs.personio.com prohíbe todo (verificado el 28 nov).
+        "personio": f"https://{slug}.jobs.personio.de/xml?language=es",
+        "jazzhr": f"https://app.jazz.co/feeds/export/jobs/{slug}",
     }[sistema]
+
+
+def _xml(contenido):
+    """Raíz de un documento XML, o None. Sin DOCTYPE ni entidades: un feed de empleo no los necesita."""
+    if isinstance(contenido, str):
+        contenido = contenido.encode("utf-8")
+    if not contenido or re.search(rb"<!(?:DOCTYPE|ENTITY)", contenido, re.I):
+        return None
+    try:
+        return ET.fromstring(contenido)  # nosec B314
+    except ET.ParseError:
+        return None
+
+
+def _hijo(nodo, nombre):
+    return " ".join((nodo.findtext(nombre) or "").split())
+
+
+def _fecha_rss(valor):
+    try:
+        return parsedate_to_datetime(valor).isoformat() if valor else ""
+    except (TypeError, ValueError):
+        return ""
+
+
+_TT = "{https://teamtailor.com/locations}"
+_MODO_TT = {"fully": (True, " (Remoto)"), "hybrid": (None, " (Híbrido)"), "none": (None, " (Presencial)"),
+            "onsite": (None, " (Presencial)")}   # «temporary» (remoto temporal) u otro valor: no se afirma nada
+_REMOTA = re.compile(r"^\s*(remote|remoto|teletrabajo|home ?office)\b", re.I)
+
+
+def leer_xml(sistema, contenido):
+    """{"jobs": [...]} con los campos de cada aviso, o None si la respuesta no es un feed de ese sistema."""
+    raiz = _xml(contenido)
+    if raiz is None:
+        return None
+    trabajos = []
+    if sistema == "teamtailor":
+        canal = raiz.find("channel")
+        if raiz.tag != "rss" or canal is None:
+            return None
+        for it in canal.findall("item"):
+            lugares = it.findall(f"{_TT}locations/{_TT}location")
+            ubicacion = "; ".join(", ".join(x for x in (_hijo(l, f"{_TT}city"), _hijo(l, f"{_TT}country")) if x)
+                                  for l in lugares)
+            remoto, sufijo = _MODO_TT.get(_hijo(it, "remoteStatus").lower(), (None, ""))
+            trabajos.append({"id": _hijo(it, "guid"), "titulo": _hijo(it, "title"), "enlace": _hijo(it, "link"),
+                             "ubicacion": ubicacion + sufijo if ubicacion else sufijo.strip(" ()"),
+                             "publicada_en": _fecha_rss(_hijo(it, "pubDate")),
+                             "descripcion": it.findtext("description") or "", "remoto": remoto})
+    elif sistema == "personio":
+        if raiz.tag != "workzag-jobs":
+            return None
+        for pos in raiz.findall("position"):
+            oficinas = [_hijo(pos, "office")] + [" ".join((o.text or "").split())
+                                                 for o in pos.findall("additionalOffices/office")]
+            oficinas = [o for o in dict.fromkeys(oficinas) if o]
+            partes = [_hijo(d, "name") + "\n" + (d.findtext("value") or "")
+                      for d in pos.findall("jobDescriptions/jobDescription")]
+            trabajos.append({"id": _hijo(pos, "id"), "titulo": _hijo(pos, "name"), "ubicacion": ", ".join(oficinas),
+                             "publicada_en": _hijo(pos, "createdAt"), "descripcion": "\n".join(partes),
+                             "remoto": True if any(_REMOTA.match(o) for o in oficinas) else None})
+    elif sistema == "jazzhr":
+        if raiz.tag != "jobs":
+            return None
+        for j in raiz.findall("job"):
+            if _hijo(j, "status").lower() not in ("", "open"):
+                continue
+            ident = _hijo(j, "id")
+            # JazzHR no publica la fecha, pero su id la lleva: job_AAAAMMDDhhmmss_… (fecha de creación del aviso).
+            m = re.match(r"job_(\d{4})(\d{2})(\d{2})\d{6}_", ident)
+            trabajos.append({"id": ident, "titulo": _hijo(j, "title"), "enlace": _hijo(j, "url"),
+                             "ubicacion": ", ".join(x for x in (_hijo(j, "city"), _hijo(j, "state"),
+                                                                _hijo(j, "country")) if x),
+                             "publicada_en": f"{m[1]}-{m[2]}-{m[3]}" if m else "",
+                             "descripcion": j.findtext("description") or "", "remoto": None})
+    else:
+        return None
+    return {"jobs": trabajos}
+
+
+def _datos(sistema, r):
+    """Lo que trae una respuesta HTTP 200: JSON o, en los sistemas XML, el feed ya leído. None si no se entiende."""
+    if sistema in XML:
+        contenido = getattr(r, "content", None)
+        return leer_xml(sistema, contenido if isinstance(contenido, bytes) else r.text)
+    try:
+        return r.json()
+    except ValueError:
+        return None
+
+
+def _pedir(cliente, sistema, url):
+    if sistema not in XML:
+        return cliente.json(url, pausar=False)
+    r = cliente.get(url, pausar=False)
+    if r is None or r.status_code != 200:
+        return None
+    return _datos(sistema, r)
 
 
 def tiene_forma(sistema, datos):
@@ -139,6 +257,13 @@ def vacantes_de(sistema, datos, empresa, slug):
                                enlace=j.get("careers_url", ""), fecha=_dia(j.get("published_at")),
                                publicada_en=j.get("published_at", ""),
                                descripcion=_texto(j.get("description"))[:30000], remoto=True if j.get("remote") else None))
+    elif sistema in XML:
+        for j in datos.get("jobs") or []:
+            enlace = j.get("enlace") or (f"https://{slug}.jobs.personio.de/job/{j['id']}" if sistema == "personio" and j.get("id") else "")
+            salida.append(dict(base, titulo=j.get("titulo", ""), ubicacion=j.get("ubicacion", ""), enlace=enlace,
+                               fecha=_dia(j.get("publicada_en")), publicada_en=j.get("publicada_en", ""),
+                               fecha_origen="id del aviso" if sistema == "jazzhr" and j.get("publicada_en") else "",
+                               descripcion=_texto(j.get("descripcion"))[:30000], remoto=j.get("remoto")))
     return [v for v in salida if v["titulo"] and v["enlace"]]
 
 
@@ -173,9 +298,9 @@ def probar(cliente, nombre, bloqueados):
         for sistema in SISTEMAS:
             if sistema in bloqueados:
                 continue
-            # Recruitee usa el identificador como etiqueta DNS; los demás lo llevan en la ruta.
+            # Recruitee, Teamtailor y Personio usan el identificador como etiqueta DNS; los demás lo llevan en la ruta.
             # No truncar: se consultaría el tablero de una empresa distinta.
-            if sistema == "recruitee" and not re.fullmatch(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?", slug, re.I):
+            if sistema in _EN_HOST and not _EN_HOST[sistema].fullmatch(slug):
                 continue
             try:
                 r = cliente.get(url_api(sistema, slug), reintentar_429=False, pausar=False)
@@ -190,10 +315,7 @@ def probar(cliente, nombre, bloqueados):
                 continue
             if r.status_code != 200:
                 continue
-            try:
-                datos = r.json()
-            except ValueError:
-                continue
+            datos = _datos(sistema, r)
             if tiene_forma(sistema, datos):
                 return {"empresa": nombre.strip(), "sistema": sistema, "slug": slug}
     return None
@@ -226,7 +348,9 @@ def descubrir(cliente, nombres, estado, maximo, hoy, conocidas_filas, origen="ot
 
 
 def _tablero_completo(cliente, sistema, slug, plazo=None):
-    datos = cliente.json(url_api(sistema, slug), pausar=False)
+    datos = _pedir(cliente, sistema, url_api(sistema, slug))
+    if sistema == "teamtailor" and isinstance(datos, dict):
+        return _teamtailor_completo(cliente, slug, datos, plazo)
     if sistema != "smartrecruiters" or not isinstance(datos, dict):
         return datos
     # No declarar cerradas ofertas que simplemente están fuera de la primera página.
@@ -241,6 +365,25 @@ def _tablero_completo(cliente, sistema, slug, plazo=None):
             return None  # lectura parcial: no es evidencia de cierre
         contenido.extend(nuevos)
     return dict(datos, content=contenido)
+
+
+def _teamtailor_completo(cliente, slug, datos, plazo):
+    """Páginas siguientes del RSS (offset) si la primera vino llena. Lectura parcial → None (no es evidencia de cierre)."""
+    trabajos = list(datos["jobs"])
+    ultima = len(trabajos)
+    for _ in range(TT_MAX_PAGINAS - 1):
+        if ultima < TT_POR_PAGINA:
+            return {"jobs": trabajos}
+        if plazo and time.monotonic() >= plazo:
+            return None
+        pagina = _pedir(cliente, "teamtailor", url_api("teamtailor", slug) + f"&offset={len(trabajos)}")
+        nuevos = (pagina or {}).get("jobs") or []
+        vistos = {j["id"] or j["enlace"] for j in trabajos}
+        if pagina is None or (nuevos and {j["id"] or j["enlace"] for j in nuevos} <= vistos):
+            return None
+        trabajos.extend(nuevos)
+        ultima = len(nuevos)
+    return {"jobs": trabajos} if ultima < TT_POR_PAGINA else None
 
 
 def _completar(cliente, sistema, slug, v):
@@ -264,11 +407,15 @@ def _completar(cliente, sistema, slug, v):
     return len(v["descripcion"]) >= 200
 
 
-def buscar(cliente, filas, max_tableros=None, limite_segundos=None, max_detalles=450, prioritarias=()):
-    """Lee todos los tableros conocidos. Devuelve (vacantes crudas, tableros leídos {(sistema, slug)}, estadísticas)."""
+def buscar(cliente, filas, max_tableros=None, limite_segundos=None, max_detalles=450, prioritarias=(),
+           tope_xml=TOPE_SEGUNDOS_XML):
+    """Lee todos los tableros conocidos. Devuelve (vacantes crudas, tableros leídos {(sistema, slug)}, estadísticas).
+    Los tableros XML (Teamtailor, Personio, JazzHR) van primero y, juntos, no pasan de `tope_xml` segundos."""
     crudas, fallidos, leidos = [], 0, set()
     inicio = time.monotonic()
     detalles = completadas = 0
+    segundos_xml, xml_omitidos = 0.0, 0
+    filas = sorted(filas, key=lambda f: f["sistema"] not in XML)   # estable: el resto conserva su orden
     prioritarias = set(prioritarias)
     pendientes_por_empresa = {}
     for fila in filas:
@@ -276,9 +423,15 @@ def buscar(cliente, filas, max_tableros=None, limite_segundos=None, max_detalles
     for fila in filas[:max_tableros] if max_tableros else filas:
         if limite_segundos is not None and time.monotonic() - inicio >= limite_segundos:
             break
+        es_xml = fila["sistema"] in XML
+        if es_xml and tope_xml is not None and segundos_xml >= tope_xml:
+            xml_omitidos += 1   # sin leer: la empresa no entra en `leidos`, así que nada se da por cerrado
+            continue
+        t0 = time.monotonic()
         try:
-            datos = _tablero_completo(cliente, fila["sistema"], fila["slug"],
-                                      inicio + limite_segundos if limite_segundos else None)
+            plazos = [x for x in (inicio + limite_segundos if limite_segundos else None,
+                                  t0 + tope_xml - segundos_xml if es_xml and tope_xml is not None else None) if x]
+            datos = _tablero_completo(cliente, fila["sistema"], fila["slug"], min(plazos) if plazos else None)
             if not respuesta_valida(fila["sistema"], datos):
                 fallidos += 1
                 continue
@@ -289,6 +442,9 @@ def buscar(cliente, filas, max_tableros=None, limite_segundos=None, max_detalles
                 leidos.add(fila["empresa"])
         except (AttributeError, TypeError):
             fallidos += 1
+        finally:
+            if es_xml:
+                segundos_xml += time.monotonic() - t0
     candidatas = [v for v in crudas if v.get("_detalle")]
     candidatas.sort(key=lambda v: (not bool(prioritarias & {f["familia"] for f in familias.clasificar(v["titulo"])}),
                                     v.get("remoto") is not True))
@@ -303,4 +459,5 @@ def buscar(cliente, filas, max_tableros=None, limite_segundos=None, max_detalles
         detalles += 1
         completadas += bool(_completar(cliente, sistema, slug, v))
     return crudas, leidos, {"tableros": len(filas), "fallidos": fallidos, "avisos": len(crudas),
-                            "detalles_consultados": detalles, "descripciones_completadas": completadas}
+                            "detalles_consultados": detalles, "descripciones_completadas": completadas,
+                            "segundos_xml": round(segundos_xml), "xml_omitidos": xml_omitidos}
