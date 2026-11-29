@@ -6,7 +6,7 @@ Aprender: «No sirve» consistente del operador (cargo + título) deja de pregun
 """
 from datetime import datetime, timedelta, timezone
 
-from buscador import tiempos, verificar_enlaces
+from buscador import verificar_enlaces
 from panel import medir_confirmar, revision
 from panel.ejecutor import validar_version
 from panel.repositorio import RepositorioDemo, configuracion_demo, hoy
@@ -211,11 +211,14 @@ def test_comprobar_pendientes_guarda_el_veredicto_y_la_cerrada_se_descarta():
     cfg = _cfg()
     r = Repo([_pendiente("a", cfg, verificacion=None), _pendiente("b", cfg, verificacion=None)])
 
-    def comprobar(url, titulo, **_):
+    def comprobar(url, titulo, ahora=None, **_):
+        # La hora de la comprobación es la que `auditar` pasa (no el reloj): `comprobada_en` va en segundos enteros y,
+        # con el reloj real, cruzar un segundo entre las dos lecturas la dejaba «del futuro» y la descartaba por vieja.
         cerrada = url.endswith("/a")
         return {"url": url, "estado": "rechazada" if cerrada else "pendiente",
                 "motivo": "vacante cerrada" if cerrada else "bloqueo temporal (403)", "http": 200 if cerrada else 403,
-                "comprobada_en": tiempos.ahora(), "destino": url, "saltos": 0, "ruta": []}
+                "comprobada_en": ahora.isoformat(timespec="seconds").replace("+00:00", "Z"), "destino": url,
+                "saltos": 0, "ruta": []}
     cuenta = revision.comprobar_pendientes(r, {}, maximo=10, segundos=30, comprobar=comprobar)
     assert cuenta == {"pendientes_por_comprobar": 2, "pendientes_abiertas": 0, "pendientes_cerradas": 1}
     assert set(r.catalogo_actualizado) == {"a"}  # el 403 no se guarda como veredicto
