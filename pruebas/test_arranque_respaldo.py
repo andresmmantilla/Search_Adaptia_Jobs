@@ -12,6 +12,7 @@ from buscador import arranque, entrega
 
 RAIZ = Path(__file__).resolve().parent.parent
 HOY = "2026-11-18"
+NUEVE = datetime(2026, 11, 18, 14, 0, tzinfo=timezone.utc)  # 9:00 de Bogotá: dentro de las ventanas de las dos pasadas
 PRINCIPAL, RESPALDO, SEGUNDA, SEGUNDA_RESPALDO = "30 11 * * *", "15 12 * * *", "30 13 * * *", "30 14 * * *"
 
 COMPLETA = {"meta_cumplida": True, "registro_confirmado": True, "pendientes_supabase": 0, "pasadas": 1}
@@ -31,7 +32,7 @@ ANTIGUA = {"meta_cumplida": False, "registro_confirmado": True, "pendientes_supa
     (RESPALDO, ANTIGUA, False),
     ("50 12 * * *", None, True),
     (SEGUNDA, None, True),
-    (SEGUNDA, INCOMPLETA_2, True),           # la segunda de siempre no cambia
+    (SEGUNDA, INCOMPLETA_2, False),          # P-18.1: ni la de las 8:30 hace una tercera
     (SEGUNDA, COMPLETA, False),
     (SEGUNDA_RESPALDO, None, True),
     (SEGUNDA_RESPALDO, INCOMPLETA_1, True),  # la de las 8:30 no corrió
@@ -40,12 +41,48 @@ ANTIGUA = {"meta_cumplida": False, "registro_confirmado": True, "pendientes_supa
     (SEGUNDA_RESPALDO, COMPLETA, False),
 ])
 def test_cada_horario_solo_trabaja_si_hace_falta(horario, dia, esperado):
-    assert arranque.hace_falta_pasada(dia, horario) is esperado
+    assert arranque.hace_falta_pasada(dia, horario, ahora=NUEVE) is esperado
 
 
 def test_un_horario_sin_pasada_es_un_error():
     with pytest.raises(ValueError):
         arranque.hace_falta_pasada(None, "0 9 * * *")
+    with pytest.raises(ValueError):
+        arranque.hace_falta_pasada(None, "", "tercera")
+
+
+TARDE = datetime(2026, 11, 18, 21, 0, tzinfo=timezone.utc)  # 16:00 de Bogotá: así llegó el horario de las 8:30 el 28 nov
+
+
+def _a_las(hora, minuto=0):
+    """Instante del 18 nov a esa hora de Bogotá (UTC−5)."""
+    return datetime(2026, 11, 18, hora, minuto, tzinfo=arranque.BOGOTA)
+
+
+@pytest.mark.parametrize("horario,pasada,dia,ahora,esperado", [
+    # P-18.1: con 8 a 12 h de retraso, un horario tardío ya no trabaja fuera de su ventana.
+    (SEGUNDA, "", INCOMPLETA_1, TARDE, False),                 # la segunda de cron a las 16:00 de Bogotá: no
+    (SEGUNDA_RESPALDO, "", INCOMPLETA_1, TARDE, False),
+    (SEGUNDA, "", INCOMPLETA_1, _a_las(8, 30), True),          # en su hora sí
+    (SEGUNDA, "", INCOMPLETA_1, _a_las(11, 59), True),
+    (SEGUNDA, "", INCOMPLETA_1, _a_las(12, 0), False),         # 12:00: fuera de la ventana
+    (SEGUNDA, "", INCOMPLETA_1, _a_las(8, 29), False),
+    (SEGUNDA, "", INCOMPLETA_2, NUEVE, False),                 # la segunda con 2 pasadas ya no trabaja (antes sí)
+    (SEGUNDA, "", COMPLETA, NUEVE, False),
+    ("", "segunda", INCOMPLETA_1, NUEVE, True),                # la que pide el Reloj sigue la misma regla
+    ("", "segunda", INCOMPLETA_2, NUEVE, False),
+    ("", "segunda", COMPLETA, NUEVE, False),
+    ("", "segunda", INCOMPLETA_1, TARDE, False),
+    ("", "manual", COMPLETA, TARDE, True),                     # a mano («Buscar ahora») siempre trabaja
+    ("", "", INCOMPLETA_2, _a_las(22), True),
+    (PRINCIPAL, "", None, TARDE, True),                        # la primera tardía aún trabaja si hoy no corrió nada
+    (PRINCIPAL, "", None, _a_las(18, 59), True),
+    (PRINCIPAL, "", None, _a_las(19, 0), False),               # pero no empieza después de las 19:00
+    (RESPALDO, "", None, _a_las(2), False),                    # ni de madrugada (horario de ayer muy tarde)
+    (PRINCIPAL, "", INCOMPLETA_1, NUEVE, False),
+])
+def test_un_horario_tardio_no_trabaja_fuera_de_su_ventana(horario, pasada, dia, ahora, esperado):
+    assert arranque.hace_falta_pasada(dia, horario, pasada, ahora) is esperado
 
 
 def test_registro_roto_cuenta_como_sin_registro(tmp_path):
@@ -56,10 +93,15 @@ def test_registro_roto_cuenta_como_sin_registro(tmp_path):
 
 def test_linea_de_comandos_imprime_lo_que_lee_el_flujo(tmp_path, capsys):
     (tmp_path / "metricas_entrega.json").write_text(json.dumps({arranque.hoy_bogota(): INCOMPLETA_1}), encoding="utf-8")
-    arranque.main(["--trabajo", str(tmp_path), "--horario", RESPALDO])
-    arranque.main(["--trabajo", str(tmp_path), "--horario", SEGUNDA])
-    arranque.main(["--trabajo", str(tmp_path), "--horario", ""])
-    assert capsys.readouterr().out.splitlines() == ["ejecutar=false", "ejecutar=true", "ejecutar=true"]
+    (tmp_path / "metricas_entrega.json").write_text(json.dumps({HOY: INCOMPLETA_1}), encoding="utf-8")
+    arranque.main(["--trabajo", str(tmp_path), "--horario", RESPALDO], ahora=NUEVE)
+    arranque.main(["--trabajo", str(tmp_path), "--horario", SEGUNDA], ahora=NUEVE)
+    arranque.main(["--trabajo", str(tmp_path), "--horario", ""], ahora=NUEVE)
+    arranque.main(["--trabajo", str(tmp_path), "--horario", "", "--pasada", "segunda"], ahora=NUEVE)
+    arranque.main(["--trabajo", str(tmp_path), "--horario", "", "--pasada", "segunda"], ahora=TARDE)
+    arranque.main(["--trabajo", str(tmp_path), "--horario", "", "--pasada", "manual"], ahora=TARDE)
+    assert capsys.readouterr().out.splitlines() == ["ejecutar=false", "ejecutar=true", "ejecutar=true",
+                                                    "ejecutar=true", "ejecutar=false", "ejecutar=true"]
     (tmp_path / "corridas.json").write_text("[]", encoding="utf-8")
     arranque.main(["--trabajo", str(tmp_path), "--vigia", str(tmp_path / "corridas.json"), "--rama", "main"])
     salida = capsys.readouterr()
