@@ -17,6 +17,10 @@ name: Reloj
 # migraciones o el formato del estado privado (buscador/arranque.py, version_para_reintento). Nunca un tercer intento.
 # P-18.7 (29 nov): si pasan más de 25 días sin commit en la rama principal pide, como mucho una vez al día, el flujo «Repo
 # vivo» (repo-vivo.yml), que pone la marca de actividad que evita que GitHub apague los horarios a los 60 días.
+# P-18.8 (29 nov): GitHub no dice si el commit de «Repo vivo» cuenta como actividad, así que cada relevo lee el estado
+# REAL de los flujos y reactiva los que GitHub apagó por inactividad (`disabled_inactivity`; API «Enable a workflow»,
+# cubierta por `actions: write`). Nunca toca uno apagado a mano: solo avisa si es de los clave. El Vigía hace lo mismo
+# con el Reloj (vigia.yml), así ninguno depende de sí mismo.
 # Si la cadena se corta la reanudan el horario de abajo (cuando GitHub lo dispare) y cualquier búsqueda real, incluida
 # «Buscar ahora» (trabajo «reloj» de bodega.yml). Para detenerlo: Actions → Reloj → «Disable workflow».
 
@@ -104,6 +108,21 @@ jobs:
             sleep 10
           done
           exit 1
+      - name: Reactivar los flujos que GitHub apagó por inactividad
+        # P-18.8: antes de pedir nada, para que un flujo apagado (p. ej. la Bodega) no haga fallar el pedido. Solo los
+        # `disabled_inactivity`: uno `disabled_manually` lo apagó una persona y no se toca. El propio Reloj se excluye.
+        # Sin poner el relevo en rojo: la cadena ya siguió. Si algo no se pudo reactivar queda un ::error:: en el
+        # registro y el Vigía lo avisa en su issue (si él mismo no está apagado).
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        run: |
+          pedir() { for intento in 1 2 3; do "$@" && return 0; sleep 10; done; return 1; }
+          flujos="$RUNNER_TEMP/flujos.json"
+          if ! pedir gh workflow list --all --limit 100 --json path,state > "$flujos"; then
+            echo "::warning::No se pudo leer el estado de los flujos: no se sabe si GitHub apagó alguno."
+            exit 0
+          fi
+          python3 -m buscador.arranque --reactivar "$flujos" --propio reloj.yml
       - name: Pedir la búsqueda diaria
         id: diaria
         if: steps.decidir.outputs.diaria == 'true'

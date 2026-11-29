@@ -12,6 +12,9 @@ name: Vigía de avisos
 # reporte agregado de `publicado` y guarda la cuenta, solo cifras y nombres fijos, en la caché). Si no puede abrir ni
 # comentar el issue, la corrida termina en rojo: GitHub manda su correo de «Run failed» de los horarios a quien activó
 # el flujo por última vez (docs/TRASPASO_PASO_A_PASO.md, paso de los avisos).
+# P-18.8 (29 nov): lee el estado REAL de todos los flujos y reactiva solo los que GitHub apagó por inactividad
+# (`disabled_inactivity`, API «Enable a workflow»: pide `actions: write`); nunca uno apagado a mano, que solo avisa si es
+# de los clave. Si no puede reactivar uno, aviso `reactivar_fallo`. El Reloj hace lo mismo con el Vigía (reloj.yml).
 # Activarlo: docs/OPERACION_Y_RECUPERACION.md §1. A mano: Actions → Vigía de avisos → Run workflow.
 on:
   workflow_dispatch:
@@ -19,7 +22,7 @@ on:
     - cron: "40 15 * * *" # 10:40 de Bogotá (GitHub puede dispararlo horas más tarde: es solo el respaldo)
 
 permissions:
-  actions: read # leer el estado de las corridas y de los flujos
+  actions: write # leer el estado de las corridas y de los flujos y, si GitHub los apagó por inactividad, reactivarlos
   contents: read
   issues: write # solo para el issue del Vigía
 
