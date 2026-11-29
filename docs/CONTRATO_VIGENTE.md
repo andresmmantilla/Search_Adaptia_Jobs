@@ -279,8 +279,9 @@ título al cargo · *Comunidad* = el cliente que es el grupo de WhatsApp.
   - **AVERÍA:** sincronización con Supabase o catálogo sin confirmar, reconciliación sin confirmar (incluido el 57014),
     selección no registrada, operaciones centrales pendientes o sin catálogo válido → corrida en rojo y aviso `/fail`.
     **Solo una avería hace fallar la corrida**; si hay avería y falta a la vez, manda la avería.
-  - La segunda pasada (8:30) y su respaldo completan la meta según `trabajo/metricas_entrega.json`
-    (`arranque.falta_completar`), no según el color de la corrida; un día CORTO solo por enlaces sin comprobar (meta
+  - La segunda pasada (8:30, su respaldo de las 9:30 o la que pide el Reloj) completa la meta según
+    `trabajo/metricas_entrega.json` (`arranque.falta_completar`), no según el color de la corrida; solo trabaja entre las
+    8:30 y las 12:00 de Bogotá y si hoy terminaron menos de dos búsquedas (P-18.1); un día CORTO solo por enlaces sin comprobar (meta
     cumplida) no la pide. En el panel un día corto sigue como «parcial» y «Buscar ahora» ofrece completar (v52).
   - Las demás partes que fallan (búsqueda, publicación) siguen poniendo la corrida en rojo (v52).
 - Repetir el día solo completa o reintenta el mismo lote; nunca añade otro lote (v2). Un lote ya elegido no se reescribe
@@ -344,7 +345,7 @@ puede comprobar (v50). Presupuestos en `datos/config.yaml`.
 | Get on Board | Política remota leída (§2); consulta en español por cargo; catálogo completo por categorías (`getonbrd_paginas`, 30 peticiones por noche) | v18, v44, P-17.2 |
 | Hireline (MX, CO) y Magneto (CO) | Sitemap + `JobPosting`; nunca su búsqueda con parámetros ni su API (robots.txt) | v44 |
 | Torre (torre.ai) | Portal donde se postula (`directApply`), de cualquier país y con muchas remotas abiertas a varios países. Sitemaps de avisos `sitemap-es-N` (primero) y `sitemap-en-N` cambiados en 30 días + `JobPosting` de la ficha `/post/...`; nunca `/api/` ni su búsqueda con parámetros (robots.txt). Solo fichas que la bodega aún no tiene (`torre_fichas`, 60 por noche); manda `datePosted` (Torre renueva avisos viejos); el salario de relleno (mínimo 1 o máximo 0) no se toma; comprobación normal de la ficha. Sus términos prohíben el scraping: se lee por decisión de Oscar (28 nov: basta con robots.txt) | P-17.4 |
-| Bumeran, Laborum, Multitrabajos, Konzerta | AR, MX, PE, VE, CL, EC, PA. API pública del portal; comprobación con su ficha (activo y mismo título); verse en la búsqueda **no** comprueba; un portal en descanso recibe una oportunidad más al final | v50, v51 |
+| Bumeran, Laborum, Multitrabajos, Konzerta | AR, MX, PE, VE, CL, EC, PA. API pública del portal; comprobación con su ficha (activo y mismo título); verse en la búsqueda **no** comprueba; un portal en descanso recibe una oportunidad más al final. Si alguien del cargo acepta remoto en ese país, también turno remoto («AR:REMOTO», «AR:ES:REMOTO») con el filtro «Remoto» de la propia API (`modalidad_trabajo`); el turno remoto solo se pide si la búsqueda general de ese cargo y país llenó la página (≥ 100 avisos) en la última corrida o en esta; si no, la general ya trae las remotas. No sube el presupuesto y la modalidad la sigue diciendo el aviso | v50, v51, P-17.8 |
 | InfoJobs (ES) | Nunca se abre la ficha (captcha). 5 búsquedas por corrida y 15 páginas al día; se detiene al primer captcha. Con `INFOJOBS_CLIENT_ID`/`INFOJOBS_CLIENT_SECRET` usa la API oficial (solo en `bodega.yml` y `profunda.yml`): una ficha de hoy «activo» con descripción comprueba, «archivado» o «borrado» cierra, lo demás —también un 404— no decide; la captura horaria y el panel no reciben las claves y vale la comprobación de la última búsqueda (24 h) | v50 |
 | Tecnoempleo (ES) | Portal (no agregador) por decisión de Oscar; ficha con `JobPosting`; comprobación normal | v50 |
 | Tableros remotos | Remotive y Working Nomads con el enlace original; Himalayas, We Work Remotely, RemoteOK y Jobicy solo aportan empresas | reglas de integridad |
@@ -469,6 +470,24 @@ puede comprobar (v50). Presupuestos en `datos/config.yaml`.
 - **Reloj** (`reloj.yml`): cadena de relevos con el temporizador del entorno `reloj` (30 min, se crea a mano:
   `docs/ACTIVAR_RELOJ.md`). Pide el siguiente relevo **antes** de lanzar nada; luego la captura horaria
   (`toca_captura`) o, entre 6:30 a. m. y 7:00 p. m., la búsqueda diaria si hoy no corrió (`toca_diaria`) (v51).
+- **Segunda pasada por el Reloj** (P-18.1, 29 nov; el 28 nov el horario de las 8:30 llegó a las 16:11): entre las
+  8:30 a. m. y las 12:00 (más tarde terminaría pasadas las 2 p. m., con los mensajes de la mañana ya enviados), si hoy
+  terminó exactamente 1 búsqueda diaria, `falta_completar`, no hay una Bodega ni una captura en marcha o en cola y hoy
+  no se intentó ya una segunda (`toca_segunda`: sin contar la primera pasada, una corrida creada desde las 8:30 que
+  empezó y fue pedida, o un horario que terminó mal tras 15 min o más; uno que falla antes no llegó a buscar). Como mucho 3 pedidas si GitHub la
+  cancela en la cola; en ese relevo no se pide la captura. La pide con `bodega.yml -f pasada=segunda`, y «Decidir»
+  aplica la misma regla que el horario (`hace_falta_pasada`). Es la misma corrida que la de las 8:30: completa el
+  mismo lote del día y respeta el tope diario de Apify ya reservado (nada en la Bodega depende del evento).
+- **Horarios tardíos sin daño** (P-18.1): la primera (6:30 y respaldos) solo trabaja si hoy no terminó ninguna y entre
+  las 6:30 a. m. y las 7:00 p. m.; la segunda y su respaldo, solo entre las 8:30 y las 12:00 y con menos de dos hechas.
+  A mano («Buscar ahora», `pasada=manual` o vacía) trabaja siempre. Si la primera falló sin registrar nada, la rescatan
+  un horario de respaldo de la primera que llegue antes de las 7:00 p. m. o «Buscar ahora» (el Reloj no repite una que
+  falló); el horario de las 8:30 que llega por la tarde ya no.
+- **Borradores y copia semanal por el Reloj** (P-18.1, `toca_flujo`, la misma regla del Vigía de avisos): el respaldo
+  de borradores (`mensajes.yml`) una vez al día desde las 10:15 a. m. si hoy no corrió y no hay una Bodega en marcha
+  (`toca_mensajes`); la copia semanal (`respaldo.yml`) el **lunes** desde las 6:00 a. m. si en 7 días no corrió ni está en
+  marcha o en cola, y su cola `publicar` está libre (`toca_respaldo`): su horario del domingo a las 5:41 llega hasta
+  ~12 h tarde (17:41) pero nunca el lunes, así que no sale doble (se guardan solo las 2 últimas). Si sus listas no se pueden leer, no se piden. Sin permisos nuevos.
 - Seguros: sin temporizador (espera < 20 min) no sigue; de los relevos vivos solo sigue el de número más alto; una
   búsqueda que falló o se cortó **no** se repite sola; una que GitHub quitó de la cola se pide como mucho 3 veces al
   día; no usa el grupo `publicar`; solo lee fechas y estados, sin datos de clientes ni claves (v51).
