@@ -96,14 +96,16 @@ def test_consultas_sin_pais_ni_datos_de_la_persona(cfg):
     consultas, _ = _consultas(cfg)
     texto = " ".join(consultas).lower()
     assert consultas and not any(x in texto for x in ("kenya", "kenia", "colombia", "españa", "nairobi"))
-    assert all(q.endswith(REMOTO_ES + REMOTO_EN) for q in consultas)  # todos aceptan solo remoto
+    # Todos aceptan solo remoto: en inglés la consulta lo dice; en español ya no (P-19.6), se lee en el texto.
+    assert all(q.endswith(REMOTO_EN) for q in consultas if q.startswith(pa.CONTRATA_POST["en"]))
+    assert not any(q.endswith(REMOTO_ES) for q in consultas if q.startswith(pa.CONTRATA_POST["es"]))
 
 
 def test_el_idioma_del_perfil_decide_las_palabras_de_la_consulta(cfg):
     for p in cfg["perfiles"]:
         p["idiomas"] = ["es"]
     solo_es, _ = _consultas(cfg)
-    assert all(q.startswith(pa.CONTRATA_POST["es"]) and q.endswith(REMOTO_ES) for q in solo_es)
+    assert all(q.startswith(pa.CONTRATA_POST["es"]) and not q.endswith(REMOTO_ES) for q in solo_es)
     assert any('"Product Designer"' in q for q in solo_es)  # en español también con el título en inglés
     for p in cfg["perfiles"]:
         p["idiomas"] = ["en"]
@@ -126,11 +128,23 @@ def test_las_formas_de_decir_remoto_rotan_sin_sumar_consultas():
     for dia in range(1, 8):
         consultas = refuerzo.consultas_de_perfil(familia, perfil, f"2027-01-{dia:02d}")
         cantidades.add(len(consultas))
-        vistas.update(next(f for f in REMOTO_ES + REMOTO_EN if q.endswith(f)) for q in consultas)
+        vistas.update(next(f for f in REMOTO_EN if q.endswith(f)) for q in consultas
+                      if q.startswith(pa.CONTRATA_POST["en"]))
     assert cantidades == {5}  # 3 en español + 2 en inglés, como con una sola forma
-    assert vistas == set(REMOTO_ES + REMOTO_EN)  # en una semana se usan todas
+    assert vistas == set(REMOTO_EN)  # en una semana se usan todas
     assert all(not q.startswith(pa.CONTRATA_POST["en"]) or q.endswith(REMOTO_EN)
                for q in refuerzo.consultas_de_perfil(familia, perfil, "2027-01-01"))  # cada idioma con las suyas
+
+
+def test_19_6_en_espanol_sin_modalidad_y_los_terminos_con_tilde_al_final():
+    # Prueba en vivo del 29 nov: «remoto» en la consulta dejaba la sexta parte de los posts y los títulos con «ñ»
+    # entre comillas no traían ninguno; «busca» y «oportunidad» traen los posts de reclutadores.
+    familia = {"consultas": ["Diseñador UX", "Product Designer", "UX Designer"], "exactos": ["Diseñador de producto"]}
+    assert refuerzo.terminos_post(familia, "es") == ["Product Designer", "UX Designer", "Diseñador UX",
+                                                     "Diseñador de producto"]
+    consultas = refuerzo.consultas_de_perfil(familia, {"idiomas": ["es"], "modalidades": ["remoto"]}, "2027-01-01")
+    assert consultas[:2] == [f'{pa.CONTRATA_POST["es"]} "Product Designer"', f'{pa.CONTRATA_POST["es"]} "UX Designer"']
+    assert "busca" in pa.CONTRATA_POST["es"] and "oportunidad" in pa.CONTRATA_POST["es"]
 
 
 def test_terminos_de_una_palabra_no_se_usan_si_hay_frases():

@@ -65,7 +65,7 @@ refuerzo:
 #   31 días y aunque el ciclo de Apify no empiece el día 1 (31 × 0,16 = 4,96). Con Starter: 0,61 (19/31).
 # - posts_rescate: TOPE de posts por corrida. Lo que se pide es lo que cabe en el ritmo del día: (0,16 − 0,01) / 0,002
 #   = 75 posts con la cuenta gratis (≈ USD 2 por 1.000 posts + 0,01 de margen); con Starter, 300. No hay que tocarlo.
-# - posts_consultas: consultas por corrida (cargo + idioma del perfil + «remoto»/«remote», sin país); cada una trae
+# - posts_consultas: consultas por corrida (cargo + idioma del perfil, sin país; «remote» solo en inglés: P-19.6); cada una trae
 #   hasta posts ÷ consultas (75 ÷ 12 = 6).
 # - rescate_busquedas: búsquedas de fichas formales (actor_linkedin) para quien va corto. 0 = apagado; si se enciende,
 #   cada una reserva tope_consulta_usd y lo que gasten deja menos para los posts ese día.

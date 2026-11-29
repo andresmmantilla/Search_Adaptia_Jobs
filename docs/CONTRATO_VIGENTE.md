@@ -406,15 +406,28 @@ puede comprobar (v50). Presupuestos en `datos/config.yaml`.
   una avería**: el mes queda bloqueado con el tope que había y la fuente no vuelve a reservar hasta el mes siguiente,
   salvo que se suba el tope (se compró un plan mayor). El ciclo de crédito de Apify va por fecha de facturación, no por
   mes calendario. Otro aviso cuando lo reservado del mes pasa del **80 %** del tope.
-- **Consultas de posts (P-16.2):** cada persona que va corta aporta las suyas y se toman por turnos, una de cada una
-  por vuelta: palabras de contratación **en el idioma del perfil** (español: contratando, vacante, buscamos, «estamos
-  buscando»; inglés: hiring, «we are hiring», «join our team») + un nombre del cargo entre comillas (de dos palabras o
-  más si los hay; sin cercanos; en español se alternan los títulos en español y los generales; cada día rota uno, y
-  entran los términos ampliados de la 14.2 cuando existan) + si acepta remoto, una forma de decirlo en su idioma
-  («remoto», «teletrabajo», «trabajo desde casa»; «remote», «work from home»), que rota por día y por consulta sin
-  sumar consultas (quien acepta oficina, también sin modalidad). **Nunca un país ni una ciudad:** remoto = de todo el mundo con los demás requisitos (decisión
-  de Oscar, 28 nov), y así la consulta no lleva datos de nadie (solo cargo, idioma y modalidad). Solo posts de las
-  últimas 24 h (cada noche, posts nuevos).
+- **Consultas de posts (P-16.2, P-19.6):** cada persona que va corta aporta las suyas y se toman por turnos, una de
+  cada una por vuelta: palabras de contratación **en el idioma del perfil** (español: vacante, buscamos, busca,
+  oportunidad, contratando; inglés: hiring, «we are hiring», «join our team») + un nombre del cargo entre comillas (de
+  dos palabras o más si los hay; sin cercanos; en español se alternan los títulos en español y los generales, y los que
+  llevan tilde o «ñ» van al final; cada día rota uno, y entran los términos ampliados de la 14.2 cuando existan). En
+  inglés, si acepta remoto, una forma de decirlo («remote», «work from home») que rota por día y por consulta sin sumar
+  consultas (quien acepta oficina, también sin modalidad). **En español la consulta no lleva la modalidad** (P-19.6):
+  se lee después en el texto del post. Medido en vivo el 29 nov (diseño UX/producto, 12 corridas): con «remoto» la
+  misma consulta trajo 6 posts en 7 días y sin él 10 en 2 días; los títulos con «ñ» entre comillas, 0 en 7 días; la
+  forma anterior trajo 0 posts en 24 h; la nueva encontró 4 de los 6 posts de ejemplo de Oscar de esos 7 días.
+  **Nunca un país ni una ciudad:** remoto = de todo el mundo con los demás requisitos (decisión de Oscar, 28 nov), y así
+  la consulta no lleva datos de nadie (solo cargo, idioma y modalidad). Solo posts de las últimas 24 h (cada noche,
+  posts nuevos): el actor cobra cada post que devuelve, también los ya vistos, así que una ventana de 3 a 7 días
+  pagaría los mismos posts varias veces sin sumar posts nuevos al día.
+- **Filtro de posts en español (P-19.6):** anuncian una contratación también «X busca un…», «X está buscando», «me
+  encuentro en búsqueda de un…», «nueva vacante» y «oportunidad remota»; quien «está en búsqueda (activa) de una nueva
+  oportunidad» o busca proveedores o agencias no ofrece un empleo. Si quien publica es una persona sin «at/en
+  <Empresa>» en su titular, la empresa puede salir del propio texto («Acme está buscando…», «En Acme seguimos…»,
+  «Nueva vacante en Acme», «unirse al equipo de Acme»), solo un nombre con mayúscula justo junto a esas frases. Un post
+  con 4 o más líneas de lista que son cargos es una lista de vacantes de terceros. Una sigla sola («UX/UI») no nombra
+  el cargo de un post: hace falta una palabra del oficio («UX/UI Designer»). Las letras «negritas» de Unicode se leen
+  como letras normales.
 - **Medición de Apify** (8.2): por corrida (`apify` en el reporte) y acumulada en el mes (`trabajo/apify_medicion.json`),
   solo cifras: USD reservados y reportados por Apify, avisos traídos, vacantes de la selección que **solo** trajo
   Apify, las que llegaron a un cliente («útiles»), perfiles que llegan a 5 gracias a ellas y USD por vacante útil. En

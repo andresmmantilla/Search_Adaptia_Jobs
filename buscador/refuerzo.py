@@ -133,7 +133,9 @@ def terminos_post(familia, idioma):
     más si los hay (un post solo cuenta si nombra el cargo con una frase del mapa: `cargo_de`; «QA» a secas trae de
     todo). En español se alternan los títulos en español y los demás (un post en español suele nombrar el cargo en
     inglés: «Buscamos Product Designer»); en inglés, sin los títulos en español. Los términos ampliados de la P-14.2
-    llegan solos: entran en `consultas` y `consultas_es` del cargo."""
+    llegan solos: entran en `consultas` y `consultas_es` del cargo. P-19.6: en español, los términos con tildes o «ñ»
+    van al final (en la prueba en vivo del 29 nov, «diseñador ux» y «diseñador de producto» entre comillas no trajeron
+    ningún post en 7 días; «product designer» y «ux ui designer», de 4 a 12 al día)."""
     en_es = list(familia.get("consultas_es") or [])
     generales = [t for campo in ("consultas", "exactos", "similares") for t in familia.get(campo) or []]
     if idioma == "en":
@@ -147,8 +149,10 @@ def terminos_post(familia, idioma):
         if clave and clave not in vistas:
             vistas.add(clave)
             salida.append(t)
-    frases = [t for t in salida if len(normalizar.titulo_base(t).split()) > 1]
-    return frases or salida
+    frases = [t for t in salida if len(normalizar.titulo_base(t).split()) > 1] or salida
+    if idioma == "es":
+        frases = [t for t in frases if t.isascii()] + [t for t in frases if not t.isascii()]
+    return frases
 
 
 def consultas_de_perfil(familia, perfil, hoy):
@@ -157,7 +161,8 @@ def consultas_de_perfil(familia, perfil, hoy):
     días, se prueban todos). Quien acepta remoto busca con una forma de decirlo en su idioma («remoto», «teletrabajo»,
     «trabajo desde casa»; «remote», «work from home») que rota por día y por consulta, sin sumar consultas; quien
     acepta además oficina, también sin modalidad. Solo cargo, idioma y modalidad: nunca su país, su ciudad ni nada
-    suyo."""
+    suyo. P-19.6: en español la consulta ya no lleva la modalidad (con ella traía la sexta parte de los posts); la
+    modalidad se lee después en el texto del post."""
     idiomas = [i for i in ("es", "en") if i in (perfil.get("idiomas") or ("es", "en"))]
     modalidades = set(perfil.get("modalidades") or ())
     con_remoto = "remoto" in modalidades
@@ -169,9 +174,10 @@ def consultas_de_perfil(familia, perfil, hoy):
         fijos = 2 if idioma == "es" else 1
         elegidos = terminos[:fijos] + cobertura.rotar(terminos[fijos:], hoy, 1)
         formas = publicaciones_apify.REMOTO_POST[idioma]
+        modos_idioma = modos if publicaciones_apify.MODALIDAD_EN_CONSULTA.get(idioma, True) else [False]
         por_idioma.append([publicaciones_apify.consulta_post(
             t, idioma, cobertura.rotar(formas, hoy, 1, desfase=k)[0] if remoto else False)
-            for k, t in enumerate(elegidos) for remoto in modos])
+            for k, t in enumerate(elegidos) for remoto in modos_idioma])
     return _intercalar(por_idioma)
 
 
