@@ -130,6 +130,9 @@ def test_reanudar_la_cadena_solo_cuando_no_queda_ningun_relevo_vivo():
 
 
 # ── Línea de comandos y flujos ───────────────────────────────────────────────────────────────────────────────────────
+NADA_MAS = {"segunda": "false", "mensajes": "false", "respaldo": "false"}  # 7:00 de un viernes
+
+
 def _salidas(texto):
     return dict(linea.split("=") for linea in texto.splitlines())
 
@@ -146,25 +149,25 @@ def test_linea_de_comandos_del_reloj(tmp_path, capsys):
     arranque.main(_archivos(tmp_path, [_yo()]), ahora=AHORA)
     salida = capsys.readouterr()
     assert _salidas(salida.out) == {"actuar": "true", "seguir": "true", "captura": "false", "diaria": "true",
-                                    "captura_sin_diaria": "true", "falta_temporizador": "false"}
+                                    "captura_sin_diaria": "true", **NADA_MAS, "falta_temporizador": "false"}
     assert "::notice::" in salida.err and "=" not in salida.err.replace("::", "")  # los motivos no van a GITHUB_OUTPUT
 
     # Con la búsqueda diaria en marcha no se pide ni otra ni la captura; la cadena sigue.
     arranque.main(_archivos(tmp_path, [_yo()], diarias=[_corrida(5, "in_progress")]), ahora=AHORA)
     assert _salidas(capsys.readouterr().out) == {"actuar": "true", "seguir": "true", "captura": "false", "diaria": "false",
-                                                 "captura_sin_diaria": "false", "falta_temporizador": "false"}
+                                                 "captura_sin_diaria": "false", **NADA_MAS, "falta_temporizador": "false"}
 
     # Con la búsqueda de hoy ya terminada (el registro del día lo dice), toca la captura de la hora.
     (tmp_path / "metricas_entrega.json").write_text(json.dumps({arranque.hoy_bogota(AHORA): HECHA}), encoding="utf-8")
     arranque.main(_archivos(tmp_path, [_yo()], diarias=[_corrida(100)], capturas=[_corrida(70)]), ahora=AHORA)
     assert _salidas(capsys.readouterr().out) == {"actuar": "true", "seguir": "true", "captura": "true", "diaria": "false",
-                                                 "captura_sin_diaria": "true", "falta_temporizador": "false"}
+                                                 "captura_sin_diaria": "true", **NADA_MAS, "falta_temporizador": "false"}
 
     # Sin temporizador: nada, y se dice como error.
     arranque.main(_archivos(tmp_path, [_yo(0)]), ahora=AHORA)
     salida = capsys.readouterr()
     assert _salidas(salida.out) == {"actuar": "false", "seguir": "false", "captura": "false", "diaria": "false",
-                                    "captura_sin_diaria": "false", "falta_temporizador": "true"}
+                                    "captura_sin_diaria": "false", **NADA_MAS, "falta_temporizador": "true"}
     assert "::error::" in salida.err
 
 
@@ -238,3 +241,142 @@ def test_una_busqueda_real_reanuda_el_reloj_con_el_permiso_minimo():
     # Una captura pedida por el Reloj respeta la marca de «captura horaria activa», como la programada.
     captura = json.dumps(_flujo("incremental.yml")["jobs"]["captura"])
     assert "github.event_name == 'workflow_dispatch' && !inputs.reloj" in captura
+
+
+# ── P-18.1: la segunda pasada, los borradores y la copia semanal ────────────────────────────────────────────────────
+OCHO_35 = datetime(2026, 11, 27, 13, 35, tzinfo=timezone.utc)  # viernes, 8:35 de Bogotá
+
+
+def _hoy(hora, minuto=0, estado="completed", conclusion="success", evento="workflow_dispatch", **campos):
+    """Corrida creada hoy (27 nov) a esa hora de Bogotá."""
+    creada = datetime(2026, 11, 27, hora, minuto, tzinfo=arranque.BOGOTA).astimezone(timezone.utc)
+    return dict(_corrida(0, estado, conclusion, evento, ahora=creada), **campos)
+
+
+PRIMERA = _hoy(6, 33)  # la que pidió el Reloj a las 6:33 y quedó CORTA
+A_LAS_10 = datetime(2026, 11, 27, 15, 0, tzinfo=timezone.utc)
+
+
+@pytest.mark.parametrize("dia,diarias,ahora,esperado", [
+    (HECHA, [PRIMERA], OCHO_35, True),                                        # 1 pasada corta a las 8:35: se pide
+    (HECHA, [PRIMERA], datetime(2026, 11, 27, 13, 29, tzinfo=timezone.utc), False),  # 8:29: aún no
+    (HECHA, [PRIMERA], datetime(2026, 11, 27, 16, 59, tzinfo=timezone.utc), True),   # 11:59
+    (HECHA, [PRIMERA], datetime(2026, 11, 27, 17, 0, tzinfo=timezone.utc), False),   # 12:00: fuera de la ventana
+    (dict(HECHA, pasadas=2), [PRIMERA], OCHO_35, False),                      # ya van dos
+    (dict(HECHA, pasadas=0), [], OCHO_35, False),                             # ninguna: eso es la primera (toca_diaria)
+    (None, [], OCHO_35, False),
+    (dict(HECHA, meta_cumplida=True), [PRIMERA], OCHO_35, False),             # llegó a la meta: no hace falta
+    (HECHA, [PRIMERA, _hoy(8, 31, "queued")], OCHO_35, False),                # ya pedida, en cola: no repite
+    (HECHA, [PRIMERA, _hoy(8, 31, "in_progress", evento="schedule")], OCHO_35, False),  # el horario llegó a tiempo
+    (HECHA, [PRIMERA, _hoy(8, 32)], OCHO_35, False),                          # ya pedida y terminada: no repite
+    (HECHA, [PRIMERA, _hoy(8, 32, conclusion="failure", evento="schedule")], OCHO_35, False),  # falló: se revisa
+    (HECHA, [PRIMERA, _hoy(8, 31, conclusion="failure", evento="schedule", startedAt="2026-11-27T13:31:00Z",
+                           updatedAt="2026-11-27T13:33:00Z")], OCHO_35 + timedelta(minutes=30), True),  # en 2 min
+    (HECHA, [PRIMERA, _hoy(8, 31, conclusion="failure", evento="schedule", startedAt="2026-11-27T13:31:00Z",
+                           updatedAt="2026-11-27T14:20:00Z")], OCHO_35 + timedelta(hours=1), False),  # buscó y falló
+    (HECHA, [PRIMERA, _hoy(8, 32, evento="schedule")], OCHO_35, True),        # horario que terminó sin trabajar
+    (HECHA, [PRIMERA, _hoy(8, 31, conclusion="cancelled")], OCHO_35, True),   # GitHub la quitó de la cola
+    (HECHA, [PRIMERA] + [_hoy(8, m, conclusion="cancelled") for m in (31, 32, 33)], OCHO_35, False),  # tope
+    (HECHA, [_hoy(8, 40)], A_LAS_10, True),          # la primera de hoy se pidió a las 8:40 (cadena reanudada tarde)
+    (HECHA, [_hoy(8, 40), _hoy(9, 30)], A_LAS_10, False),
+    (HECHA, [_hoy(6, 30, conclusion="failure", evento="schedule")], OCHO_35, True),  # la primera falló y registró 1
+    (HECHA, [_hoy(6, 30, conclusion="failure", evento="schedule"), _hoy(8, 32)], OCHO_35, False),
+    (HECHA, [PRIMERA, _hoy(9, 0, headBranch="otra")], OCHO_35, True),               # una prueba en otra rama no cuenta
+    (HECHA, None, OCHO_35, False),                                            # sin lista no se pide a ciegas
+])
+def test_la_segunda_pasada_la_pide_el_reloj_una_vez_y_solo_si_hace_falta(dia, diarias, ahora, esperado):
+    lanzar, motivo = arranque.toca_segunda(dia, diarias, "main", ahora)
+    assert lanzar is esperado and motivo
+
+
+def test_con_una_captura_en_marcha_la_segunda_espera_al_relevo_siguiente():
+    assert arranque.toca_segunda(HECHA, [PRIMERA], "main", OCHO_35, [_corrida(70, ahora=OCHO_35)])[0] is True
+    assert arranque.toca_segunda(HECHA, [PRIMERA], "main", OCHO_35, [_corrida(2, "in_progress", ahora=OCHO_35)])[0] is False
+    assert arranque.toca_segunda(HECHA, [PRIMERA], "main", OCHO_35, None)[0] is False
+
+
+def test_linea_de_comandos_del_reloj_con_la_segunda(tmp_path, capsys):
+    (tmp_path / "metricas_entrega.json").write_text(json.dumps({"2026-11-27": HECHA}), encoding="utf-8")
+    argv = _archivos(tmp_path, [_yo(ahora=OCHO_35)], diarias=[PRIMERA], capturas=[_corrida(70, ahora=OCHO_35)])
+    arranque.main(argv, ahora=OCHO_35)
+    salidas = _salidas(capsys.readouterr().out)
+    # Se pide la Bodega como segunda y, como siempre, sin la captura en el mismo relevo.
+    assert (salidas["diaria"], salidas["segunda"], salidas["captura"]) == ("true", "true", "false")
+    # Lo que bodega.yml decide al recibirla: trabaja (misma regla que el horario de las 8:30).
+    arranque.main(["--trabajo", str(tmp_path), "--horario", "", "--pasada", "segunda"], ahora=OCHO_35)
+    assert capsys.readouterr().out == "ejecutar=true\n"
+
+
+@pytest.mark.parametrize("mensajes,diarias,ahora,esperado", [
+    ([], [], datetime(2026, 11, 27, 15, 15, tzinfo=timezone.utc), True),      # 10:15 y hoy no corrió
+    ([], [], datetime(2026, 11, 27, 15, 14, tzinfo=timezone.utc), False),     # aún no
+    ([_hoy(10, 15, evento="schedule")], [], A_LAS_10 + timedelta(hours=1), False),  # ya corrió
+    ([], [_hoy(10, 0, "in_progress")], A_LAS_10 + timedelta(hours=1), False),       # espera a la Bodega
+    ([_hoy(10, 20, conclusion="cancelled")], [], A_LAS_10 + timedelta(hours=1), True),
+    ([_corrida(60 * 24, ahora=A_LAS_10)], [], A_LAS_10 + timedelta(hours=1), True),  # la de ayer no cuenta
+    (None, [], A_LAS_10 + timedelta(hours=1), False),
+])
+def test_los_borradores_se_piden_una_vez_al_dia_desde_las_10_15(mensajes, diarias, ahora, esperado):
+    assert arranque.toca_mensajes(mensajes, diarias, "main", ahora)[0] is esperado
+
+
+LUNES_6 = datetime(2026, 11, 30, 11, 0, tzinfo=timezone.utc)  # lunes 30 nov, 6:00 de Bogotá
+
+
+@pytest.mark.parametrize("respaldos,otras,ahora,esperado", [
+    ([], [], LUNES_6, True),                                                  # el horario del domingo no llegó
+    ([], [], LUNES_6 - timedelta(minutes=1), False),                          # 5:59: aún no
+    ([], [], LUNES_6 - timedelta(hours=12), False),                           # domingo: nunca (su horario llega tarde)
+    ([], [], LUNES_6 + timedelta(days=1), False),                             # solo el lunes
+    ([_corrida(60 * 18, evento="schedule", ahora=LUNES_6)], [], LUNES_6, False),  # llegó ayer a las 17:41: no doble
+    ([_corrida(60 * 24 * 3, ahora=LUNES_6)], [], LUNES_6, False),             # corrió a mano esta semana
+    ([_corrida(60 * 24 * 7, ahora=LUNES_6)], [], LUNES_6, True),              # la del lunes pasado no cuenta
+    ([_corrida(1, "queued", ahora=LUNES_6)], [], LUNES_6, False),       # en cola
+    ([], [_corrida(5, "in_progress", ahora=LUNES_6)], LUNES_6, False),  # su cola está ocupada: espera
+    (None, [], LUNES_6, False),
+])
+def test_la_copia_semanal_se_pide_el_lunes_si_su_horario_del_domingo_no_llego(respaldos, otras, ahora, esperado):
+    assert arranque.toca_respaldo(respaldos, otras, [], "main", ahora)[0] is esperado
+    assert arranque.toca_respaldo(respaldos, [], otras, "main", ahora)[0] is esperado  # la captura también ocupa
+
+
+def test_linea_de_comandos_del_reloj_con_borradores_y_copia(tmp_path, capsys):
+    ahora = LUNES_6 + timedelta(hours=5)  # 11:00: también tocan los borradores
+    (tmp_path / "metricas_entrega.json").write_text(json.dumps({"2026-11-30": dict(HECHA, pasadas=2)}),
+                                                    encoding="utf-8")
+
+    def correr(captura_hace, listas="[]"):
+        argv = _archivos(tmp_path, [_yo(ahora=ahora)], capturas=[_corrida(captura_hace, ahora=ahora)])
+        for nombre in ("mensajes", "respaldos"):
+            (tmp_path / f"{nombre}.json").write_text(listas, encoding="utf-8")
+        arranque.main(argv, ahora=ahora)
+        return _salidas(capsys.readouterr().out)
+
+    salidas = correr(30)
+    assert (salidas["mensajes"], salidas["respaldo"], salidas["captura"]) == ("true", "true", "false")
+    # Si esta hora toca la captura, la copia espera al relevo siguiente (en la cola de `publicar` cabe una).
+    salidas = correr(70)
+    assert (salidas["captura"], salidas["respaldo"]) == ("true", "false")
+    # Sin sus listas (no se pudieron leer) no se piden.
+    salidas = correr(30, "null")
+    assert (salidas["mensajes"], salidas["respaldo"]) == ("false", "false")
+
+
+def test_el_reloj_pide_la_segunda_los_borradores_y_la_copia_sin_permisos_nuevos():
+    flujo = _flujo("reloj.yml")
+    assert flujo["permissions"] == {"actions": "write", "contents": "read"}
+    pasos = {p.get("name"): p for p in flujo["jobs"]["relevo"]["steps"]}
+    decidir = pasos["Decidir qué toca"]["run"]
+    assert 'mensajes.json" || echo null' in decidir and 'respaldos.json" || echo null' in decidir
+    diaria = pasos["Pedir la búsqueda diaria"]
+    assert diaria["env"]["SEGUNDA"] == "${{ steps.decidir.outputs.segunda }}" and 'pasada="$pasada"' in diaria["run"]
+    otros = pasos["Pedir los borradores y la copia semanal"]
+    assert otros["continue-on-error"] is True
+    assert "gh workflow run mensajes.yml" in otros["run"] and "gh workflow run respaldo.yml" in otros["run"]
+    bodega = _flujo("bodega.yml")
+    entrada = bodega[True]["workflow_dispatch"]["inputs"]["pasada"]
+    assert entrada["type"] == "choice" and entrada["default"] == "manual"
+    assert set(entrada["options"]) <= set(arranque.PASADAS_PEDIDAS)
+    decidir = next(p for p in bodega["jobs"]["bodega"]["steps"] if p.get("id") == "decidir")["run"]
+    paso = next(p for p in bodega["jobs"]["bodega"]["steps"] if p.get("id") == "decidir")
+    assert paso["env"]["PASADA"] == "${{ inputs.pasada }}" and '--pasada "$PASADA"' in decidir

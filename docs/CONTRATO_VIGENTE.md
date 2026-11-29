@@ -279,8 +279,9 @@ título al cargo · *Comunidad* = el cliente que es el grupo de WhatsApp.
   - **AVERÍA:** sincronización con Supabase o catálogo sin confirmar, reconciliación sin confirmar (incluido el 57014),
     selección no registrada, operaciones centrales pendientes o sin catálogo válido → corrida en rojo y aviso `/fail`.
     **Solo una avería hace fallar la corrida**; si hay avería y falta a la vez, manda la avería.
-  - La segunda pasada (8:30) y su respaldo completan la meta según `trabajo/metricas_entrega.json`
-    (`arranque.falta_completar`), no según el color de la corrida; un día CORTO solo por enlaces sin comprobar (meta
+  - La segunda pasada (8:30, su respaldo de las 9:30 o la que pide el Reloj) completa la meta según
+    `trabajo/metricas_entrega.json` (`arranque.falta_completar`), no según el color de la corrida; solo trabaja entre las
+    8:30 y las 12:00 de Bogotá y si hoy terminaron menos de dos búsquedas (P-18.1); un día CORTO solo por enlaces sin comprobar (meta
     cumplida) no la pide. En el panel un día corto sigue como «parcial» y «Buscar ahora» ofrece completar (v52).
   - Las demás partes que fallan (búsqueda, publicación) siguen poniendo la corrida en rojo (v52).
 - Repetir el día solo completa o reintenta el mismo lote; nunca añade otro lote (v2). Un lote ya elegido no se reescribe
@@ -469,6 +470,24 @@ puede comprobar (v50). Presupuestos en `datos/config.yaml`.
 - **Reloj** (`reloj.yml`): cadena de relevos con el temporizador del entorno `reloj` (30 min, se crea a mano:
   `docs/ACTIVAR_RELOJ.md`). Pide el siguiente relevo **antes** de lanzar nada; luego la captura horaria
   (`toca_captura`) o, entre 6:30 a. m. y 7:00 p. m., la búsqueda diaria si hoy no corrió (`toca_diaria`) (v51).
+- **Segunda pasada por el Reloj** (P-18.1, 29 nov; el 28 nov el horario de las 8:30 llegó a las 16:11): entre las
+  8:30 a. m. y las 12:00 (más tarde terminaría pasadas las 2 p. m., con los mensajes de la mañana ya enviados), si hoy
+  terminó exactamente 1 búsqueda diaria, `falta_completar`, no hay una Bodega ni una captura en marcha o en cola y hoy
+  no se intentó ya una segunda (`toca_segunda`: sin contar la primera pasada, una corrida creada desde las 8:30 que
+  empezó y fue pedida, o un horario que terminó mal tras 15 min o más; uno que falla antes no llegó a buscar). Como mucho 3 pedidas si GitHub la
+  cancela en la cola; en ese relevo no se pide la captura. La pide con `bodega.yml -f pasada=segunda`, y «Decidir»
+  aplica la misma regla que el horario (`hace_falta_pasada`). Es la misma corrida que la de las 8:30: completa el
+  mismo lote del día y respeta el tope diario de Apify ya reservado (nada en la Bodega depende del evento).
+- **Horarios tardíos sin daño** (P-18.1): la primera (6:30 y respaldos) solo trabaja si hoy no terminó ninguna y entre
+  las 6:30 a. m. y las 7:00 p. m.; la segunda y su respaldo, solo entre las 8:30 y las 12:00 y con menos de dos hechas.
+  A mano («Buscar ahora», `pasada=manual` o vacía) trabaja siempre. Si la primera falló sin registrar nada, la rescatan
+  un horario de respaldo de la primera que llegue antes de las 7:00 p. m. o «Buscar ahora» (el Reloj no repite una que
+  falló); el horario de las 8:30 que llega por la tarde ya no.
+- **Borradores y copia semanal por el Reloj** (P-18.1, `toca_flujo`, la misma regla del Vigía de avisos): el respaldo
+  de borradores (`mensajes.yml`) una vez al día desde las 10:15 a. m. si hoy no corrió y no hay una Bodega en marcha
+  (`toca_mensajes`); la copia semanal (`respaldo.yml`) el **lunes** desde las 6:00 a. m. si en 7 días no corrió ni está en
+  marcha o en cola, y su cola `publicar` está libre (`toca_respaldo`): su horario del domingo a las 5:41 llega hasta
+  ~12 h tarde (17:41) pero nunca el lunes, así que no sale doble (se guardan solo las 2 últimas). Si sus listas no se pueden leer, no se piden. Sin permisos nuevos.
 - Seguros: sin temporizador (espera < 20 min) no sigue; de los relevos vivos solo sigue el de número más alto; una
   búsqueda que falló o se cortó **no** se repite sola; una que GitHub quitó de la cola se pide como mucho 3 veces al
   día; no usa el grupo `publicar`; solo lee fechas y estados, sin datos de clientes ni claves (v51).

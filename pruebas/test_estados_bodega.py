@@ -1,6 +1,7 @@
 """Contrato v52: la búsqueda diaria termina COMPLETA, CORTA o en AVERÍA; solo la avería pone la corrida en rojo."""
 import json
 import sys
+from datetime import datetime, timezone
 from pathlib import Path
 
 import pytest
@@ -111,8 +112,10 @@ def test_catalogo_sigue_igual_y_no_mira_la_meta(tmp_path, monkeypatch, capsys):
 def test_un_dia_corto_sigue_pidiendo_la_segunda_pasada():
     """Lo que decide la segunda pasada (8:30) y su respaldo (9:30) es metricas_entrega.json, no el color de la corrida."""
     corto = {"pasadas": 1, "meta_cumplida": False, "registro_confirmado": True, "pendientes_supabase": 0}
-    assert arranque.hace_falta_pasada(corto, "30 13 * * *") and arranque.hace_falta_pasada(corto, "30 14 * * *")
-    assert not arranque.hace_falta_pasada(corto, "15 12 * * *")  # los respaldos de la primera ya no repiten
+    nueve = datetime(2026, 11, 18, 14, 0, tzinfo=timezone.utc)  # 9:00 de Bogotá, dentro de la ventana (P-18.1)
+    assert arranque.hace_falta_pasada(corto, "30 13 * * *", ahora=nueve)
+    assert arranque.hace_falta_pasada(corto, "30 14 * * *", ahora=nueve)
+    assert not arranque.hace_falta_pasada(corto, "15 12 * * *", ahora=nueve)  # los respaldos de la primera no repiten
 
 
 def test_el_aviso_solo_marca_fallo_cuando_la_corrida_falla():

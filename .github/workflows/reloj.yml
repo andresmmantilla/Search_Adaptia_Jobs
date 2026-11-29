@@ -9,7 +9,9 @@ name: Reloj
 #
 # Activarlo una vez: Settings → Environments → New environment «reloj» → Wait timer 30 (docs/ACTIVAR_RELOJ.md), y
 # después Actions → Reloj → Run workflow. Sin el temporizador el relevo no sigue (no gira sin pausa).
-# Una vez al día pide también el «Vigía de avisos» (vigia.yml, P-13.1).
+# Una vez al día pide también el «Vigía de avisos» (vigia.yml, P-13.1). P-18.1 (29 nov): pide además la SEGUNDA pasada
+# (8:30 a 12:00, si la primera quedó corta), el respaldo de borradores (mensajes.yml, desde las 10:15) y, el lunes si
+# su horario del domingo no llegó, la copia semanal (respaldo.yml): sus horarios también llegan 8 a 12 h tarde.
 # Si la cadena se corta la reanudan el horario de abajo (cuando GitHub lo dispare) y cualquier búsqueda real, incluida
 # «Buscar ahora» (trabajo «reloj» de bodega.yml). Para detenerlo: Actions → Reloj → «Disable workflow».
 
@@ -25,7 +27,7 @@ on:
     - cron: "53 * * * *" # respaldo: reanuda la cadena cuando GitHub dispare un horario
 
 permissions:
-  actions: write # solo para pedir reloj.yml, incremental.yml, bodega.yml y vigia.yml con workflow_dispatch
+  actions: write # solo para pedir reloj.yml, incremental.yml, bodega.yml, vigia.yml, mensajes.yml y respaldo.yml
   contents: read
 
 jobs:
@@ -50,10 +52,13 @@ jobs:
           if git fetch -q --depth 1 origin publicado; then
             git show FETCH_HEAD:trabajo/metricas_entrega.json > "$datos/trabajo/metricas_entrega.json" 2>/dev/null || true
           fi
-          campos=databaseId,status,conclusion,createdAt,event,headBranch
+          campos=databaseId,status,conclusion,createdAt,startedAt,updatedAt,event,headBranch
           pedir gh run list --workflow reloj.yml --limit 60 --json "$campos" > "$datos/relojes.json"
           pedir gh run list --workflow bodega.yml --limit 40 --json "$campos" > "$datos/diarias.json"
           pedir gh run list --workflow incremental.yml --limit 20 --json "$campos" > "$datos/capturas.json"
+          # P-18.1: si estas dos no se pueden leer, no se piden (la cadena sigue igual).
+          pedir gh run list --workflow mensajes.yml --limit 20 --json "$campos" > "$datos/mensajes.json" || echo null > "$datos/mensajes.json"
+          pedir gh run list --workflow respaldo.yml --limit 20 --json "$campos" > "$datos/respaldos.json" || echo null > "$datos/respaldos.json"
           # Una búsqueda «cancelled» puede no haber empezado (GitHub la quitó de la cola: no tiene trabajos) o haberse
           # cortado en marcha (tope de tiempo, o alguien la canceló). Solo la primera se vuelve a pedir. Si no se
           # puede saber, se cuenta como empezada (lo prudente).
@@ -84,10 +89,14 @@ jobs:
         if: steps.decidir.outputs.diaria == 'true'
         env:
           RAMA: ${{ steps.decidir.outputs.rama }}
+          SEGUNDA: ${{ steps.decidir.outputs.segunda }}
         run: |
           # Si no se puede pedir (p. ej. alguien desactivó «Bodega nocturna» para no buscar hoy) se avisa sin poner
-          # el relevo en rojo, y la captura de la hora se pide igual.
-          if ! gh workflow run bodega.yml --ref "$RAMA" -f modo=diario -f prueba=false; then
+          # el relevo en rojo, y la captura de la hora se pide igual. La segunda pasada (P-18.1) va con
+          # `pasada=segunda`: la Bodega vuelve a decidir con la regla de la segunda (completa el mismo lote del día).
+          pasada=manual
+          if [ "$SEGUNDA" = "true" ]; then pasada=segunda; fi
+          if ! gh workflow run bodega.yml --ref "$RAMA" -f modo=diario -f prueba=false -f pasada="$pasada"; then
             echo "::warning::No se pudo pedir la búsqueda diaria (¿el flujo «Bodega nocturna» está desactivado?)."
             echo "fallo=true" >> "$GITHUB_OUTPUT"
           fi
@@ -112,6 +121,21 @@ jobs:
           gh run list --workflow vigia.yml --limit 20 --json databaseId,status,conclusion,createdAt,event,headBranch > "$lista" || exit 0
           if python3 -m buscador.arranque --avisos "$lista" --rama "$RAMA" | grep -qx 'avisos=true'; then
             gh workflow run vigia.yml --ref "$RAMA" || echo "::warning::No se pudo pedir el Vigía de avisos."
+          fi
+      - name: Pedir los borradores y la copia semanal
+        # P-18.1: como el Vigía, al final y sin poner el relevo en rojo; un tropiezo lo cubren sus horarios propios.
+        if: steps.decidir.outputs.mensajes == 'true' || steps.decidir.outputs.respaldo == 'true'
+        continue-on-error: true
+        env:
+          RAMA: ${{ steps.decidir.outputs.rama }}
+          MENSAJES: ${{ steps.decidir.outputs.mensajes }}
+          RESPALDO: ${{ steps.decidir.outputs.respaldo }}
+        run: |
+          if [ "$MENSAJES" = "true" ]; then
+            gh workflow run mensajes.yml --ref "$RAMA" || echo "::warning::No se pudo pedir el respaldo de borradores."
+          fi
+          if [ "$RESPALDO" = "true" ]; then
+            gh workflow run respaldo.yml --ref "$RAMA" || echo "::warning::No se pudo pedir la copia semanal."
           fi
       - name: Avisar si falta el temporizador
         # En rojo solo cuando lo arrancó una persona: antes de configurar el entorno, los intentos automáticos no
