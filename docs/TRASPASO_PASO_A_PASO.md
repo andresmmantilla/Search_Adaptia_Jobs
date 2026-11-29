@@ -264,6 +264,9 @@ fecha.
 - [ ] **Andrés:** le llega el correo de GitHub de esa mención (mirar también en spam).
 - [ ] **Andrés:** los correos de cobro le llegan a él: Supabase (Organization settings → Billing), Render (Workspace
   Settings → Billing) y Apify (su cuenta).
+- [ ] **Andrés (1 min):** Actions → **Repo vivo** → **Run workflow** con **«prueba»** marcada → verde (no cambia nada: es
+  el flujo que evita que GitHub apague los horarios a los 60 días; si sale desactivado, **Enable workflow**. Si el
+  cliente protege la rama `main`, la regla debe permitir a `github-actions[bot]`).
 - [ ] **Al día siguiente (Andrés, 2 min):** en Actions, la **Bodega nocturna** corrió entre las 6:30 y las 7:00 a. m. y
   hay **Capturas horarias** en verde.
 

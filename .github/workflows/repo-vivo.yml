@@ -1,0 +1,80 @@
+name: Repo vivo
+
+# P-18.7 (29 nov): en un repositorio público GitHub apaga los horarios (Bodega, Reloj, Vigía…) tras 60 días sin
+# actividad (docs.github.com/en/actions/how-tos/manage-workflow-runs/disable-and-enable-workflows; no define qué cuenta
+# como «actividad»: ver docs/CONTRATO_VIGENTE.md). Como el proyecto se entrega sin mantenimiento, este flujo lo evita
+# solo: los días 1 y 15, si el último commit de la rama principal tiene más de 20 días, cambia SOLO la línea `revisado:`
+# de datos/caducidades.yaml (el Vigía no la lee: no oculta ningún aviso) y hace commit directo a main con un autor
+# fijo. Si hay commits recientes no hace nada. Con el GITHUB_TOKEN ese commit no lanza otros flujos (ni «Pruebas») y no
+# mueve la etiqueta `ultima-buena`. Su propio horario también se apagaría: el Reloj lo pide (workflow_dispatch) si pasan
+# más de 25 días sin commit (buscador/arranque.py, toca_repo_vivo). Sin secretos.
+# Límite conocido: GitHub no dice si un commit de GITHUB_TOKEN cuenta como actividad (ver docs/CONTRATO_VIGENTE.md) y el
+# Vigía mide la fecha del último commit, no el estado real de los horarios: si no contara, el Vigía no lo notaría.
+# Si se protege la rama principal, la regla debe permitir el push de github-actions[bot] o este flujo queda en rojo.
+# Prueba sin riesgo: Actions → Repo vivo → Run workflow con «prueba» marcada (cualquier rama): hace todo menos el push
+# y trata la fecha del último commit como ilegible, para que siempre prepare el commit y se vea que funciona.
+# Fallo: el Vigía sigue avisando a los 30/50 días (docs/SI_ALGO_FALLA.md#commit).
+on:
+  workflow_dispatch:
+    inputs:
+      prueba:
+        description: "Prueba: calcula y prepara el commit, pero no hace push"
+        type: boolean
+        default: false
+  schedule:
+    - cron: "47 8 1,15 * *" # 3:47 de Bogotá, lejos de la Bodega (6:30) y del inventario (9:17)
+
+permissions:
+  contents: read
+
+concurrency:
+  group: repo-vivo
+  cancel-in-progress: false
+
+jobs:
+  marca:
+    if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch) || inputs.prueba
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write # solo para el commit de la marca en la rama principal
+    env:
+      PRUEBA: ${{ inputs.prueba && 'true' || 'false' }}
+      RAMA: ${{ github.event.repository.default_branch }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          # En la prueba se usa el código de la rama desde la que se lanza (antes de fusionar, main aún no lo tiene).
+          ref: ${{ inputs.prueba && github.ref || github.event.repository.default_branch }}
+      - name: Poner la marca si hace falta
+        run: |
+          commit=$(git log -1 --format=%cI)
+          if [ "$PRUEBA" = "true" ]; then commit=""; fi  # prueba: siempre prepara el commit (sin push)
+          echo "Último commit de $RAMA: $commit"
+          if ! salida=$(python3 -m buscador.arranque --repo-vivo "$commit" --marcar datos/caducidades.yaml); then
+            echo "::error::No se pudo poner la marca en datos/caducidades.yaml."
+            exit 1
+          fi
+          printf '%s\n' "$salida"
+          if ! printf '%s\n' "$salida" | grep -qx 'hace_falta=true'; then
+            echo "Hay actividad reciente: no se hace nada."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add datos/caducidades.yaml
+          if git diff --cached --quiet; then
+            echo "::warning::La marca ya tenía la fecha de hoy: no hay nada que guardar."
+            exit 0
+          fi
+          git commit -q -m "Repo vivo: marca de actividad (automático)"
+          git --no-pager show --stat --format='%an <%ae>%n%s' HEAD
+          if [ "$PRUEBA" = "true" ]; then
+            echo "Prueba: no se hace push."
+            exit 0
+          fi
+          # Si en ese instante entró otro commit, se reubica encima y se vuelve a intentar una vez.
+          if ! git push origin "HEAD:$RAMA"; then
+            git pull -q --rebase origin "$RAMA"
+            git push origin "HEAD:$RAMA"
+          fi

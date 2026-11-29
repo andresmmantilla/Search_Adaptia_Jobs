@@ -236,7 +236,10 @@ nombre `SUPABASE_PLAN`, valor `pro`.
 #### Hace N días que no hay cambios en «main»
 
 - **Qué significa:** en un repositorio público, GitHub apaga las tareas programadas a los 60 días sin cambios. El
-  Vigía avisa a los 30 (urgente a los 50).
+  Vigía avisa a los 30 (urgente a los 50). **Normalmente esto se hace solo** (flujo **Repo vivo**, días 1 y 15, y el
+  Reloj lo pide si hace falta); **si te llega este aviso, el flujo Repo vivo falló.** Mira primero Actions → **Repo
+  vivo**: si está en rojo o desactivado, avisa a un desarrollador (no tiene prisa: tienes días) y haz el paso de
+  abajo, que es el de siempre.
 - **¿Afecta al cliente?** Si llega a los 60 días, sí: se apaga todo, también el Reloj y el propio Vigía.
 - **El paso (2 minutos):**
   1. GitHub → pestaña **Code** → carpeta **datos** → archivo **caducidades.yaml**.

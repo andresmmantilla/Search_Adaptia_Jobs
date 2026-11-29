@@ -102,7 +102,9 @@ def test_linea_de_comandos_imprime_lo_que_lee_el_flujo(tmp_path, capsys):
     assert capsys.readouterr().out.splitlines() == ["ejecutar=false", "ejecutar=true", "ejecutar=true",
                                                     "ejecutar=true", "ejecutar=false", "ejecutar=true"]
     (tmp_path / "corridas.json").write_text("[]", encoding="utf-8")
-    arranque.main(["--trabajo", str(tmp_path), "--vigia", str(tmp_path / "corridas.json"), "--rama", "main"])
+    # Hora fija (6:00 de Bogotá, antes de VIGIA_DESDE): con la hora real la prueba dependía de cuándo corría.
+    arranque.main(["--trabajo", str(tmp_path), "--vigia", str(tmp_path / "corridas.json"), "--rama", "main"],
+                  ahora=datetime(2026, 11, 18, 11, 0, tzinfo=timezone.utc))
     salida = capsys.readouterr()
     assert salida.out == "lanzar=false\n" and "::notice::" in salida.err  # el motivo no va a GITHUB_OUTPUT
 

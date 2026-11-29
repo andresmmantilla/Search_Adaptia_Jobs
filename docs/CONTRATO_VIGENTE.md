@@ -767,6 +767,37 @@ Las «Reglas innegociables» de `CLAUDE.md` son el resumen de esta sección: si 
 - **Entrega por perfil** (P-16.1, 28 nov, autorizado por Oscar): «Diagnóstico» con `medir_entrega` (`buscador/diagnostico_entrega.py`, solo lectura) publica en el resumen, el registro y un artefacto de 1 día cifras por perfil con un **índice anónimo** (P01…, ordenado por lo que recibe, no por cliente) que pasa una lista blanca: lo recibido en 14 días, el embudo de la bodega de hoy, «Por confirmar», la causa y las repeticiones. Desde la P-16.4
   también las «nuevas de hoy» (vistas por primera vez en la última búsqueda y que llegan hasta «no recibida») y la causa
   «mercado_flujo» cuando frena «no recibida»: las candidatas ya le llegaron otros días y las nuevas no alcanzan su meta. Es la única excepción a «cifras por persona solo en privado»: nunca nombres, ids, lugares, cargos ni términos. La meta no sale como cifra, aunque el embudo y la causa de un perfil anónimo permiten acotarla (no identifica a nadie).
+- **Repo vivo** (`repo-vivo.yml`, P-18.7, 29 nov): en un repositorio público GitHub desactiva los horarios tras 60 días
+  sin actividad (https://docs.github.com/en/actions/how-tos/manage-workflow-runs/disable-and-enable-workflows). Esa
+  página **no define qué cuenta como «actividad»** ni si un commit hecho con `GITHUB_TOKEN` la cuenta: no está
+  verificado y no se afirma. Lo que sí está documentado es que lo hecho con `GITHUB_TOKEN` no lanza otros flujos
+  (https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/trigger-a-workflow, «Triggering
+  a workflow from a workflow»). Lo razonable (un commit es la actividad más básica de un repositorio) es la apuesta del
+  flujo. **Riesgo residual, sin verificar:** el Vigía mide la fecha del último commit de `main`, no el estado real de
+  los horarios; si un commit de `GITHUB_TOKEN` no contara como actividad para GitHub, el commit del flujo pondría el
+  contador del Vigía a cero y el aviso de los 30/50 días **no** llegaría, aunque GitHub siguiera contando. El aviso solo
+  respalda un fallo del propio flujo (en rojo, desactivado o sin permiso de push). Pendiente recomendado: que el Vigía
+  o el Reloj lean el estado real (`gh workflow list --all`, estado `disabled_inactivity`) y reactiven o avisen.
+  Si se protege `main`, la regla debe permitir el push de `github-actions[bot]` o el flujo queda en rojo.
+  - Los días 1 y 15 (8:47 UTC, lejos de la Bodega) y a mano (`workflow_dispatch`): si el último commit de `main` tiene
+    **más de 20 días** (`hace_falta_marca`: 20 exactos no; 21 sí; una fecha ilegible sí, por prudencia), cambia SOLO la
+    línea `revisado:` de `datos/caducidades.yaml` por la fecha de hoy y hace commit directo a `main` (sin protección) como
+    `github-actions[bot]` con el mensaje fijo «Repo vivo: marca de actividad (automático)». Si hay commits recientes no
+    hace nada. La línea `revisado:` no la lee el Vigía (`de_caducidades` solo mira `caducidades`), así que moverla no
+    oculta ningún aviso: no hace falta un archivo de marca aparte. Si entró otro commit en ese instante, reintenta una
+    vez encima de él.
+  - Permisos: `contents: read` en el flujo y `contents: write` solo en su único trabajo; concurrencia propia
+    (`repo-vivo`, sin cancelar); sin secretos. Con `GITHUB_TOKEN` el commit no lanza «Pruebas» ni ningún otro flujo, y
+    no mueve `ultima-buena` (solo la mueve una Bodega buena). Efecto en la P-18.2: `main` queda un commit por delante
+    de la etiqueta, solo con ese cambio de fecha (no es esquema); si la Bodega siguiente termina en rojo, el intento va
+    con la versión anterior, que tiene el mismo código.
+  - Prueba sin riesgo: «Run workflow» con **prueba** marcada (en cualquier rama) calcula y prepara el commit, no hace push.
+  - Respaldo del propio horario: el Reloj (`toca_repo_vivo`) pide `repo-vivo.yml` por `workflow_dispatch` si el último
+    commit de `main` tiene **más de 25 días**, como mucho una vez al día y sin poner el relevo en rojo. Sin la fecha
+    del commit o sin la lista de corridas (o si el flujo aún no existe en `main`) no se pide.
+  - El Vigía no cambia de umbrales (30/50 días); solo su texto: «normalmente esto se hace solo; si te llega este aviso,
+    el flujo Repo vivo falló» y el paso a mano de siempre (`docs/SI_ALGO_FALLA.md#commit`).
+
 - Línea base del objetivo mundial: `--comparar pruebas/datos/linea_base_mundial.json` repite 8 escenarios ficticios del
   modo panel sobre la bodega fijada y falla si cambia el de control (`docs/LINEA_BASE_MUNDIAL.md`, 27 nov).
 
