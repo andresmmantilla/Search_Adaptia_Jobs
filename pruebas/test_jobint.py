@@ -267,3 +267,61 @@ def test_el_motivo_queda_en_el_registro_aunque_ningun_portal_llegue_a_descansar(
     for pais in stats["motivos_por_pais"]:
         assert f"{pais} (" in aviso
 
+
+
+# ── P-17.8: remotas por cargo (filtro «Remoto» de la API) ──────────────────────────────────────────────────────────
+def _con_remoto(**cambios):
+    return [dict(MAPA[0], **cambios)]
+
+
+def test_turno_remoto_solo_donde_alguien_acepta_remoto():
+    # Remoto en AR; en CL solo presencial; las regiones y «REMOTO_MUNDO» no son un portal; CO no tiene portal.
+    mapa = _con_remoto(lugares=[("REMOTO_AR", {}), ("CL", {}), ("REMOTO_CO", {}), ("REMOTO_REGION_EUROPA", {}),
+                                ("REMOTO_MUNDO", {})])
+    assert [c[2] for c in jobint.combinaciones(mapa, {})] == ["AR:ES", "AR", "AR:REMOTO", "CL"]
+    assert [c[2] for c in jobint.combinaciones(MAPA, {})] == ["AR:ES", "AR", "CL"]  # sin lugares: igual que antes
+
+
+def test_turno_remoto_en_espanol_y_con_todos_los_titulos_en_espanol():
+    mapa = _con_remoto(lugares=[("REMOTO_AR", {}), ("REMOTO_CL", {})], lugares_es=[("REMOTO_AR", {}), ("CL", {})])
+    assert [c[2] for c in jobint.combinaciones(mapa, {})] == ["AR:ES", "AR", "AR:ES:REMOTO", "AR:REMOTO", "CL", "CL:REMOTO"]
+    solo_es = _con_remoto(consultas=["analista qa"], consultas_es=["analista qa"], paises_es=[],
+                          lugares=[("REMOTO_AR", {})])
+    assert [c[2] for c in jobint.combinaciones(solo_es, {})] == ["AR", "AR:REMOTO", "CL"]
+
+
+def test_la_busqueda_remota_envia_el_filtro_y_cuenta_sus_avisos_aparte():
+    cuerpos = []
+
+    class ClienteFiltro(Cliente):
+        def post_json(self, url, cuerpo, headers=None, timeout=None):
+            cuerpos.append(cuerpo)
+            if cuerpo["filtros"]:
+                return {"content": [_aviso(3, "Backend Remoto", modalidad="Remoto"), _aviso(2, "Product Manager Textil", modalidad="Remoto")]}
+            return {"content": [_aviso(1), _aviso(2, "Product Manager Textil", modalidad="Remoto")]}
+
+    mapa = _con_remoto(consultas=["qa"], consultas_es=[], paises_objetivo=["AR"], paises_es=[], lugares=[("REMOTO_AR", {})])
+    crudas, stats = jobint.buscar(ClienteFiltro(), mapa, PAISES, {}, 10, hoy="2026-11-26", dormir=lambda s: None)
+    assert sorted(len(c["filtros"]) for c in cuerpos) == [0, 1]
+    # La remota rota primero (prioridad del reparto): trae 2 avisos nuevos y la general solo suma el híbrido.
+    assert cuerpos[0]["filtros"] == [{"id": "modalidad_trabajo", "value": "remoto"}] and cuerpos[1]["filtros"] == []
+    assert stats["busquedas"] == 2 and stats["busquedas_remoto"] == 1
+    assert len(crudas) == 3 and stats["avisos_remoto"] == 2  # el aviso repetido se guarda una vez
+    assert next(c for c in crudas if c["titulo"] == "Backend Remoto")["remoto"] is True
+
+
+def test_el_filtro_no_marca_remoto_lo_que_el_aviso_no_dice():
+    class ClienteHibrido(Cliente):
+        def post_json(self, url, cuerpo, headers=None, timeout=None):
+            return {"content": [_aviso(5, modalidad="Híbrido")]}
+
+    mapa = _con_remoto(consultas=["qa"], consultas_es=[], paises_objetivo=["AR"], paises_es=[], lugares=[("REMOTO_AR", {})])
+    crudas, _ = jobint.buscar(ClienteHibrido(), mapa, PAISES, {}, 10, hoy="2026-11-26", dormir=lambda s: None)
+    assert [c["remoto"] for c in crudas] == [None] and crudas[0]["ubicacion"].endswith("(Híbrido)")
+
+
+def test_el_turno_remoto_no_sube_el_presupuesto():
+    mapa = _con_remoto(lugares=[("REMOTO_AR", {}), ("REMOTO_CL", {})])
+    cliente = Cliente()
+    _, stats = jobint.buscar(cliente, mapa, PAISES, {}, 4, hoy="2026-11-26", dormir=lambda s: None)
+    assert stats["busquedas"] == len(cliente.pedidas) == 4
