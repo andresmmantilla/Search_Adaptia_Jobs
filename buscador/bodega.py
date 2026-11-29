@@ -143,7 +143,7 @@ def _fecha_de(v):
 MOTIVO_FALTANTES = "búsqueda para quien falta: no hace falta releerla (contrato v47)"
 OMITIDAS_FALTANTES = {"Tableros remotos", "Portales de empresas"}
 # P-11.1b: segundos de la comprobación de enlaces que la búsqueda de la mañana deja a cada ronda de refuerzo (de los 600
-# de `verificacion_enlaces.segundos_corrida`; 20 s se van en armar las colas por persona).
+# de `verificacion_enlaces.segundos_corrida`). Unos 20 s de cada llamada se van en armar las colas por persona.
 SEGUNDOS_POR_REFUERZO = 120
 
 
@@ -658,11 +658,15 @@ def _correr(salida, modo, consulta, pais, hoy, prueba):
     # Contrato v48: en «Buscar ahora» la primera comprobación deja estos segundos a lo que traigan refuerzo y rescate.
     # P-11.1b (28 nov): la búsqueda de la mañana también deja `SEGUNDOS_POR_REFUERZO` por ronda de refuerzo, y cada
     # llamada posterior usa como mucho eso: la primera gastaba todo el plazo y las 143 vacantes nuevas del refuerzo
-    # (casi todas de LinkedIn, en español y sin descripción) se quedaban sin abrir. El plazo total no cambia.
+    # (casi todas de LinkedIn, en español y sin descripción) se quedaban sin abrir. El tope total no cambia; si nadie
+    # tiene faltantes el refuerzo no corre y esos segundos no se usan (ese día ya no hacen falta). El tope por llamada
+    # vale también para el rescate y los posts, que vienen después. Solo en modo panel; nunca más de la mitad.
     rondas_refuerzo = (cfg.get("refuerzo", {}).get("rondas", 0)
-                       if modo != "incremental" and not consulta and not prueba else 0)
+                       if modo != "incremental" and not consulta and not prueba
+                       and any(r.get("_perfiles") for r in roles_actuales) else 0)
     tope_posterior = None if "reserva_segundos" in cfg_revision or not rondas_refuerzo else SEGUNDOS_POR_REFUERZO
-    reserva = cfg_revision.pop("reserva_segundos", SEGUNDOS_POR_REFUERZO * rondas_refuerzo)
+    reserva = cfg_revision.pop("reserva_segundos",
+                               min(SEGUNDOS_POR_REFUERZO * rondas_refuerzo, cfg_revision[clave_s] / 2))
     fase = {"motivo": "diaria"}  # P-12.3: de dónde viene cada llamada, solo para el registro (texto fijo)
 
     def comprobar_destinos(lista):

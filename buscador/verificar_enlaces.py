@@ -398,8 +398,9 @@ def auditar(vacantes, cache, *, maximo=240, segundos=240, hilos=6, comprobar_url
     persona): `maximo` cuenta solo los sitios que se comprueban en paralelo, y LinkedIn, que va de una en una, se
     limita solo por su tiempo; se devuelven las dos sumadas. Antes compartían el máximo y los avisos de Computrabajo,
     Elempleo o Get on Board (casi todo en español) perdían el turno frente a los de LinkedIn.
-    `contador` (P-11.1b, solo para medir): suma en `contador["abiertas"]` los enlaces que de verdad recibieron
-    respuesta; escoger no es abrir (sin tiempo, los escogidos se quedan sin pedir)."""
+    `contador` (P-11.1b, solo para medir): suma en `contador["abiertas"]` los ENLACES que de verdad recibieron
+    respuesta (lo devuelto cuenta VACANTES escogidas; una con dos enlaces suma 2); escoger no es abrir (sin tiempo, los
+    escogidos se quedan sin pedir)."""
     ahora = ahora or datetime.now(timezone.utc)
     comprobar_url = comprobar_url or comprobar
     plazo = time.monotonic() + segundos
@@ -458,7 +459,7 @@ def auditar(vacantes, cache, *, maximo=240, segundos=240, hilos=6, comprobar_url
             if r:
                 cache[u] = dict(r, _titulo=titulo)
                 if contador is not None:
-                    contador["abiertas"] = contador.get("abiertas", 0) + 1
+                    contador["abiertas"] += 1
     for v in vacantes:
         anotar(v, cache, ahora)
     return len(escogidas)
@@ -574,8 +575,8 @@ def cola_sin_descripcion(vacantes):
 
 
 def _sin_repetir(vacantes):
-    vistas = set()
-    return [v for v in vacantes if not (v["id"] in vistas or vistas.add(v["id"]))]
+    """La primera aparición de cada vacante (por `id`), en el mismo orden."""
+    return list({v["id"]: v for v in reversed(vacantes)}.values())[::-1]
 
 
 def preparar(vacantes, entregadas, hoy, cache, *, lote=None, incremental=False, cfg=None, medir=None):
@@ -694,7 +695,7 @@ def preparar(vacantes, entregadas, hoy, cache, *, lote=None, incremental=False, 
             revisadas_n += min(n, maximo - revisadas_n)
     except Exception as e:  # noqa: BLE001 — lo ya comprobado queda; solo se pierde este repaso
         from buscador import registro
-        registro.aviso("verificar_enlaces:necesidad", e)
+        registro.aviso("verificar_enlaces:necesidad_resto", e)
     for v in vacantes:
         anotar(v, cache)
     actuales = [dict(por_id.get(v["id"], v)) for lista in iniciales.values() for v, _ in lista]

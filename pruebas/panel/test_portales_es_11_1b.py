@@ -81,7 +81,6 @@ def test_la_cola_sin_descripcion_deja_fuera_lo_que_no_sirve_a_nadie(cfg):
         de_lever = vacante.crear("Product Designer", "Otra", "https://jobs.lever.co/otra/1", "Lever",
                                  ubicacion="Colombia", remoto=True, fecha=hoy(), hoy=hoy())
         otras = [de_espana, con_texto, de_lever]  # presencial en España, ya con texto, otro sitio
-        assert all(otras)
         primero, despues = ve.cola_sin_descripcion(otras + [suya])
     assert primero + despues == [suya]
 
@@ -104,7 +103,7 @@ def test_ordenar_cuenta_en_el_plazo_y_lo_que_sobra_sigue_con_las_personas(cfg, m
 
     @contextmanager
     def medir(texto, **cifras):
-        fases.append((texto, reloj.t))
+        fases.append((texto, cifras))
         yield cifras
 
     def ordenar(*a, limite=None, **k):  # cada orden tarda 100 s (o hasta el límite)
@@ -123,13 +122,15 @@ def test_ordenar_cuenta_en_el_plazo_y_lo_que_sobra_sigue_con_las_personas(cfg, m
         vs = [_sin_descripcion(n) for n in range(40)]
         ve.preparar(vs, {}, hoy(), {}, cfg={"vacantes_por_corrida": 800, "segundos_corrida": 200}, medir=medir)
     nombres = [f for f, _ in fases]
+    assert nombres.count("Comprobar enlaces: selección del día y resto") == 1
     assert nombres[-1] == "Comprobar enlaces: por necesidad, lo que quedó"
     assert reloj.t <= 200 + 10  # el plazo total incluye ordenar (una ficha puede terminar después)
-    assert len(pedidas) > 10  # la primera mitad abre ~10; lo que sobró de ordenar abrió más
+    assert fases[-1][1]["abiertas"] >= 3  # lo que no se usó en ordenar abrió más fichas de las personas
+    assert len(pedidas) == len(set(pedidas))  # ninguna ficha dos veces
 
 
-def test_la_manana_deja_segundos_a_cada_ronda_de_refuerzo(monkeypatch, tmp_path):
-    """En main la primera llamada recibe los 600 s y las del refuerzo, 0 s."""
+def _bodega_con_refuerzo(monkeypatch):
+    """Una búsqueda de la mañana sin red, con 2 rondas de refuerzo; devuelve la configuración de cada comprobación."""
     from buscador import supabase
     monkeypatch.setattr(supabase, "exigir_conexion", lambda: None)
     monkeypatch.setattr(supabase, "subir", lambda filas: {"filas": len(filas), "enviadas": 0, "confirmadas": []})
@@ -141,8 +142,9 @@ def test_la_manana_deja_segundos_a_cada_ronda_de_refuerzo(monkeypatch, tmp_path)
     monkeypatch.setattr(ve, "preparar", lambda *a, **k: pedidos.append(dict(k["cfg"])) or real(*a, **k))
     monkeypatch.setattr(ve, "comprobar", lambda *a, **k: None)
 
-    def completar(vacantes, entregadas, hoy, cfg_e, cfg_r, mapa, recoger, incorporar, **_):
-        for _ronda in range(cfg_r["rondas"]):
+    def completar(vacantes, *_a, **_k):  # cada ronda incorpora lo suyo y lo comprueba
+        incorporar = _a[6]
+        for _ronda in range(2):
             vacantes = incorporar(vacantes, [])
         return vacantes, []
     monkeypatch.setattr(refuerzo, "completar", completar)
@@ -152,7 +154,20 @@ def test_la_manana_deja_segundos_a_cada_ronda_de_refuerzo(monkeypatch, tmp_path)
     cfg["verificacion_enlaces"].pop("reserva_segundos", None)
     monkeypatch.setattr(bodega, "config", lambda: cfg)
     monkeypatch.delenv("CATALOGO_ACTIVO", raising=False)
+    return pedidos
+
+
+def test_sin_panel_la_manana_no_reserva(monkeypatch, tmp_path):
+    pedidos = _bodega_con_refuerzo(monkeypatch)
     bodega.correr(tmp_path, hoy="2026-11-05")
+    assert pedidos[0]["segundos_corrida"] == 600
+
+
+def test_la_manana_deja_segundos_a_cada_ronda_de_refuerzo(monkeypatch, tmp_path):
+    """En main la primera llamada recibe los 600 s y las del refuerzo, 0 s."""
+    pedidos = _bodega_con_refuerzo(monkeypatch)
+    with ejecutor.activar({"revision": 1, "configuracion": configuracion_demo()}, "2026-11-05"):
+        bodega.correr(tmp_path, hoy="2026-11-05")
     segundos = [p["segundos_corrida"] for p in pedidos]
     assert segundos[0] == 600 - 2 * bodega.SEGUNDOS_POR_REFUERZO
     assert len(segundos) == 3 and all(0 < s <= bodega.SEGUNDOS_POR_REFUERZO for s in segundos[1:])
