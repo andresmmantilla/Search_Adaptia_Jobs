@@ -2,6 +2,7 @@
 from collections import Counter, OrderedDict
 from concurrent.futures import ThreadPoolExecutor
 from copy import deepcopy
+from datetime import date
 import hashlib
 import json
 import logging
@@ -9,7 +10,7 @@ import re
 import threading
 import time
 
-from buscador import contrato, enlaces, familias, normalizar, paises, registro, vacante
+from buscador import contrato, enlaces, familias, normalizar, paises, registro, tiempos, vacante
 from buscador.normalizar import titulo_base
 from panel.afinidad import (AMPLIACIONES, AVISO_BAJO, ETIQUETAS_AMPLIACION, MINIMO_POR_PERFIL, MOTIVO_OTRO_PAIS,
                             encaja_asignada, enlace_utilizable,
@@ -759,8 +760,6 @@ DIAS_TECHO = 7  # P-19.4: el techo del mercado es la media de las publicadas en 
 def _publicada_reciente(v, fecha):
     """P-19.4: la vacante se publicó en los últimos `DIAS_TECHO` días (misma fecha que usa `evaluar`; sin fecha
     confirmada no cuenta)."""
-    from datetime import date
-    from buscador import tiempos
     if v.get("fecha_estimada"):
         return False
     try:
@@ -770,14 +769,14 @@ def _publicada_reciente(v, fecha):
         return False
 
 
-def techo_mercado(p, del_cargo, fecha):
+def techo_mercado(p, del_cargo, fecha, meta):
     """P-19.4: el techo del mercado de la persona: cuántas vacantes NUEVAS al día (media de 7 días) de su cargo pasan su
     lugar e idioma (`evaluar`, la misma regla de la selección), sin contar enlaces rechazados. Cuenta lo publicado en
     la bodega en esos 7 días (activo y ya entregado), sin importar si ya la recibió: es lo que el mercado da, no lo
     que falta entregar."""
     n = sum(1 for v in del_cargo if v.get("_verificacion") != "rechazada" and _publicada_reciente(v, fecha)
             and evaluar(v, p, fecha)["compatible"])
-    return {"por_dia": round(n / DIAS_TECHO, 1), "dias": DIAS_TECHO}
+    return {"por_dia": round(n / DIAS_TECHO, 1), "dias": DIAS_TECHO, "meta": meta}
 
 
 def debe_ampliar(codigo, recibidas_dias, objetivo):
@@ -925,7 +924,7 @@ def cobertura(repo, fecha=None):
         ampliar, techo = [], None
         if estado == "pendiente" and debe_ampliar(codigo, recibidas_dias, objetivo):
             try:
-                techo = dict(techo_mercado(p, del_cargo, fecha), meta=objetivo)
+                techo = techo_mercado(p, _del_cargo(base, raw), fecha, objetivo)  # sin cercanas: solo lo que da hoy el perfil
                 if titulos_ampliar is None:
                     titulos_ampliar = _titulos_ampliar(todas)
                 if cargo.id not in candidatos_ampliar:

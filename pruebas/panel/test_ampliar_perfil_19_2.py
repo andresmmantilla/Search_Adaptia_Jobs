@@ -165,3 +165,11 @@ def test_cada_termino_dice_cuanto_sube_el_techo():
     propuestas = {a["termino"]: a for a in _fila(repo, pid)["ampliar"]}
     assert propuestas["ux researcher"]["nuevas_dia"] == round(4 / 7, 1)
     assert propuestas["ux researcher"]["total"] == 7  # lo demás de la 19.2 no cambia
+
+
+def test_techo_no_cuenta_los_cargos_cercanos_que_el_cargo_ya_tiene():
+    cfg = _cfg()
+    cfg["cargos"][0]["terminos_cercanos"] = ["Diseñador Web"]
+    vacantes = [_hace(1, 1, "Product Designer"), *[_hace(1, 20 + i, "Diseñador Web") for i in range(7)]]
+    repo, pid = _repo(cfg, vacantes, [3] * 7, ya={"v1"} | {f"v{20 + i}" for i in range(7)})
+    assert _fila(repo, pid)["techo"]["por_dia"] == round(1 / 7, 1)

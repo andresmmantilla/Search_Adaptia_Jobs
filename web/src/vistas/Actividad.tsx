@@ -392,7 +392,7 @@ function ParaQueLleguenMas({
         <span className="que-hacer-detalle techo-mercado">
           {techo.por_dia >= techo.meta
             ? `Con este perfil entran unas ${nuevas(techo.por_dia)} nuevas al día (media de ${techo.dias} días): alcanza para su meta de ${techo.meta}.`
-            : `Con este perfil entran unas ${nuevas(techo.por_dia)} nuevas al día (media de ${techo.dias} días); para llegar a ${techo.meta} hay que ampliar el perfil.`}
+            : `Con este perfil entran unas ${nuevas(techo.por_dia)} nuevas al día (media de ${techo.dias} días); para llegar a ${techo.meta} hay que ampliar el perfil${lista.length ? "" : " (el mapa de cargos no tiene más nombres que sumen)"}.`}
         </span>
       )}
       {!lista.length ? null : (
