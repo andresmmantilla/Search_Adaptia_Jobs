@@ -14,7 +14,7 @@ dueño y el panel se crea de nuevo en la cuenta de Render de Andrés. Para este 
 Si un paso sale mal, **para** y mira la sección 9. Los nombres de los menús de Supabase, GitHub y Render pueden cambiar
 un poco con el tiempo.
 
-**Duración total:** unas **3 h 20 min**, todo el martes en la misma videollamada (si Andrés ya tiene creadas sus
+**Duración total:** unas **3 h 25 min**, todo el martes en la misma videollamada (si Andrés ya tiene creadas sus
 cuentas, unos 30 minutos menos). Mucho es esperar a que algo termine.
 
 **Reglas que valen para todo el traspaso:**
@@ -155,7 +155,7 @@ Datos oficiales (28–29 nov 2026): [transferring-a-repository](https://docs.git
 
 ---
 
-## 5. Render: el panel nuevo en la cuenta de Andrés (≈ 40 min)
+## 5. Render: el panel nuevo en la cuenta de Andrés (≈ 45 min)
 
 Render **no permite pasar un servicio a otra cuenta**, y la región de un servicio no se puede cambiar después. Por eso
 Andrés crea el panel de nuevo en su cuenta, **en la región Virginia (US East)**, la misma de Supabase: así el panel
@@ -171,6 +171,19 @@ No se usa **New → Blueprint**, porque `render.yaml` no dice la región y Rende
   - **Repository access → Only select repositories →** `Search_Adaptia_Jobs`.
   - **Permissions → Repository permissions → Actions → Read and write.** Nada más.
   - **Generate token**, copiarla y guardarla **primero en el gestor** (GitHub no la vuelve a mostrar).
+- [ ] **Andrés (5 min) — clave nueva de Supabase `sb_secret_…`** (Supabase retira las claves antiguas `service_role`
+  a principios de 2027; como el panel se crea hoy, es el momento de cambiarla y así el Vigía no avisa mañana):
+  - Supabase → el proyecto → **Project Settings** → **API Keys** → en **Secret keys**, **Add new secret key** (nombre,
+    por ejemplo, `adaptia`). Si ya hay una que empieza por `sb_secret_`, sirve esa. Copiarla y guardarla **primero en
+    el gestor**.
+  - **En el mismo momento**, GitHub → repositorio → **Settings → Secrets and variables → Actions** →
+    `SUPABASE_SECRET_KEY` → lápiz → pegar la clave nueva → **Update secret**. En el servicio nuevo de Render (abajo)
+    se pega **esa misma** clave.
+  - **No** desactivar ni borrar la clave antigua en Supabase: el panel viejo de Oscar todavía la usa. Se desactiva
+    (Project Settings → API Keys → claves antiguas → **Disable**) solo cuando el panel viejo esté **suspendido** y todo
+    lleve unos días funcionando con la nueva.
+  - La comprobación es la del paso 8: «Buscar ahora» en verde y el panel nuevo mostrando los clientes. Si algo falla,
+    volver a pegar en GitHub la clave antigua (está en el gestor).
 - [ ] **Andrés (15 min) — crear el servicio:** render.com → **New** → **Web Service** → conectar GitHub y dar acceso a
   `andresmmantilla/Search_Adaptia_Jobs` → elegirlo. Rellenar:
   - **Name:** `adaptia-panel`. **Language:** Docker. **Branch:** `main`.
@@ -179,7 +192,7 @@ No se usa **New → Blueprint**, porque `render.yaml` no dice la región y Rende
   - **Environment Variables** (los valores salen del gestor o de Supabase; ver
     [CREDENCIALES_Y_ACCESOS.md](CREDENCIALES_Y_ACCESOS.md)):
     - `SUPABASE_URL`: Supabase → el proyecto → Project Settings → Data API → Project URL.
-    - `SUPABASE_SECRET_KEY`: Supabase → Project Settings → API Keys (la misma que usa GitHub; no cambió).
+    - `SUPABASE_SECRET_KEY`: la clave nueva `sb_secret_…` del paso anterior (la misma que acabas de poner en GitHub).
     - `PANEL_ORIGIN`: de momento `https://adaptia-panel.onrender.com` (se corrige en el paso siguiente).
     - `PANEL_OPERATOR_EMAILS`: el correo con el que Andrés entra al panel **y** el de Oscar (que sigue de operador),
       separados por coma.
@@ -265,8 +278,11 @@ fecha.
   cobrar el exceso» ([SI_ALGO_FALLA.md](SI_ALGO_FALLA.md#base-pro)).
 - La nota de [ENTREGA_AL_CLIENTE.md](ENTREGA_AL_CLIENTE.md) §8 sobre capturas que fallan por saturación era del plan
   gratuito.
-- Si el Vigía avisa de la «Clave antigua service_role», no hace falta hacerlo el martes: sigue
-  [su sección](SI_ALGO_FALLA.md#caduca-clave-antigua-service-role-de-supabase-supabase-secret-key) esa semana.
+- Con la clave `sb_secret_` del paso 5, el Vigía ya no avisa de la «Clave antigua service_role». Si aun así lo hace,
+  falta cambiarla en GitHub: sigue
+  [su sección](SI_ALGO_FALLA.md#caduca-clave-antigua-service-role-de-supabase-supabase-secret-key).
+- Cuando el panel viejo de Oscar esté suspendido y todo lleve unos días bien, Andrés desactiva la clave antigua en
+  Supabase (Project Settings → API Keys → claves antiguas → **Disable**).
 
 ---
 
@@ -280,7 +296,7 @@ Regla: **parar**, no improvisar, y no borrar nada. El sistema sigue funcionando 
 | 2. Ventana | Sí (no cambia nada) | Esperar a que termine la corrida y volver a mirar |
 | 3. Supabase | **No tiene botón de deshacer.** Si falla *antes* de transferir, no cambió nada | Si no deja transferir, leer el mensaje: casi siempre es la integración de GitHub, un rol de proyecto, una factura vencida o que Oscar no está en la organización de Andrés. Si ya se transfirió y el panel no abre, no tocar las claves: avisar a Oscar. La variable `SUPABASE_PLAN` se puede borrar o cambiar cuando se quiera |
 | 4. GitHub | Sí: Andrés puede transferirlo de vuelta a Oscar del mismo modo | Si el correo no llega, Andrés mira en spam o en github.com/notifications; caduca en 1 día y Oscar puede repetir el envío. Si falta un secreto, crearlo desde el gestor. Si el Vigía quedó desactivado, **Enable workflow** |
-| 5. Render | Sí, mientras el panel viejo solo esté **suspendido** (Settings → Resume Web Service) | Si el despliegue sale en rojo, abrir **Logs** y revisar las variables (nombre exacto, sin espacios). Si dice origen o sesión rechazada, revisar `PANEL_ORIGIN`. Si «Buscar ahora» da error, revisar la llave y `GITHUB_REPOSITORIO` |
+| 5. Render | Sí, mientras el panel viejo solo esté **suspendido** (Settings → Resume Web Service). La clave `sb_secret_`: sí, volviendo a pegar la antigua (no se desactivó) | Si el despliegue sale en rojo, abrir **Logs** y revisar las variables (nombre exacto, sin espacios). Si dice origen o sesión rechazada, revisar `PANEL_ORIGIN`. Si «Buscar ahora» da error, revisar la llave y `GITHUB_REPOSITORIO` |
 | 6. Apify | Sí (volver a pegar el token anterior) | Sin token válido el rescate con Apify se salta y la búsqueda sigue igual |
 | 7. Claude | Sí, los flujos (**Enable workflow**). El secreto borrado no vuelve, pero la búsqueda no lo usa | Nada urgente |
 | 8. Comprobación | — | Si la búsqueda sale en rojo: abrir la corrida, pulsar el paso en rojo y seguir [OPERACION_Y_RECUPERACION.md](OPERACION_Y_RECUPERACION.md) |
