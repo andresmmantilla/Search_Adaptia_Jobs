@@ -12,7 +12,8 @@ from panel.repositorio import configuracion_demo, hoy
 from pruebas.panel.test_posts import BUENO, VALIDAS, ClientePosts, _post
 
 ACTOR = "harvestapi/linkedin-post-search"
-REMOTO_ES, REMOTO_EN = (tuple(" " + x for x in pa.REMOTO_POST[i]) for i in ("es", "en"))
+REMOTO_EN = tuple(" " + x for x in pa.REMOTO_POST["en"])
+REMOTO_ES = (" remoto", " teletrabajo", ' "trabajo desde casa"')  # P-19.6: ya no van en la consulta
 
 
 def _dia(n):
@@ -96,14 +97,16 @@ def test_consultas_sin_pais_ni_datos_de_la_persona(cfg):
     consultas, _ = _consultas(cfg)
     texto = " ".join(consultas).lower()
     assert consultas and not any(x in texto for x in ("kenya", "kenia", "colombia", "españa", "nairobi"))
-    assert all(q.endswith(REMOTO_ES + REMOTO_EN) for q in consultas)  # todos aceptan solo remoto
+    # Todos aceptan solo remoto: en inglés la consulta lo dice; en español ya no (P-19.6), se lee en el texto.
+    assert all(q.endswith(REMOTO_EN) for q in consultas if q.startswith(pa.CONTRATA_POST["en"]))
+    assert not any(q.endswith(REMOTO_ES) for q in consultas if q.startswith(pa.CONTRATA_POST["es"]))
 
 
 def test_el_idioma_del_perfil_decide_las_palabras_de_la_consulta(cfg):
     for p in cfg["perfiles"]:
         p["idiomas"] = ["es"]
     solo_es, _ = _consultas(cfg)
-    assert all(q.startswith(pa.CONTRATA_POST["es"]) and q.endswith(REMOTO_ES) for q in solo_es)
+    assert all(q.startswith(pa.CONTRATA_POST["es"]) and not q.endswith(REMOTO_ES) for q in solo_es)
     assert any('"Product Designer"' in q for q in solo_es)  # en español también con el título en inglés
     for p in cfg["perfiles"]:
         p["idiomas"] = ["en"]
@@ -126,9 +129,10 @@ def test_las_formas_de_decir_remoto_rotan_sin_sumar_consultas():
     for dia in range(1, 8):
         consultas = refuerzo.consultas_de_perfil(familia, perfil, f"2027-01-{dia:02d}")
         cantidades.add(len(consultas))
-        vistas.update(next(f for f in REMOTO_ES + REMOTO_EN if q.endswith(f)) for q in consultas)
+        vistas.update(next(f for f in REMOTO_EN if q.endswith(f)) for q in consultas
+                      if q.startswith(pa.CONTRATA_POST["en"]))
     assert cantidades == {5}  # 3 en español + 2 en inglés, como con una sola forma
-    assert vistas == set(REMOTO_ES + REMOTO_EN)  # en una semana se usan todas
+    assert vistas == set(REMOTO_EN)  # en una semana se usan todas
     assert all(not q.startswith(pa.CONTRATA_POST["en"]) or q.endswith(REMOTO_EN)
                for q in refuerzo.consultas_de_perfil(familia, perfil, "2027-01-01"))  # cada idioma con las suyas
 

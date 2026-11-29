@@ -129,11 +129,13 @@ def rescate_apify(vacantes, entregadas, hoy, cfg_entrega, mapa, buscar_apify, in
 
 
 def terminos_post(familia, idioma):
-    """P-16.2: nombres del cargo para buscar posts en `idioma`, sin los cercanos (otro oficio) y solo de dos palabras o
-    más si los hay (un post solo cuenta si nombra el cargo con una frase del mapa: `cargo_de`; «QA» a secas trae de
-    todo). En español se alternan los títulos en español y los demás (un post en español suele nombrar el cargo en
-    inglés: «Buscamos Product Designer»); en inglés, sin los títulos en español. Los términos ampliados de la P-14.2
-    llegan solos: entran en `consultas` y `consultas_es` del cargo."""
+    """P-16.2 y P-19.6: nombres del cargo para buscar posts en `idioma`, sin los cercanos (otro oficio) y solo de dos
+    palabras o más si los hay (un post solo cuenta si nombra el cargo con una frase del mapa: `cargo_de`; «QA» a secas
+    trae de todo). En inglés, sin los títulos en español. En español, primero los que se escriben sin tildes ni «ñ»
+    (alternando los títulos en español y los generales) y después los demás: un post en español suele nombrar el cargo
+    en inglés («Buscamos Product Designer») y, en la prueba en vivo del 29 nov, «diseñador ux» y «diseñador de
+    producto» entre comillas no trajeron ningún post en 7 días. Los términos ampliados de la P-14.2 llegan solos:
+    entran en `consultas` y `consultas_es` del cargo."""
     en_es = list(familia.get("consultas_es") or [])
     generales = [t for campo in ("consultas", "exactos", "similares") for t in familia.get(campo) or []]
     if idioma == "en":
@@ -147,17 +149,20 @@ def terminos_post(familia, idioma):
         if clave and clave not in vistas:
             vistas.add(clave)
             salida.append(t)
-    frases = [t for t in salida if len(normalizar.titulo_base(t).split()) > 1]
-    return frases or salida
+    frases = [t for t in salida if len(normalizar.titulo_base(t).split()) > 1] or salida
+    if idioma == "es":
+        frases = [t for t in frases if t.isascii()] + [t for t in frases if not t.isascii()]
+    return frases
 
 
 def consultas_de_perfil(familia, perfil, hoy):
-    """P-16.2: consultas de posts para una persona, de la más útil a la menos, alternando sus idiomas: los nombres
-    principales del cargo (en español, el título en español y el general) y uno más que rota cada día (así, en unos
-    días, se prueban todos). Quien acepta remoto busca con una forma de decirlo en su idioma («remoto», «teletrabajo»,
-    «trabajo desde casa»; «remote», «work from home») que rota por día y por consulta, sin sumar consultas; quien
-    acepta además oficina, también sin modalidad. Solo cargo, idioma y modalidad: nunca su país, su ciudad ni nada
-    suyo."""
+    """P-16.2 y P-19.6: consultas de posts para una persona, de la más útil a la menos, alternando sus idiomas: los
+    primeros nombres de `terminos_post` (dos en español, uno en inglés) y uno más que rota cada día (así, en unos días,
+    se prueban todos). En inglés, quien acepta remoto busca con una forma de decirlo («remote», «work from home») que
+    rota por día y por consulta, sin sumar consultas, y quien acepta además oficina, también sin modalidad. En español
+    la consulta no lleva la modalidad (`publicaciones_apify.REMOTO_POST` no tiene formas): con ella traía la sexta
+    parte de los posts, y la modalidad se lee después en el texto. Solo cargo, idioma y modalidad: nunca su país, su
+    ciudad ni nada suyo."""
     idiomas = [i for i in ("es", "en") if i in (perfil.get("idiomas") or ("es", "en"))]
     modalidades = set(perfil.get("modalidades") or ())
     con_remoto = "remoto" in modalidades
@@ -168,10 +173,11 @@ def consultas_de_perfil(familia, perfil, hoy):
         terminos = terminos_post(familia, idioma)
         fijos = 2 if idioma == "es" else 1
         elegidos = terminos[:fijos] + cobertura.rotar(terminos[fijos:], hoy, 1)
-        formas = publicaciones_apify.REMOTO_POST[idioma]
+        formas = publicaciones_apify.REMOTO_POST.get(idioma, ())
+        modos_idioma = modos if formas else [False]
         por_idioma.append([publicaciones_apify.consulta_post(
             t, idioma, cobertura.rotar(formas, hoy, 1, desfase=k)[0] if remoto else False)
-            for k, t in enumerate(elegidos) for remoto in modos])
+            for k, t in enumerate(elegidos) for remoto in modos_idioma])
     return _intercalar(por_idioma)
 
 
