@@ -602,6 +602,10 @@ def _reutilizar(repo, cfg, fecha, completar, filas, fila, operativos, recibidas)
 # 80 en 150 s). La pasada de cada hora sigue con 30 en 60 s.
 MAX_COMPROBAR_RESCATE = 200  # enlaces que se comprueban al momento para estos perfiles (no usa Apify)
 SEGUNDOS_RESCATE = 300
+# P-15.1 (b): enlaces de «Por confirmar» que se comprueban al final de la búsqueda, con prioridad baja (después de la
+# selección, el rescate y los posts). 29 nov: entran ~15 al día y 27 de 74 pendientes no tenían comprobación vigente.
+# La captura de cada hora no los comprueba.
+LIMITES_PENDIENTES = (40, 90)
 
 
 def _vigente_24h(v, ahora):
@@ -800,7 +804,8 @@ def _sumar_busquedas(anteriores, nuevas):
 
 
 def registrar(repo, version, fecha, reporte=None, reglas_info=None, vacantes=None, cache_enlaces=None,
-              limites_rescate=(MAX_COMPROBAR_RESCATE, SEGUNDOS_RESCATE), revision_lote=None):
+              limites_rescate=(MAX_COMPROBAR_RESCATE, SEGUNDOS_RESCATE), revision_lote=None,
+              limites_pendientes=LIMITES_PENDIENTES):
     """Reconstruible desde la selección confirmada, incluso tras perder el proceso anterior.
     Contrato v43: asigna con la versión confirmada más nueva (aunque la búsqueda empezara con otra); una vacante del
     lote llega también a perfiles de otros cargos que la aceptan; Comunidad recibe después de los clientes reales,
@@ -941,7 +946,14 @@ def registrar(repo, version, fecha, reporte=None, reglas_info=None, vacantes=Non
         try:  # contrato v16: bandeja «Por confirmar» (y lo que las reglas del operador ya resuelven solas)
             from panel import revision
             bodega.etapa("Preparar la bandeja «Por confirmar»")
-            por_confirmar = revision.preparar_cola(repo, cfg, fecha, estrictas, filas, recibidas=recibidas)
+            comprobacion = {}
+            try:  # P-15.1 (b): sus enlaces, con prioridad baja; «cerrada» la descarta y «abierta» la deja aceptarse sola
+                comprobacion = revision.comprobar_pendientes(repo, {} if cache_enlaces is None else cache_enlaces,
+                                                             *limites_pendientes)
+            except Exception as e:  # noqa: BLE001 — sin comprobar, simplemente siguen pendientes
+                registro.aviso("ejecutor:comprobar-pendientes", e)
+            por_confirmar = {**revision.preparar_cola(repo, cfg, fecha, estrictas, filas, recibidas=recibidas),
+                             **comprobacion}
         except Exception:  # noqa: BLE001 — la bandeja es una ayuda; nunca impide registrar lo del día
             por_confirmar = {}
     faltantes = {c.nombre: max(0, c.cupo - conteos.get(str(c.id), 0)) for c in cfg.cargos if c.activo}
@@ -1076,6 +1088,7 @@ def correr(salida, modo="diario", prueba=False, repo=None, enfoque=ENFOQUE_COMPL
                       reglas_info, vacantes=vacantes,
                       cache_enlaces=bodega._leer_json(trabajo / "verificacion_enlaces.json", {}),
                       limites_rescate=(30, 60) if modo == "incremental" else (MAX_COMPROBAR_RESCATE, SEGUNDOS_RESCATE),
+                      limites_pendientes=(0, 0) if modo == "incremental" else LIMITES_PENDIENTES,
                       revision_lote=version["revision"] if modo != "incremental" or arma_lote else None)
             if aporte_apify:
                 try:  # 8.2: acumulado del mes en trabajo/apify_medicion.json; en el registro público, solo totales
