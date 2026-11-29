@@ -308,7 +308,10 @@ título al cargo · *Comunidad* = el cliente que es el grupo de WhatsApp.
   «Quien va corto» = quien tiene menos candidatas con el enlace ya comprobado; el tope de 2 por plaza de su meta cuenta
   las ya comprobadas, salta las rechazadas y las que solo valen por verse hoy (Indeed), y detrás va el resto de sus
   candidatas por abrir en la misma fase: así los demás sitios avanzan en paralelo mientras LinkedIn va de una en una
-  (P-11.1, 28 nov).
+  (P-11.1, 28 nov). **Búsqueda en modo panel (P-11.1b, 28 nov):** la cola por persona lleva también, detrás de los
+  topes, las vacantes de LinkedIn **sin descripción** que por cargo y lugar le servirían a alguien (primero las remotas
+  de un país hispano de quien solo acepta español); ordenar la selección cuenta en el plazo (como en «Buscar ahora») y
+  se hace una sola vez, y lo que sobra del plazo vuelve a la cola por persona. Modo heredado y capturas horarias, igual.
 - **La ficha de LinkedIn que abre la comprobación también da la descripción** (P-17.7, 28 nov): si la ficha queda
   comprobada (título del aviso, descripción, sin cierre) y la vacante no tenía descripción de 200+ caracteres, se le
   guarda la de la ficha (mismo lector que la búsqueda, tope de 30.000 caracteres) y se vuelven a leer sus etiquetas
@@ -321,7 +324,8 @@ título al cargo · *Comunidad* = el cliente que es el grupo de WhatsApp.
 - **«Postular» con la cuenta del mismo portal** (decisión de Oscar, 28 nov, P-11.1): si la ficha ya cumple (título,
   descripción, sin cierre) y su paso «Postular» lleva al inicio de sesión del **mismo** sitio (Get on Board pide su
   cuenta), la ficha comprueba la vacante y el login no se abre. Un login en otro sitio sigue sin comprobar.
-- Presupuestos: 800 enlaces en 10 min por búsqueda diaria; rescate hasta 200 enlaces en 5 min (30 en 60 s en las
+- Presupuestos: 800 enlaces en 10 min por búsqueda diaria, de los que 120 s por ronda de refuerzo quedan para lo que
+  traiga cada ronda (P-11.1b: antes la primera llamada lo gastaba todo y el refuerzo no abría nada); rescate hasta 200 enlaces en 5 min (30 en 60 s en las
   horarias); en «Buscar ahora» para quien falta, 240 s con el tiempo de ordenar incluido y 60 s reservados al refuerzo
   (v36, v39, v48, v49). El rescate comprueba hasta 3 candidatas por plaza que falta; una ampliada solo si todavía
   puede entrar, y hasta 3 por plaza que queda bajo el mínimo de 5 (7.E, 27 nov).

@@ -393,14 +393,18 @@ def anotar(v, cache, ahora=None):
 
 
 def auditar(vacantes, cache, *, maximo=240, segundos=240, hilos=6, comprobar_url=None, ahora=None,
-            vigencia=VIGENCIA_SELECCION, linkedin_aparte=False):
+            vigencia=VIGENCIA_SELECCION, linkedin_aparte=False, contador=None):
     """Comprueba hasta `maximo` vacantes y devuelve cuántas escogió. `linkedin_aparte` (contrato v50, la cola por
     persona): `maximo` cuenta solo los sitios que se comprueban en paralelo, y LinkedIn, que va de una en una, se
     limita solo por su tiempo; se devuelven las dos sumadas. Antes compartían el máximo y los avisos de Computrabajo,
-    Elempleo o Get on Board (casi todo en español) perdían el turno frente a los de LinkedIn."""
+    Elempleo o Get on Board (casi todo en español) perdían el turno frente a los de LinkedIn.
+    `contador` (P-11.1b, solo para medir): suma en `contador["abiertas"]` los enlaces que de verdad recibieron
+    respuesta; escoger no es abrir (sin tiempo, los escogidos se quedan sin pedir)."""
     ahora = ahora or datetime.now(timezone.utc)
     comprobar_url = comprobar_url or comprobar
     plazo = time.monotonic() + segundos
+    if contador is not None:
+        contador.setdefault("abiertas", 0)
     escogidas, peticiones = [], {}
     # Contrato v41: LinkedIn va de una en una con pausa; no se le asignan más enlaces de los que alcanza en el tiempo, y
     # el resto del cupo queda para los demás sitios (antes Computrabajo y Get on Board casi nunca tenían turno).
@@ -453,6 +457,8 @@ def auditar(vacantes, cache, *, maximo=240, segundos=240, hilos=6, comprobar_url
                 r = None
             if r:
                 cache[u] = dict(r, _titulo=titulo)
+                if contador is not None:
+                    contador["abiertas"] = contador.get("abiertas", 0) + 1
     for v in vacantes:
         anotar(v, cache, ahora)
     return len(escogidas)
@@ -544,6 +550,34 @@ def cola_por_necesidad(vacantes, hoy):
     return entrega.colas_por_persona(vacantes, hoy)[0]
 
 
+def cola_sin_descripcion(vacantes):
+    """P-11.1b (17.7b): las vacantes de LinkedIn sin descripción que, por su cargo y su lugar, le servirían a alguna
+    persona (`cobertura.por_necesidad` sin las que no le sirven a nadie), en dos tandas: primero las remotas de un país
+    hispano de un cargo de quien solo acepta español (P-17.3) y después las demás. Sin texto no se sabe su idioma y las
+    tres colas de candidatas (lote, por persona y selección) exigen `contrato.entregable`: en la búsqueda de la mañana
+    su ficha nunca se abría y la P-17.7 no ganaba ninguna descripción (28 nov: 0 en las 3 llamadas, con 1.434 de
+    LinkedIn esperando texto). Abrirla es la misma petición que la comprueba y le da el texto. Fuera del modo panel no
+    hay personas y la cola queda vacía."""
+    from buscador import cobertura, contrato
+    from buscador.fuentes.linkedin_publico import remota_hispana
+    candidatas = [v for v in vacantes
+                  if len(v.get("_descripcion") or "") < MIN_DESCRIPCION and not v.get("fecha_estimada")
+                  and urls(v) and all(aviso_linkedin(u) for u in urls(v))
+                  and contrato.entregable(dict(v, verificacion=None)) == "sin descripción completa"]
+    candidatas.sort(key=lambda v: v.get("fecha_publicacion") or v.get("visto_primera_vez") or "", reverse=True)
+    ordenadas = cobertura.por_necesidad(candidatas, con_resto=False)
+    solo_es = cobertura.familias_solo_espanol()
+    primero = [v for v in ordenadas if remota_hispana(v)
+               and {f.get("familia") for f in v.get("familias") or [] if isinstance(f, dict)} & solo_es]
+    ids = {id(v) for v in primero}
+    return primero, [v for v in ordenadas if id(v) not in ids]
+
+
+def _sin_repetir(vacantes):
+    vistas = set()
+    return [v for v in vacantes if not (v["id"] in vistas or vistas.add(v["id"]))]
+
+
 def preparar(vacantes, entregadas, hoy, cache, *, lote=None, incremental=False, cfg=None, medir=None):
     """Comprueba candidatas antes de la selección; lo no revisado nunca se da por aprobado.
     Orden: el lote ya registrado hoy (plazo para compartir), las que elegiría la selección en su orden y, en las
@@ -554,8 +588,6 @@ def preparar(vacantes, entregadas, hoy, cache, *, lote=None, incremental=False, 
     maximo = cfg.get("vacantes_por_captura", 40) if incremental else cfg.get("vacantes_por_corrida", 300)
     segundos = cfg.get("segundos_captura", 90) if incremental else cfg.get("segundos_corrida", 240)
     plazo = time.monotonic() + segundos
-    # Contrato v48: en «Buscar ahora» (faltantes) ordenar también cuenta en el plazo; la noche no cambia.
-    contar_orden = bool(cfg.get("contar_orden"))
     for v in vacantes:
         anotar(v, cache)
     # P-17.7: las descripciones de las fichas de LinkedIn que se abren aquí se guardan en `vacantes` al terminar cada
@@ -581,11 +613,12 @@ def preparar(vacantes, entregadas, hoy, cache, *, lote=None, incremental=False, 
     if historicas:
         with medir("Comprobar enlaces: lote del día", candidatas=len(historicas)) as cifras:
             n_lote = auditar(historicas, cache, maximo=maximo // 3 if incremental else maximo,
-                             segundos=max(0, plazo - time.monotonic()), vigencia=VIGENCIA_COMPARTIR)
-            cifras["abiertas"] = n_lote
+                             segundos=max(0, plazo - time.monotonic()), vigencia=VIGENCIA_COMPARTIR, contador=cifras)
+            cifras["programadas"] = n_lote
         revisadas_n += n_lote
     revisadas = set()
     por_necesidad = 0
+    necesidad, con_personas = [], False
     # Contrato v49: primero las candidatas de cada persona, con la mitad del presupuesto que queda. Contrato v50: esa
     # mitad es para los sitios en paralelo; las de LinkedIn van aparte, hasta donde alcance su parte del tiempo.
     # P-11.1 (28 nov): detrás del tope de cada persona va el resto de sus candidatas por abrir. LinkedIn, de una en una,
@@ -593,24 +626,34 @@ def preparar(vacantes, entregadas, hoy, cache, *, lote=None, incremental=False, 
     # del 27 abrió 213 enlaces con cupo de 800 y 600 s, y Computrabajo, Bumeran, Laborum o Magneto casi nunca.
     try:
         from buscador import entrega
+        # Modo panel con personas activas (la búsqueda; la captura horaria sigue como antes).
+        con_personas = not incremental and any(r.get("_perfiles") for r in entrega.config()["roles"])
         con_tope, resto = entrega.colas_por_persona(vacantes, hoy)
-        necesidad = con_tope + resto
+        # P-11.1b (17.7b): las de LinkedIn sin descripción de alguna persona, detrás de su tope (las remotas hispanas de
+        # quien solo acepta español, antes que el resto). Solo en la búsqueda: la captura horaria ya abre lo reciente.
+        primero, despues = cola_sin_descripcion(vacantes) if con_personas else ([], [])
+        necesidad = _sin_repetir(con_tope + primero + resto + despues)
         if necesidad and revisadas_n < maximo:
             parte = 3 if incremental else 2
             cupo = max(1, (maximo - revisadas_n) // parte)
             with medir("Comprobar enlaces: por necesidad de cada persona", candidatas=len(necesidad)) as cifras:
                 por_necesidad = auditar(necesidad, cache, maximo=cupo,
                                         segundos=max(0, plazo - time.monotonic()) / parte, linkedin_aparte=True,
-                                        comprobar_url=con_textos)
+                                        comprobar_url=con_textos, contador=cifras)
                 guardar_textos()
-                cifras["abiertas"] = por_necesidad
+                cifras["programadas"] = por_necesidad
             revisadas_n += min(por_necesidad, cupo)  # las de LinkedIn, que van aparte, no le quitan cupo al lote
     except Exception as e:  # noqa: BLE001 — sin esta cola, la comprobación sigue con la del lote, como antes
         from buscador import registro
         registro.aviso("verificar_enlaces:necesidad", e)
+    # Contrato v48: en «Buscar ahora» (faltantes) ordenar también cuenta en el plazo. P-11.1b (28 nov): también en la
+    # búsqueda de la mañana cuando hay cola por persona (modo panel), y una sola ronda: las personas ya tuvieron su cola y
+    # el 28 nov esta fase gastó 496 s ordenando 13.223 vacantes para abrir 5 enlaces (y la noche, fuera del plazo,
+    # dejó sin segundos a lo que trajo el refuerzo). Sin panel (modo heredado) no cambia.
+    contar_orden = bool(cfg.get("contar_orden", con_personas))
     antes = revisadas_n
     with medir("Comprobar enlaces: selección del día y resto", candidatas=len(vacantes)) as cifras:
-        for _ronda in range(4):
+        for _ronda in range(1 if con_personas else 4):
             if revisadas_n >= maximo or time.monotonic() >= plazo:
                 break
             disponibles = [v for v in vacantes if v["id"] not in revisadas or v["verificacion"]["estado"] == "verificada"]
@@ -631,13 +674,27 @@ def preparar(vacantes, entregadas, hoy, cache, *, lote=None, incremental=False, 
             if not grupo:
                 break
             n = auditar(grupo, cache, maximo=maximo - revisadas_n, segundos=max(0, plazo - time.monotonic()),
-                        comprobar_url=con_textos)
+                        comprobar_url=con_textos, contador=cifras)
             guardar_textos()
             revisadas_n += n
             revisadas.update(v["id"] for v in grupo if all(vigente(cache.get(u, {}), v["titulo"], datetime.now(timezone.utc)) for u in urls(v)))
             if incremental or n == 0:
                 break
-        cifras["abiertas"] = revisadas_n - antes
+        cifras["programadas"] = revisadas_n - antes
+    # P-11.1b: lo que quede del plazo sigue con la cola por persona (LinkedIn, de una en una, casi nunca la termina en
+    # su mitad: el 28 nov quedaron 494 de 821 candidatas sin abrir y 290 s sin usar en ordenar).
+    try:
+        if con_personas and necesidad and revisadas_n < maximo and time.monotonic() < plazo:
+            with medir("Comprobar enlaces: por necesidad, lo que quedó", candidatas=len(necesidad)) as cifras:
+                n = auditar(necesidad, cache, maximo=maximo - revisadas_n, segundos=max(0, plazo - time.monotonic()),
+                            linkedin_aparte=True, comprobar_url=con_textos, contador=cifras)
+                guardar_textos()
+                cifras["programadas"] = n
+            por_necesidad += n
+            revisadas_n += min(n, maximo - revisadas_n)
+    except Exception as e:  # noqa: BLE001 — lo ya comprobado queda; solo se pierde este repaso
+        from buscador import registro
+        registro.aviso("verificar_enlaces:necesidad", e)
     for v in vacantes:
         anotar(v, cache)
     actuales = [dict(por_id.get(v["id"], v)) for lista in iniciales.values() for v, _ in lista]
