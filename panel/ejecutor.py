@@ -159,7 +159,7 @@ PESO_SOLO_ESPANOL = 2
 
 def persona_de_busqueda(p, rid, nombres=None, corto=False):
     """Contrato v40: {familia, perfil, lugares, peso} de una persona para repartir las búsquedas. Peso = meta del día,
-    ×2 si quedó corta (`perfiles_cortos`, P-11.3b: bajo min(meta, 10); la Comunidad, bajo 5) o es nueva y ×2 si ninguno de sus países
+    ×2 si quedó corta (`perfiles_cortos`, P-11.3b: bajo min(meta, 10); la Comunidad, bajo min(meta, 5)) o es nueva y ×2 si ninguno de sus países
     tiene fuentes propias. Sus lugares incluyen
     sus países, para casar también con Indeed y Computrabajo («CO», «CO:REMOTO»)."""
     lugares = lugares_perfil(p, nombres)
@@ -348,7 +348,7 @@ def activar(version, fecha, aprendidos=None, cortos=(), enfocar=None, huellas=No
 def perfiles_cortos(repo, version, fecha):
     """Contrato v37: perfiles activos que en la última búsqueda registrada (hoy o antes) quedaron cortos.
     Un perfil nuevo no tiene asignaciones y cuenta como corto. Si no se puede leer, ninguno (todo como antes).
-    P-11.3b: corto = bajo `umbral_aviso` (min(meta, 10); la Comunidad, bajo 5), ya no bajo 5 para todos. Decide solo
+    P-11.3b: corto = bajo `umbral_aviso` (min(meta, 10); la Comunidad, bajo min(meta, 5)), ya no bajo 5 para todos. Decide solo
     prioridades (doble turno, lugares primero y el orden de comprobación y relectura, `cobertura.sirve_a_corta` /
     `por_necesidad`), nunca qué se entrega."""
     try:

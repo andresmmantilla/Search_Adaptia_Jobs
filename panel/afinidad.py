@@ -72,19 +72,18 @@ AVISO_BAJO, RESCATE_BAJO = _umbrales_cobertura()
 def umbral_aviso(perfil, comunidad=False):
     """P-11.3b (decisión de Oscar, 28 nov): desde cuántas vacantes al día esta persona deja de «ir corta» =
     min(su meta, `AVISO_BAJO`). Quien tiene una meta propia menor que 10 cumple al llegar a su meta. La Comunidad
-    (`comunidad=True`; opción A de Oscar, 29 nov) usa siempre `RESCATE_BAJO` (5): recibe lo que sobra y no compite por
+    (`comunidad=True`; opción A de Oscar, 29 nov) usa min(su meta, `RESCATE_BAJO`) (5): recibe lo que sobra y no compite por
     prioridad con los clientes que van cortos. Lo usan los avisos de cobertura y las PRIORIDADES (orden de comprobación
     de enlaces, doble turno y lugares primero, «Por confirmar»): solo cambia el orden. Lo que relaja requisitos o
     cuesta dinero sigue en `MINIMO_POR_PERFIL` / `RESCATE_BAJO`. `perfil`: un `Perfil` o su dict; sin meta, el umbral
     de aviso."""
-    if comunidad:
-        return RESCATE_BAJO
     meta = perfil.get("meta_diaria") if isinstance(perfil, dict) else getattr(perfil, "meta_diaria", None)
     try:
         meta = int(meta or 0)
     except (TypeError, ValueError):
         meta = 0
-    return min(meta, AVISO_BAJO) if meta > 0 else AVISO_BAJO
+    tope = RESCATE_BAJO if comunidad else AVISO_BAJO  # Comunidad: min(meta, 5), así cumple también con meta menor
+    return min(meta, tope) if meta > 0 else tope
 
 
 def umbrales_aviso(cfg):

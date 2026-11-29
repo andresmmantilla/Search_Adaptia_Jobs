@@ -794,7 +794,7 @@ CAUSA_POCAS_EN_FUENTES = "pocas_en_fuentes"        # pocas vacantes nuevas en la
 
 def cobertura(repo, fecha=None):
     """Por cada perfil activo: si hoy llegó al umbral de aviso (`AVISO_BAJO`, `cobertura.aviso_bajo` = 10, la meta;
-    P-11.3; P-11.3b: su meta si es menor y 5 para la Comunidad, `umbral_aviso`, en `umbral` de cada fila), cuántos de
+    P-11.3; P-11.3b: su meta si es menor y min(meta, 5) para la Comunidad, `umbral_aviso`, en `umbral` de cada fila), cuántos de
     sus últimos días lo
     logró (con su denominador), cuántas
     vacantes tiene listas para mañana (comprobadas y que nunca recibió) y cuántas esperan comprobación, por qué le
@@ -825,7 +825,7 @@ def cobertura(repo, fecha=None):
     for cargo, p in perfiles:
         pid = str(p.id)
         dias = [e for e in ejecuciones if pid in presentes.get(e.get("revision"), set())]
-        umbral = umbrales[p.id]  # P-11.3b: min(meta, aviso_bajo); la Comunidad, 5 (opción A, 29 nov)
+        umbral = umbrales[p.id]  # P-11.3b: min(meta, aviso_bajo); la Comunidad, min(meta, 5) (opción A, 29 nov)
         con_minimo = sum(1 for e in dias if conteo.get((str(e["id"]), pid), 0) >= umbral)
         hoy_n = conteo.get((str(ejecuciones[0]["id"]), pid), 0) if ejecuciones else 0
         raw = cargo.model_dump(mode="json")

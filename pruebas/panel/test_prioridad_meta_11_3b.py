@@ -36,7 +36,7 @@ def test_el_umbral_es_la_meta_si_es_menor_que_el_aviso():
     assert afinidad.umbral_aviso({"meta_diaria": "x"}) == afinidad.AVISO_BAJO
     # Opción A (Oscar, 29 nov): la Comunidad usa siempre el umbral del rescate (5), tenga la meta que tenga.
     assert afinidad.umbral_aviso({"meta_diaria": 10}, comunidad=True) == afinidad.RESCATE_BAJO == 5
-    assert afinidad.umbral_aviso({"meta_diaria": 3}, comunidad=True) == afinidad.RESCATE_BAJO
+    assert afinidad.umbral_aviso({"meta_diaria": 3}, comunidad=True) == 3  # min(meta, 5): con meta 3 cumple con 3
 
 
 # ── 1. El aviso de cobertura: quien tiene meta propia baja cumple con su meta; la Comunidad, con 5 ─────────────────
@@ -145,6 +145,10 @@ def test_la_comunidad_con_6_de_10_no_va_corta_y_un_cliente_igual_si(monkeypatch)
     cortos = _con_cortos(cfg, conteo)
     assert cliente["id"] in cortos and comunidad["id"] not in cortos  # antes (P-11.3b sin opción A), las dos
     assert comunidad["id"] in _con_cortos(cfg, conteo | {comunidad["id"]: 4})  # bajo 5 sí va corta
+    comunidad["meta_diaria"] = 3  # con meta 3 y 3 recibidas cumple: no va corta cada día
+    assert comunidad["id"] not in _con_cortos(cfg, conteo | {comunidad["id"]: 3})
+    assert comunidad["id"] in _con_cortos(cfg, conteo | {comunidad["id"]: 2})
+    comunidad["meta_diaria"] = 10
     _, _, motor = ejecutor.preparar({"revision": 1, "configuracion": cfg}, hoy(), cortos=cortos)
     personas = {p["perfil"]: p for p in motor["personas_busqueda"]}
     assert personas[cliente["id"]]["corto"] and not personas[comunidad["id"]]["corto"]  # doble turno solo el cliente
