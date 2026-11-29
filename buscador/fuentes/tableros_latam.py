@@ -1,7 +1,7 @@
 """RemotosLatam y WeRemoto (contrato v44, aprobado por Oscar): tableros de empleo remoto para LATAM. Son agregadores, así
 que NO se toman sus avisos (regla del proyecto: nunca entregar un agregador). Como Open Seat, se usan solo para
 descubrir empresas que contratan en remoto para LATAM: de sus páginas de categoría se sacan los portales de postulación
-(Greenhouse, Lever, Ashby, Workable, SmartRecruiters, Recruitee, Teamtailor, Personio, JazzHR) y esos portales se
+(Greenhouse, Lever, Ashby, Workable, SmartRecruiters, Recruitee, Teamtailor, JazzHR) y esos portales se
 leen con `ats.py`, que trae la ficha completa, la fecha real y los cierres, y deja el enlace donde se postula de verdad.
 
 Solo páginas que su robots.txt permite (las de categoría, sin parámetros); nunca su API ni páginas con «?». Sin sesión.
@@ -26,10 +26,9 @@ _PATRONES = {
     "workable": re.compile(r"https?://apply\.workable\.com/([A-Za-z0-9._-]+)"),
     "smartrecruiters": re.compile(r"https?://(?:jobs|careers)\.smartrecruiters\.com/([A-Za-z0-9._-]+)"),
     "recruitee": re.compile(r"https?://([a-z0-9-]+)\.recruitee\.com"),
-    # P-17.9. Teamtailor puede llevar región («alegra.na.teamtailor.com»); Personio, .de o .com (se lee el .de);
-    # JazzHR, su subdominio applytojob.com, que es el mismo nombre de su feed.
+    # P-17.9. Teamtailor puede llevar región («alegra.na.teamtailor.com»); JazzHR, su subdominio applytojob.com, que
+    # es el mismo nombre de su feed.
     "teamtailor": re.compile(r"https?://([a-z0-9-]+(?:\.(?:na|eu))?)\.teamtailor\.com", re.I),
-    "personio": re.compile(r"https?://([a-z0-9-]+)\.jobs\.personio\.(?:de|com)", re.I),
     "jazzhr": re.compile(r"https?://([a-z0-9-]+)\.applytojob\.com", re.I),
 }
 # Partes de dirección que no son empresas (rutas del propio sistema).

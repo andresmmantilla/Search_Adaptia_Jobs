@@ -1,4 +1,4 @@
-"""P-17.9: Teamtailor, Personio y JazzHR en los portales de empresas, con respuestas guardadas (sin red)."""
+"""P-17.9: Teamtailor y JazzHR en los portales de empresas, con respuestas guardadas (sin red)."""
 import csv
 
 from buscador.fuentes import ats, tableros_latam
@@ -38,28 +38,6 @@ TEAMTAILOR = """<?xml version="1.0" encoding="UTF-8"?>
     </item>
   </channel>
 </rss>"""
-
-PERSONIO = """<?xml version="1.0" encoding="UTF-8"?>
-<workzag-jobs>
-<position>
-    <id>2894491</id>
-    <office>Madrid</office>
-    <additionalOffices><office>Remoto</office><office>Madrid</office></additionalOffices>
-    <name>Desarrollador/a Backend</name>
-    <jobDescriptions>
-      <jobDescription><name>Qué harás</name><value><![CDATA[<p>Programar en <b>Java</b></p>]]></value></jobDescription>
-      <jobDescription><name>Requisitos</name><value><![CDATA[<ul><li>3 años</li></ul>]]></value></jobDescription>
-    </jobDescriptions>
-    <createdAt>2026-11-18T10:00:00+00:00</createdAt>
-</position>
-<position>
-    <id>2894492</id>
-    <office>Barcelona</office>
-    <name>Product Manager</name>
-    <jobDescriptions></jobDescriptions>
-    <createdAt>2026-11-01T10:00:00+00:00</createdAt>
-</position>
-</workzag-jobs>""".encode("utf-8")
 
 JAZZHR = """<?xml version="1.0" encoding="utf-8"?>
 <jobs>
@@ -119,16 +97,6 @@ def test_teamtailor_modalidad_lugar_y_fecha():
     assert tres["remoto"] is None and tres["ubicacion"] == "" and tres["fecha"] == ""
 
 
-def test_personio_enlace_descripcion_y_oficina_remota():
-    datos = ats.leer_xml("personio", PERSONIO)
-    a, b = ats.vacantes_de("personio", datos, "Paradigma", "paradigma")
-    assert a["enlace"] == "https://paradigma.jobs.personio.de/job/2894491"
-    assert a["ubicacion"] == "Madrid, Remoto" and a["remoto"] is True
-    assert "Qué harás" in a["descripcion"] and "Java" in a["descripcion"] and "3 años" in a["descripcion"]
-    assert a["fecha"] == "2026-11-18"
-    assert b["remoto"] is None and b["descripcion"] == "" and b["ubicacion"] == "Barcelona"
-
-
 def test_jazzhr_solo_abiertos_y_fecha_del_id():
     datos = ats.leer_xml("jazzhr", JAZZHR)
     v, = ats.vacantes_de("jazzhr", datos, "Acme", "acme")
@@ -147,22 +115,20 @@ def test_xml_raro_o_de_otro_sistema_no_es_tablero():
     bomba = '<?xml version="1.0"?><!DOCTYPE r [<!ENTITY a "aaaa">]><rss><channel><item/></channel></rss>'
     assert ats.leer_xml("teamtailor", bomba) is None
     assert ats.leer_xml("teamtailor", "<html><body>404</body></html>") is None
-    assert ats.leer_xml("personio", TEAMTAILOR) is None
+    assert ats.leer_xml("jazzhr", TEAMTAILOR) is None
     assert ats.leer_xml("jazzhr", "no es xml <") is None
-    vacio = ats.leer_xml("personio", "<workzag-jobs></workzag-jobs>")
-    assert ats.respuesta_valida("personio", vacio) and not ats.tiene_forma("personio", vacio)
+    vacio = ats.leer_xml("jazzhr", "<jobs></jobs>")
+    assert ats.respuesta_valida("jazzhr", vacio) and not ats.tiene_forma("jazzhr", vacio)
 
 
 def test_buscar_lee_xml_primero_y_marca_leidas():
-    cliente = _Cliente({"acme.teamtailor.com": TEAMTAILOR, "paradigma.jobs.personio.de": PERSONIO,
+    cliente = _Cliente({"acme.teamtailor.com": TEAMTAILOR,
                         "jobs/acmejazz": JAZZHR})
     filas = [{"empresa": "Acme", "sistema": "teamtailor", "slug": "acme"},
-             {"empresa": "Paradigma", "sistema": "personio", "slug": "paradigma"},
              {"empresa": "Acme Jazz", "sistema": "jazzhr", "slug": "acmejazz"},
              {"empresa": "Rota", "sistema": "teamtailor", "slug": "rota"}]
     crudas, leidas, stats = ats.buscar(cliente, filas)
-    # Personio no se usa para cerrar avisos (su enlace .de no coincide con el .com de otras fuentes).
-    assert len(crudas) == 6 and leidas == {"Acme", "Acme Jazz"}
+    assert len(crudas) == 4 and leidas == {"Acme", "Acme Jazz"}
     assert stats["fallidos"] == 1 and stats["xml_omitidos"] == 0
     assert "https://acme.teamtailor.com/jobs.rss?per_page=500" in cliente.urls
 
@@ -217,26 +183,25 @@ def test_teamtailor_pagina_llena_pide_la_siguiente(monkeypatch):
 
 
 def test_descubrir_prueba_los_sistemas_xml(monkeypatch):
-    monkeypatch.setattr(ats, "SISTEMAS", ["teamtailor", "personio", "jazzhr"])
+    monkeypatch.setattr(ats, "SISTEMAS", ["teamtailor", "jazzhr"])
     cliente = _Cliente({"app.jazz.co/feeds/export/jobs/acme": JAZZHR})
     nuevas, probadas = ats.descubrir(cliente, ["Acme"], {}, 5, "2026-11-28", [])
     assert probadas == 1 and nuevas[0]["sistema"] == "jazzhr" and nuevas[0]["slug"] == "acme"
     assert "https://acme.teamtailor.com/jobs.rss?per_page=500" in cliente.urls
-    assert "https://acme.jobs.personio.de/xml?language=es" in cliente.urls
 
 
 def test_slug_con_region_y_etiquetas_dns():
     assert ats.url_api("teamtailor", "alegra.na") == "https://alegra.na.teamtailor.com/jobs.rss?per_page=500"
     assert ats._EN_HOST["teamtailor"].fullmatch("alegra.na")
-    assert not ats._EN_HOST["personio"].fullmatch("a.b") and not ats._EN_HOST["teamtailor"].fullmatch("a" * 64)
+    assert not ats._EN_HOST["recruitee"].fullmatch("a.b") and not ats._EN_HOST["teamtailor"].fullmatch("a" * 64)
+    assert "personio" not in ats.SISTEMAS   # su robots.txt (jobs.personio.com) lo prohíbe: no se lee por otro dominio
 
 
 def test_tableros_latam_reconoce_los_tres_sistemas():
     pagina = """<a href="https://alegra.na.teamtailor.com/jobs/1">x</a> <a href="https://www.teamtailor.com">y</a>
-    <a href="https://paradigma.jobs.personio.de/job/1">p</a> <a href="https://otra.jobs.personio.com/">q</a>
+    <a href="https://paradigma.jobs.personio.de/job/1">p</a>
     <a href="https://ideaware.applytojob.com/apply/abc/Dev">j</a>"""
-    assert tableros_latam.portales(pagina) == {("teamtailor", "alegra.na"), ("personio", "paradigma"),
-                                               ("personio", "otra"), ("jazzhr", "ideaware")}
+    assert tableros_latam.portales(pagina) == {("teamtailor", "alegra.na"), ("jazzhr", "ideaware")}
 
 
 def test_semillas_hispanas_bien_formadas():

@@ -1,7 +1,8 @@
 """Portales de empleo de las empresas (Greenhouse, Lever, Ashby, Workable, SmartRecruiters, Recruitee y, desde la
-P-17.9, Teamtailor, Personio y JazzHR): API y feeds públicos, gratis, y todo lo que publican está abierto y es el aviso
-original. Los tres últimos responden XML (RSS de Teamtailor, XML de Personio, feed de JazzHR) y se leen a un dict
-`{"jobs": [...]}` con los campos ya extraídos; el resto del módulo los trata como a los demás.
+P-17.9, Teamtailor y JazzHR): API y feeds públicos, gratis, y todo lo que publican está abierto y es el aviso original.
+Los dos últimos responden XML (RSS de Teamtailor, feed de JazzHR) y se leen a un dict `{"jobs": [...]}` con los campos
+ya extraídos; el resto del módulo los trata como a los demás. Personio no se lee: el robots.txt de jobs.personio.com
+lo prohíbe y leer lo mismo por otro dominio sería saltarse esa regla.
 
 La lista de empresas (`datos/empresas_ats.csv`) crece sola: cada noche se prueban, en cada sistema, los nombres de las
 empresas que trajeron las demás fuentes (LinkedIn, Indeed, tableros remotos). Las que tienen
@@ -25,21 +26,18 @@ from buscador import familias, normalizar
 NOMBRE = "Portales de empresas"
 RUTA = Path(__file__).resolve().parent.parent.parent / "datos" / "empresas_ats.csv"   # lista inicial (en main)
 CAMPOS = ["empresa", "sistema", "slug", "origen", "agregada"]
-SISTEMAS = ["greenhouse", "lever", "ashby", "workable", "smartrecruiters", "recruitee", "teamtailor", "personio", "jazzhr"]
+SISTEMAS = ["greenhouse", "lever", "ashby", "workable", "smartrecruiters", "recruitee", "teamtailor", "jazzhr"]
 # P-17.9: sistemas que responden XML. Comparten un tope de tiempo propio en `buscar` y se leen primero (son tableros
 # pequeños de empresas hispanas): así no los deja fuera el límite de la fuente ni le quitan más que ese tope.
-XML = ("teamtailor", "personio", "jazzhr")
+XML = ("teamtailor", "jazzhr")
 TOPE_SEGUNDOS_XML = 240
 PARTE_XML = 0.15           # y nunca más de esta parte del límite de la fuente (captura horaria: 18 de 120 s)
 TT_POR_PAGINA = 500        # Teamtailor da 100 por defecto; con per_page acepta más y pagina con offset
 TT_PAGINA_MINIMA = 100     # una página con 100 o más puede venir recortada: se pide la siguiente para confirmarlo
-# Personio no da por cerrado nada: su tablero se lee en .de, pero otras fuentes enlazan el mismo aviso en .com y
-# `bodega.limpiar` compara enlaces exactos. Lo que se cierre en Personio lo detecta la comprobación de enlaces.
-SIN_CIERRES = {"personio"}
 TT_MAX_PAGINAS = 10
 # El identificador va como etiqueta DNS en estos sistemas (Teamtailor admite además una región: «alegra.na»).
 _ETIQUETA = r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?"
-_EN_HOST = {"recruitee": re.compile(_ETIQUETA, re.I), "personio": re.compile(_ETIQUETA, re.I),
+_EN_HOST = {"recruitee": re.compile(_ETIQUETA, re.I),
             "teamtailor": re.compile(rf"{_ETIQUETA}(?:\.(?:na|eu))?", re.I)}
 
 
@@ -52,8 +50,6 @@ def url_api(sistema, slug):
         "smartrecruiters": f"https://api.smartrecruiters.com/v1/companies/{slug}/postings?limit=100",
         "recruitee": f"https://{slug}.recruitee.com/api/offers/",
         "teamtailor": f"https://{slug}.teamtailor.com/jobs.rss?per_page={TT_POR_PAGINA}",
-        # Solo el dominio .de: el robots.txt de jobs.personio.com prohíbe todo (verificado el 28 nov).
-        "personio": f"https://{slug}.jobs.personio.de/xml?language=es",
         "jazzhr": f"https://app.jazz.co/feeds/export/jobs/{slug}",
     }[sistema]
 
@@ -90,7 +86,6 @@ def _fecha_rss(valor):
 _TT = "{https://teamtailor.com/locations}"
 _MODO_TT = {"fully": (True, " (Remoto)"), "hybrid": (None, " (Híbrido)"), "none": (None, " (Presencial)"),
             "onsite": (None, " (Presencial)")}   # «temporary» (remoto temporal) u otro valor: no se afirma nada
-_REMOTA = re.compile(r"^\s*(remote|remoto|teletrabajo|home ?office)\b", re.I)
 
 
 def leer_xml(sistema, contenido):
@@ -112,18 +107,6 @@ def leer_xml(sistema, contenido):
                              "ubicacion": ubicacion + sufijo if ubicacion else sufijo.strip(" ()"),
                              "publicada_en": _fecha_rss(_hijo(it, "pubDate")),
                              "descripcion": it.findtext("description") or "", "remoto": remoto})
-    elif sistema == "personio":
-        if raiz.tag != "workzag-jobs":
-            return None
-        for pos in raiz.findall("position"):
-            oficinas = [_hijo(pos, "office")] + [" ".join((o.text or "").split())
-                                                 for o in pos.findall("additionalOffices/office")]
-            oficinas = [o for o in dict.fromkeys(oficinas) if o]
-            partes = [_hijo(d, "name") + "\n" + (d.findtext("value") or "")
-                      for d in pos.findall("jobDescriptions/jobDescription")]
-            trabajos.append({"id": _hijo(pos, "id"), "titulo": _hijo(pos, "name"), "ubicacion": ", ".join(oficinas),
-                             "publicada_en": _hijo(pos, "createdAt"), "descripcion": "\n".join(partes),
-                             "remoto": True if any(_REMOTA.match(o) for o in oficinas) else None})
     elif sistema == "jazzhr":
         if raiz.tag != "jobs":
             return None
@@ -270,8 +253,8 @@ def vacantes_de(sistema, datos, empresa, slug):
                                descripcion=_texto(j.get("description"))[:30000], remoto=True if j.get("remote") else None))
     elif sistema in XML:
         for j in datos.get("jobs") or []:
-            enlace = j.get("enlace") or (f"https://{slug}.jobs.personio.de/job/{j['id']}" if sistema == "personio" and j.get("id") else "")
-            salida.append(dict(base, titulo=j.get("titulo", ""), ubicacion=j.get("ubicacion", ""), enlace=enlace,
+            salida.append(dict(base, titulo=j.get("titulo", ""), ubicacion=j.get("ubicacion", ""),
+                               enlace=j.get("enlace", ""),
                                fecha=_dia(j.get("publicada_en")), publicada_en=j.get("publicada_en", ""),
                                fecha_origen="id del aviso" if sistema == "jazzhr" and j.get("publicada_en") else "",
                                descripcion=_texto(j.get("descripcion"))[:30000], remoto=j.get("remoto")))
@@ -309,7 +292,7 @@ def probar(cliente, nombre, bloqueados):
         for sistema in SISTEMAS:
             if sistema in bloqueados:
                 continue
-            # Recruitee, Teamtailor y Personio usan el identificador como etiqueta DNS; los demás lo llevan en la ruta.
+            # Recruitee y Teamtailor usan el identificador como etiqueta DNS; los demás lo llevan en la ruta.
             # No truncar: se consultaría el tablero de una empresa distinta.
             if sistema in _EN_HOST and not _EN_HOST[sistema].fullmatch(slug):
                 continue
@@ -423,7 +406,7 @@ def _completar(cliente, sistema, slug, v):
 def buscar(cliente, filas, max_tableros=None, limite_segundos=None, max_detalles=450, prioritarias=(),
            tope_xml=TOPE_SEGUNDOS_XML):
     """Lee todos los tableros conocidos. Devuelve (vacantes crudas, tableros leídos {(sistema, slug)}, estadísticas).
-    Los tableros XML (Teamtailor, Personio, JazzHR) van primero (orden estable: conservan el turno que traen, y
+    Los tableros XML (Teamtailor, JazzHR) van primero (orden estable: conservan el turno que traen, y
     `max_tableros` se cuenta ya con ese orden) y, juntos, no pasan de `tope_xml` segundos ni de `PARTE_XML` del límite."""
     crudas, fallidos, leidos = [], 0, set()
     inicio = time.monotonic()
@@ -453,8 +436,6 @@ def buscar(cliente, filas, max_tableros=None, limite_segundos=None, max_detalles
                 continue
             nuevas = vacantes_de(fila["sistema"], datos, fila["empresa"], fila["slug"])
             crudas.extend(nuevas)
-            if fila["sistema"] in SIN_CIERRES:
-                continue   # la empresa queda pendiente: nunca entra en `leidos`
             pendientes_por_empresa[fila["empresa"]] -= 1
             if pendientes_por_empresa[fila["empresa"]] == 0:
                 leidos.add(fila["empresa"])
