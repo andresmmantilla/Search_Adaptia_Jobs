@@ -26,6 +26,7 @@ DEPURACION = "depuración completa"
 POR_CONFIRMAR = "elegibilidad regional por confirmar"  # razón del catálogo mientras el país no se confirma
 RESUELTA_SOLA = "resuelta sola"
 POSIBLE_CIERRE = "posiblemente cerrada"
+CERRADA = "enlace cerrado"  # P-15.1: la comprobación del enlace dio «cerrada»
 DIAS_SIN_VER = 7     # una vacante que ninguna fuente lista hace una semana probablemente cerró (Expel, 13 nov)
 DIAS_PUBLICADA = 30  # la misma antigüedad máxima de la entrega
 

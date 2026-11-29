@@ -447,6 +447,8 @@ def leer(repo, fecha=None):
     }
 
 
+from panel.medir_confirmar import CLAVES as _CLAVES_CONFIRMAR  # noqa: E402 - P-15.1
+
 # ── Lista blanca de lo que sale ────────────────────────────────────────────────────────────────────────────────────
 CLAVES = frozenset({
     *PASOS, *ENLACES, *FUENTES, *GRUPOS, *DUDAS, *set(LUGARES.values()), LUGAR_OTRO,
@@ -458,7 +460,7 @@ CLAVES = frozenset({
     "hoy", "cumple_meta_hoy", "embudo", "total", "repeticiones", "disponible", "asignaciones_total",
     "pares_distintos", "pares_repetidos", "filas_de_mas", "perfiles_afectados", "clientes_afectados",
     "primer_camino_y_repeticion", "repeticiones_por_fecha", "whatsapp", "pares_repetidos_en_2_o_mas_borradores",
-    "pares_repetidos_enviados_2_o_mas_veces", "avisos_internos", "nuevas_hoy"})
+    "pares_repetidos_enviados_2_o_mas_veces", "avisos_internos", "nuevas_hoy", *_CLAVES_CONFIRMAR})
 VALORES = frozenset({*PASOS, *CAUSAS, *TIPOS, ""})
 _CAMINO = "(?:" + "|".join(CAMINOS) + ")"
 _LIBRES = re.compile(r"P\d{2,3}|\d{4}-\d{2}-\d{2}|sin_fecha|" + _CAMINO + " -> " + _CAMINO)
@@ -530,6 +532,9 @@ def resumen_md(r):
         + ", ".join(f"{k} {v}" for k, v in r["por_confirmar"]["por_antiguedad_dias"].items())
         + " · por duda (pares con perfil): " + ", ".join(f"{k} {r['por_confirmar'][k]}" for k in DUDAS),
     ]
+    if r.get("detalle_por_confirmar"):
+        partes += ["", "### «Por confirmar» en detalle (P-15.1)", "```",
+                   json.dumps(r["detalle_por_confirmar"], ensure_ascii=False), "```"]
     rep = r.get("repeticiones") or {}
     partes += ["", "### Repeticiones (12.15)"]
     if rep.get("disponible") is False:
@@ -556,6 +561,12 @@ def medir(repo, fecha=None, ahora=None):
             resultado["repeticiones"] = repeticiones(repo.pedir)
         except Exception:  # noqa: BLE001 - el embudo vale igual sin el conteo
             resultado["repeticiones"] = {"disponible": False}
+        try:  # P-15.1: por qué espera cada una en «Por confirmar» y qué resolvería cada regla automática
+            from panel import medir_confirmar
+            resultado.update(medir_confirmar.calcular(**medir_confirmar.leer(
+                repo, datos["fecha"], datos["cfg"], datos["cargos"], datos["recibidas"]), ahora=ahora))
+        except Exception:  # noqa: BLE001 - el embudo vale igual sin el detalle
+            resultado["detalle_por_confirmar"] = {"errores": 1}
     resultado["avisos_internos"] = sum(1 for linea in avisos.getvalue().splitlines() if linea.startswith("[aviso]"))
     return lista_blanca(resultado)
 
