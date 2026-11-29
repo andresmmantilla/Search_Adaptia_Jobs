@@ -438,16 +438,38 @@ def buscar(cliente, actor, consultas, familias_validas, hoy, maximo=60, token=No
 # el 28 nov Apify informó USD 0,049 por 23 posts) y un margen fijo por corrida. Solo sirve para reservar: Apify nunca
 # cobra más que lo reservado (`maxTotalChargeUsd`).
 USD_POR_POST, USD_POR_CORRIDA = 0.002, 0.01
+# P-20.4: el actor cobra ademas USD 0,001 por cada consulta que no trae nada («0-result query»; medido el 29 nov).
+USD_POR_CONSULTA_VACIA = 0.001
 
 
-def costo_posts(n):
-    """Lo que se reserva para pedir `n` posts."""
-    return round(n * USD_POR_POST + USD_POR_CORRIDA, 3)
+def costo_posts(n, consultas=0):
+    """Lo que se reserva para pedir `n` posts con `consultas` consultas (cada una puede salir vacia)."""
+    return round(n * USD_POR_POST + consultas * USD_POR_CONSULTA_VACIA + USD_POR_CORRIDA, 3)
 
 
-def posts_que_caben(reservado, maximo):
+def posts_que_caben(reservado, maximo, consultas=0):
     """Posts que se pueden pedir con lo reservado, sin pasar de `maximo` (al menos 1: Apify corta en lo reservado)."""
-    return max(1, min(int(maximo), int((float(reservado) - USD_POR_CORRIDA) / USD_POR_POST + 1e-9)))
+    libre = float(reservado) - USD_POR_CORRIDA - consultas * USD_POR_CONSULTA_VACIA
+    return max(1, min(int(maximo), int(libre / USD_POR_POST + 1e-9)))
+
+
+def medicion_posts(items, consultas, ejecucion):
+    """P-20.4 (8.2): posts que Apify cobro (los del dataset, no solo los leidos), consultas sin resultados y lo que
+    costarian esos eventos, para comparar con `usd_reportado`. Solo cifras. Las consultas vacias salen de las que no
+    aparecen en `query.search` de los posts; si no se leyo todo el dataset o los posts no dicen su consulta, se omiten."""
+    from buscador.apify import eventos_posts
+    leidos = [i for i in items if isinstance(i, dict)] if isinstance(items, list) else []
+    en_dataset = ejecucion.get("items_dataset")
+    salida = {}
+    if en_dataset is not None:
+        salida["posts_dataset"] = en_dataset
+    vistas = {str(i["query"].get("search") or "") for i in leidos if isinstance(i.get("query"), dict)} - {""}
+    if vistas and (en_dataset is None or en_dataset <= len(leidos)):
+        pedidas = set(consultas)
+        salida["consultas_sin_resultados"] = len(pedidas - vistas)
+        salida["usd_eventos"] = eventos_posts(en_dataset if en_dataset is not None else len(leidos),
+                                              salida["consultas_sin_resultados"], USD_POR_POST, USD_POR_CONSULTA_VACIA)
+    return salida
 
 
 # P-16.2 y P-19.6: palabras de contratación en el idioma del perfil, para que el post venga en ese idioma (un post en
@@ -501,7 +523,7 @@ def ubicacion_en_enlaces(texto, titulo, maximo=2, obtener=None):
 
 
 def buscar_posts(cliente, actor, consultas, familias_validas, hoy, maximo=30, token=None, control_gasto=None,
-                 max_dias=30, reloj=time.monotonic, empresas_pais=None, completador=None):
+                 max_dias=30, reloj=time.monotonic, empresas_pais=None, completador=None, build=None):
     """Contrato v11: posts para perfiles con déficit. Devuelve (fichas formales, posts, estadísticas). Un post que enlaza
     a una ficha formal se entrega como esa ficha; sin ficha, queda como post etiquetado (nunca en el cupo ni en
     `ofertas`). `completador` (P-16.6, `buscador.posts_completar.Completador`) busca gratis la ficha formal de cada
@@ -514,14 +536,14 @@ def buscar_posts(cliente, actor, consultas, familias_validas, hoy, maximo=30, to
     if not consultas or maximo <= 0:
         return [], [], {"omitida": "sin consultas o sin posts en el presupuesto"}
     control_gasto = control_gasto or Presupuesto({}, hoy)
-    cargo = control_gasto.reservar(costo_posts(maximo))
+    cargo = control_gasto.reservar(costo_posts(maximo, len(consultas)))
     if not cargo:
         return [], [], {"omitida": "presupuesto de Apify agotado", **_sin_reserva(control_gasto)}
     # P-16.2: `maximo` es un tope; lo que se pide es lo que cabe en lo reservado (el ritmo del día). Así el mismo
     # `posts_rescate` sirve con la cuenta gratis y con Starter, sin tocarlo. Apify nunca cobra más que `cargo`.
-    maximo = posts_que_caben(cargo, maximo)
+    maximo = posts_que_caben(cargo, maximo, len(consultas))
     items, ejecucion = ejecutar(cliente, actor, entrada(actor, consultas, max(1, maximo // len(consultas)), hoy), token,
-                                cargo, max_items=maximo, limite_segundos=180)
+                                cargo, max_items=maximo, build=build, limite_segundos=180)
     if ejecucion.get("credito_agotado"):
         return [], [], _sin_credito(control_gasto, ejecucion)
     if ejecucion.get("error"):
@@ -594,4 +616,5 @@ def buscar_posts(cliente, actor, consultas, familias_validas, hoy, maximo=30, to
                              "ubicacion_sin_confirmar": sum(1 for p in posts if p.get("ubicacion_sin_confirmar")),
                              **({"detalle_elegibilidad": elegibilidad} if elegibilidad else {}),
                              **({"completados": dict(completar.cifras)} if completar is not None else {}),
-                             "gasto_reservado_usd": cargo, **gasto([ejecucion])}
+                             "gasto_reservado_usd": cargo, **medicion_posts(items, consultas, ejecucion),
+                             **gasto([ejecucion])}

@@ -69,7 +69,8 @@ def completar(vacantes, entregadas, hoy, cfg_entrega, cfg_refuerzo, mapa, recoge
 
 
 # Lo que el rescate y los posts devuelven de su gasto (8.2): solo cifras y motivos, nunca perfiles ni cargos.
-CAMPOS_GASTO = ("error", "clave_invalida", "omitida", "credito_agotado", "aviso", "usd_reservado", "usd_reportado")
+CAMPOS_GASTO = ("error", "clave_invalida", "omitida", "credito_agotado", "aviso", "usd_reservado", "usd_reportado",
+                "posts_dataset", "consultas_sin_resultados", "usd_eventos")
 
 
 def sin_fuente_local(roles, deficit):

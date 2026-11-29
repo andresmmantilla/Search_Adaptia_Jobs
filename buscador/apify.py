@@ -45,6 +45,14 @@ def gasto(ejecuciones):
             "usd_reportado": round(sum(e.get("costo_uso_reportado_usd") or 0 for e in ejecuciones), 6)}
 
 
+def eventos_posts(items_dataset, sin_resultados, precio_post, precio_vacia):
+    """P-20.4: lo que costarian los eventos del actor de posts (posts del dataset + consultas vacias), para compararlo
+    con `usd_reportado`. None si no se sabe cuantos posts trajo el dataset."""
+    if items_dataset is None:
+        return None
+    return round(items_dataset * precio_post + (sin_resultados or 0) * precio_vacia, 6)
+
+
 def detener_por_credito(control):
     """Apify dijo que el plan no tiene crédito: el mes queda bloqueado para las corridas siguientes. Si no se puede
     anotar (p. ej. Supabase no responde), se avisa y la fuente se detiene igual en esta corrida; no gasta de más,
@@ -147,6 +155,12 @@ def ejecutar(cliente, actor, entrada, token, max_usd, max_items=20, build=None, 
         return [], dict(stats, error="Apify terminó sin dataset")
     items = cliente.json(f"{API}/datasets/{dataset}/items?clean=true&format=json&limit={max_items}",
                          headers=cabeceras, pausar=False)
+    # P-20.4: lo que el dataset trae de verdad (se cobra todo, no solo lo leido con `limit`); si no se sabe, se omite.
+    info = cliente.json(f"{API}/datasets/{dataset}", headers=cabeceras, pausar=False)
+    datos = info.get("data") if isinstance(info, dict) else None
+    cuenta = datos.get("itemCount") if isinstance(datos, dict) else None
+    if isinstance(cuenta, int) and not isinstance(cuenta, bool):
+        stats["items_dataset"] = cuenta
     if not isinstance(items, list):
         return [], dict(stats, error="No se pudo leer el dataset; se conserva la reserva")
     return items, stats
