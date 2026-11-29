@@ -92,7 +92,6 @@ def test_registro_roto_cuenta_como_sin_registro(tmp_path):
 
 
 def test_linea_de_comandos_imprime_lo_que_lee_el_flujo(tmp_path, capsys):
-    (tmp_path / "metricas_entrega.json").write_text(json.dumps({arranque.hoy_bogota(): INCOMPLETA_1}), encoding="utf-8")
     (tmp_path / "metricas_entrega.json").write_text(json.dumps({HOY: INCOMPLETA_1}), encoding="utf-8")
     arranque.main(["--trabajo", str(tmp_path), "--horario", RESPALDO], ahora=NUEVE)
     arranque.main(["--trabajo", str(tmp_path), "--horario", SEGUNDA], ahora=NUEVE)

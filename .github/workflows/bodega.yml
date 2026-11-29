@@ -75,11 +75,13 @@ jobs:
           rm -f salida/datos/salud.json
       - name: Decidir si esta pasada hace falta
         id: decidir
+        env:
+          PASADA: ${{ inputs.pasada }}
         run: |
           # Cada horario dice qué pasada es en buscador/arranque.py (HORARIOS); vacío = a mano, que siempre trabaja.
           # P-18.1: lo pedido con `pasada=segunda` (el Reloj) decide con la misma regla que el horario de las 8:30.
           python -m buscador.arranque --trabajo salida/trabajo --horario "${{ github.event.schedule }}" \
-            --pasada "${{ inputs.pasada }}" >> "$GITHUB_OUTPUT"
+            --pasada "$PASADA" >> "$GITHUB_OUTPUT"
           cat "$GITHUB_OUTPUT"
       - name: Reponer el detalle por cargo (privado, en Supabase)
         # Auditoría de exposición: la rama publicado solo trae cifras agregadas (lo que lee «Decidir» está ahí).

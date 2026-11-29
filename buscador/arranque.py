@@ -40,6 +40,7 @@ MAX_PEDIDAS = 3          # veces que el Reloj pide la búsqueda diaria en un dí
 MENSAJES_DESDE = (10, 15)  # respaldo de borradores (mensajes.yml), su hora de siempre
 DOMINGO = 6                # copia semanal (respaldo.yml): su horario es el domingo a las 5:41 de Bogotá
 RESPALDO_DESDE = (18, 0)   # el Reloj solo la pide si el horario (que llega 8 a 12 h tarde) no corrió en todo el día
+FALLO_CORTO = 15           # minutos: un horario que falla antes no llegó a buscar (p. ej. un tropiezo instalando)
 
 # Horario de bodega.yml → pasada. Un horario que no esté aquí es un error (no trabaja a ciegas).
 HORARIOS = {
@@ -138,7 +139,7 @@ def _numero(valor):
 
 def _de_la_rama(corridas, rama):
     """Las corridas de la rama principal, o None si la lista no se pudo leer (no se decide a ciegas)."""
-    if not isinstance(corridas, list) or not rama:
+    if not isinstance(corridas, (list, tuple)) or not rama:
         return None
     return [c for c in corridas if isinstance(c, dict) and c.get("headBranch") == rama]
 
@@ -226,13 +227,28 @@ def _de_hoy(lista, ahora):
     return [c for c in lista if _fecha_bogota(c.get("createdAt", "")) == hoy]
 
 
-def toca_segunda(dia, diarias, rama, ahora=None):
+def _fallo_corto(c):
+    """Un horario que terminó mal en menos de `FALLO_CORTO` minutos (de `startedAt` a `updatedAt`) no llegó a buscar:
+    falló al instalar o al decidir. Sin esas fechas se cuenta como intento (lo prudente)."""
+    inicio, fin = _instante(c.get("startedAt", "")), _instante(c.get("updatedAt", ""))
+    return bool(inicio and fin) and (fin - inicio).total_seconds() < FALLO_CORTO * 60
+
+
+def _intento(c):
+    """¿Cuenta como segunda pasada intentada? Empezó y se pidió (Reloj o «Buscar ahora»), o es un horario que terminó
+    mal tras buscar. Un horario que terminó bien con una sola pasada hecha no trabajó (respaldo tardío)."""
+    if _cancelada_sin_empezar(c):
+        return False
+    if c.get("event") == "workflow_dispatch":
+        return True
+    return c.get("conclusion") != "success" and not _fallo_corto(c)
+
+
+def toca_segunda(dia, diarias, rama, ahora=None, capturas=()):
     """¿Pide ahora el Reloj la SEGUNDA pasada (P-18.1)? Entre `SEGUNDA_DESDE` y `SEGUNDA_HASTA`, si hoy terminó
-    exactamente una búsqueda diaria, falta completar (`falta_completar`), en la rama principal no hay una Bodega en
-    marcha ni en cola, y hoy no se intentó ya una segunda. «Intentada» = una corrida de hoy creada desde las 8:30 que
-    llegó a empezar y que se pidió (Reloj o «Buscar ahora») o no terminó bien (la de un horario que falló no se repite
-    sola); la de un horario que terminó bien con una sola pasada hecha no trabajó (respaldo tardío) y no cuenta. Si hoy
-    nada empezó antes de las 8:30, la primera que empezó después es la primera pasada y tampoco cuenta. Las que GitHub
+    exactamente una búsqueda diaria, falta completar (`falta_completar`), en la rama principal no hay una Bodega ni
+    una captura en marcha o en cola (la segunda en espera la cancelaría, o la cancelaría a ella), y hoy no se intentó ya
+    una segunda (`_intento`, entre las corridas creadas desde las 8:30 sin contar la primera pasada). Las que GitHub
     canceló en la cola no cuentan, pero no se pide más de `MAX_PEDIDAS` veces. Devuelve (lanzar, motivo)."""
     ahora = ahora or datetime.now(timezone.utc)
     if not SEGUNDA_DESDE <= _hora(ahora) < SEGUNDA_HASTA:
@@ -246,19 +262,17 @@ def toca_segunda(dia, diarias, rama, ahora=None):
         return False, "La búsqueda de hoy ya llegó a la meta y quedó confirmada: no hace falta la segunda."
     if any(_activa(c) for c in lista):
         return False, "Hay una Bodega en marcha o en cola."
+    capturas = _de_la_rama(capturas, rama)
+    if capturas is None or any(_activa(c) for c in capturas):
+        return False, "Hay una captura en marcha o no se pudo leer su lista: se pide en el relevo siguiente."
     de_hoy = sorted((c for c in _de_hoy(lista, ahora) if _instante(c.get("createdAt", ""))),
                     key=lambda c: _instante(c["createdAt"]))
-    empezo = [not _cancelada_sin_empezar(c) for c in de_hoy]
-    tarde = [_hora(_instante(c["createdAt"])) >= SEGUNDA_DESDE for c in de_hoy]
-    candidatas = [(c, e) for c, e, t in zip(de_hoy, empezo, tarde) if t]
-    if not any(e and not t for e, t in zip(empezo, tarde)):
-        # Nada empezó antes de las 8:30: la primera que empezó después es la primera pasada de hoy.
-        primera = next((i for i, (_, e) in enumerate(candidatas) if e), None)
-        if primera is not None:
-            del candidatas[primera]
-    if any(e and (c.get("event") == "workflow_dispatch" or c.get("conclusion") != "success") for c, e in candidatas):
+    # La primera de hoy que llegó a empezar es la primera pasada: si fue antes de las 8:30 ya queda fuera por la hora.
+    primera = next((c for c in de_hoy if not _cancelada_sin_empezar(c)), None)
+    candidatas = [c for c in de_hoy if c is not primera and _hora(_instante(c["createdAt"])) >= SEGUNDA_DESDE]
+    if any(_intento(c) for c in candidatas):
         return False, "Hoy ya se intentó la segunda pasada; si falló o se cortó, se revisa antes de repetirla."
-    if sum(c.get("event") == "workflow_dispatch" for c, _ in candidatas) >= MAX_PEDIDAS:
+    if sum(c.get("event") == "workflow_dispatch" for c in candidatas) >= MAX_PEDIDAS:
         return False, "Hoy ya se pidió la segunda pasada varias veces: no se insiste."
     return True, "La búsqueda de hoy quedó corta: se pide la segunda pasada."
 
@@ -345,7 +359,7 @@ def _reloj(carpeta, yo, rama, dia, ahora):
     if actuar:
         diaria, motivo_diaria = toca_diaria(dia, diarias, rama, ahora)
         if not diaria:  # nunca tocan las dos: la primera pide 0 búsquedas hechas hoy y la segunda, 1
-            segunda, motivo_segunda = toca_segunda(dia, diarias, rama, ahora)
+            segunda, motivo_segunda = toca_segunda(dia, diarias, rama, ahora, capturas)
             diaria, motivo_diaria = segunda, f"{motivo_diaria} Segunda pasada: {motivo_segunda}"
         captura_sin_diaria, motivo_captura = toca_captura(capturas, diarias, rama, ahora)
         # Si toca la diaria no se pide la captura: en la cola del grupo solo cabe una en espera. `captura_sin_diaria`
@@ -357,7 +371,10 @@ def _reloj(carpeta, yo, rama, dia, ahora):
         # siguiente, y la copia semanal no entra en la cola `publicar` detrás de otra pedida (la cancelaría).
         borradores, motivo_borradores = toca_mensajes(mensajes, diarias, rama, ahora)
         copia, motivo_copia = toca_respaldo(respaldos, diarias, capturas, rama, ahora)
-        borradores, copia = borradores and not diaria, copia and not diaria and not captura
+        if borradores and diaria:
+            borradores, motivo_borradores = False, "Se acaba de pedir la Bodega: se piden en el relevo siguiente."
+        if copia and (diaria or captura):
+            copia, motivo_copia = False, "Se acaba de pedir otra corrida de su cola: se pide en el relevo siguiente."
         print(f"::notice::Borradores: {motivo_borradores}", file=sys.stderr)
         print(f"::notice::Copia semanal: {motivo_copia}", file=sys.stderr)
     for nombre, valor in (("actuar", actuar), ("seguir", seguir), ("captura", captura), ("diaria", diaria),
@@ -374,8 +391,9 @@ def main(argv=None, ahora=None):
     ap.add_argument("--pasada", default="", help="Con --horario vacío: el input `pasada` de bodega.yml (vacío o "
                     "«manual» = a mano, siempre trabaja; «segunda» = la regla de la segunda pasada)")
     modo.add_argument("--vigia", metavar="CORRIDAS", help="JSON de gh run list; imprime lanzar=true/false")
-    modo.add_argument("--reloj", metavar="CARPETA", help="Carpeta con relojes.json, diarias.json y capturas.json; "
-                      "imprime actuar, seguir, captura, diaria, captura_sin_diaria y falta_temporizador")
+    modo.add_argument("--reloj", metavar="CARPETA", help="Carpeta con relojes.json, diarias.json, capturas.json, "
+                      "mensajes.json y respaldos.json; imprime actuar, seguir, captura, diaria, segunda, "
+                      "captura_sin_diaria, mensajes, respaldo y falta_temporizador")
     modo.add_argument("--reloj-vivo", metavar="RELOJES", help="JSON de gh run list de reloj.yml; imprime revivir=…")
     modo.add_argument("--avisos", metavar="VIGIAS", help="JSON de gh run list de vigia.yml (Vigía de avisos); imprime avisos=true/false")
     ap.add_argument("--rama", default="", help="Rama principal (con --vigia, --avisos y el reloj; vacía = no lanza)")

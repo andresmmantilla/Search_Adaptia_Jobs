@@ -52,7 +52,7 @@ jobs:
           if git fetch -q --depth 1 origin publicado; then
             git show FETCH_HEAD:trabajo/metricas_entrega.json > "$datos/trabajo/metricas_entrega.json" 2>/dev/null || true
           fi
-          campos=databaseId,status,conclusion,createdAt,event,headBranch
+          campos=databaseId,status,conclusion,createdAt,startedAt,updatedAt,event,headBranch
           pedir gh run list --workflow reloj.yml --limit 60 --json "$campos" > "$datos/relojes.json"
           pedir gh run list --workflow bodega.yml --limit 40 --json "$campos" > "$datos/diarias.json"
           pedir gh run list --workflow incremental.yml --limit 20 --json "$campos" > "$datos/capturas.json"

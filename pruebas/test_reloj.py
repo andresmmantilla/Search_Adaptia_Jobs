@@ -270,17 +270,29 @@ A_LAS_10 = datetime(2026, 11, 27, 15, 0, tzinfo=timezone.utc)
     (HECHA, [PRIMERA, _hoy(8, 31, "in_progress", evento="schedule")], OCHO_35, False),  # el horario llegó a tiempo
     (HECHA, [PRIMERA, _hoy(8, 32)], OCHO_35, False),                          # ya pedida y terminada: no repite
     (HECHA, [PRIMERA, _hoy(8, 32, conclusion="failure", evento="schedule")], OCHO_35, False),  # falló: se revisa
+    (HECHA, [PRIMERA, _hoy(8, 31, conclusion="failure", evento="schedule", startedAt="2026-11-27T13:31:00Z",
+                           updatedAt="2026-11-27T13:33:00Z")], OCHO_35 + timedelta(minutes=30), True),  # en 2 min
+    (HECHA, [PRIMERA, _hoy(8, 31, conclusion="failure", evento="schedule", startedAt="2026-11-27T13:31:00Z",
+                           updatedAt="2026-11-27T14:20:00Z")], OCHO_35 + timedelta(hours=1), False),  # buscó y falló
     (HECHA, [PRIMERA, _hoy(8, 32, evento="schedule")], OCHO_35, True),        # horario que terminó sin trabajar
     (HECHA, [PRIMERA, _hoy(8, 31, conclusion="cancelled")], OCHO_35, True),   # GitHub la quitó de la cola
     (HECHA, [PRIMERA] + [_hoy(8, m, conclusion="cancelled") for m in (31, 32, 33)], OCHO_35, False),  # tope
     (HECHA, [_hoy(8, 40)], A_LAS_10, True),          # la primera de hoy se pidió a las 8:40 (cadena reanudada tarde)
     (HECHA, [_hoy(8, 40), _hoy(9, 30)], A_LAS_10, False),
+    (HECHA, [_hoy(6, 30, conclusion="failure", evento="schedule")], OCHO_35, True),  # la primera falló y registró 1
+    (HECHA, [_hoy(6, 30, conclusion="failure", evento="schedule"), _hoy(8, 32)], OCHO_35, False),
     (HECHA, [PRIMERA, _hoy(9, 0, headBranch="otra")], OCHO_35, True),               # una prueba en otra rama no cuenta
     (HECHA, None, OCHO_35, False),                                            # sin lista no se pide a ciegas
 ])
 def test_la_segunda_pasada_la_pide_el_reloj_una_vez_y_solo_si_hace_falta(dia, diarias, ahora, esperado):
     lanzar, motivo = arranque.toca_segunda(dia, diarias, "main", ahora)
     assert lanzar is esperado and motivo
+
+
+def test_con_una_captura_en_marcha_la_segunda_espera_al_relevo_siguiente():
+    assert arranque.toca_segunda(HECHA, [PRIMERA], "main", OCHO_35, [_corrida(70, ahora=OCHO_35)])[0] is True
+    assert arranque.toca_segunda(HECHA, [PRIMERA], "main", OCHO_35, [_corrida(2, "in_progress", ahora=OCHO_35)])[0] is False
+    assert arranque.toca_segunda(HECHA, [PRIMERA], "main", OCHO_35, None)[0] is False
 
 
 def test_linea_de_comandos_del_reloj_con_la_segunda(tmp_path, capsys):
@@ -365,4 +377,5 @@ def test_el_reloj_pide_la_segunda_los_borradores_y_la_copia_sin_permisos_nuevos(
     assert entrada["type"] == "choice" and entrada["default"] == "manual"
     assert set(entrada["options"]) <= set(arranque.PASADAS_PEDIDAS)
     decidir = next(p for p in bodega["jobs"]["bodega"]["steps"] if p.get("id") == "decidir")["run"]
-    assert '--pasada "${{ inputs.pasada }}"' in decidir
+    paso = next(p for p in bodega["jobs"]["bodega"]["steps"] if p.get("id") == "decidir")
+    assert paso["env"]["PASADA"] == "${{ inputs.pasada }}" and '--pasada "$PASADA"' in decidir

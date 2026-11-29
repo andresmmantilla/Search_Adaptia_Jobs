@@ -472,15 +472,17 @@ puede comprobar (v50). Presupuestos en `datos/config.yaml`.
   (`toca_captura`) o, entre 6:30 a. m. y 7:00 p. m., la búsqueda diaria si hoy no corrió (`toca_diaria`) (v51).
 - **Segunda pasada por el Reloj** (P-18.1, 29 nov; el 28 nov el horario de las 8:30 llegó a las 16:11): entre las
   8:30 a. m. y las 12:00 (más tarde terminaría pasadas las 2 p. m., con los mensajes de la mañana ya enviados), si hoy
-  terminó exactamente 1 búsqueda diaria, `falta_completar`, no hay una Bodega en marcha o en cola y hoy no se intentó ya
-  una segunda (`toca_segunda`: una corrida creada desde las 8:30 que empezó y fue pedida o no terminó bien; si nada
-  empezó antes de las 8:30, la primera que empezó después es la primera pasada). Como mucho 3 pedidas si GitHub la
+  terminó exactamente 1 búsqueda diaria, `falta_completar`, no hay una Bodega ni una captura en marcha o en cola y hoy
+  no se intentó ya una segunda (`toca_segunda`: sin contar la primera pasada, una corrida creada desde las 8:30 que
+  empezó y fue pedida, o un horario que terminó mal tras 15 min o más; uno que falla antes no llegó a buscar). Como mucho 3 pedidas si GitHub la
   cancela en la cola; en ese relevo no se pide la captura. La pide con `bodega.yml -f pasada=segunda`, y «Decidir»
   aplica la misma regla que el horario (`hace_falta_pasada`). Es la misma corrida que la de las 8:30: completa el
   mismo lote del día y respeta el tope diario de Apify ya reservado (nada en la Bodega depende del evento).
 - **Horarios tardíos sin daño** (P-18.1): la primera (6:30 y respaldos) solo trabaja si hoy no terminó ninguna y entre
   las 6:30 a. m. y las 7:00 p. m.; la segunda y su respaldo, solo entre las 8:30 y las 12:00 y con menos de dos hechas.
-  A mano («Buscar ahora», `pasada=manual` o vacía) trabaja siempre.
+  A mano («Buscar ahora», `pasada=manual` o vacía) trabaja siempre. Si la primera falló sin registrar nada, la rescatan
+  un horario de respaldo de la primera que llegue antes de las 7:00 p. m. o «Buscar ahora» (el Reloj no repite una que
+  falló); el horario de las 8:30 que llega por la tarde ya no.
 - **Borradores y copia semanal por el Reloj** (P-18.1, `toca_flujo`, la misma regla del Vigía de avisos): el respaldo
   de borradores (`mensajes.yml`) una vez al día desde las 10:15 a. m. si hoy no corrió y no hay una Bodega en marcha
   (`toca_mensajes`); la copia semanal (`respaldo.yml`) el domingo desde las 6:00 p. m. si en 7 días no corrió y su cola
