@@ -620,4 +620,5 @@ def buscar_posts(cliente, actor, consultas, familias_validas, hoy, maximo=30, to
                              **({"detalle_elegibilidad": elegibilidad} if elegibilidad else {}),
                              **({"completados": dict(completar.cifras)} if completar is not None else {}),
                              "gasto_reservado_usd": cargo, **medicion_posts(items, consultas, ejecucion),
+                             **({"build_respaldo": True} if ejecucion.get("build_respaldo") else {}),
                              **gasto([ejecucion])}

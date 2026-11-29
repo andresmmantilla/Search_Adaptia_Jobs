@@ -273,3 +273,39 @@ def test_todas_las_consultas_vacias_se_miden():
     _, _, stats = pa.buscar_posts(Cliente([]), ACTOR, ["a", "b", "c"], VALIDAS, hoy(), token="t",
                                   control_gasto=apify.Presupuesto({}, hoy()))
     assert stats["posts_dataset"] == 0 and stats["consultas_sin_resultados"] == 3 and stats["usd_eventos"] == 0.003
+
+
+# ── P-20.4: si el build fijado ya no existe, un solo reintento con el de Apify ───────────────────────────────────────
+
+class _ClienteBuild(ClientePosts):
+    def __init__(self, error):
+        super().__init__([_post(BUENO)])
+        self.error, self.ultimo_error = error, None
+
+    def post_json(self, url, cuerpo, headers=None, timeout=None):
+        self.cargos.append(url)
+        if "build=" in url:
+            self.ultimo_error = self.error
+            return None
+        self.ultimo_error = None
+        return {"data": {"id": "run", "status": "SUCCEEDED", "defaultDatasetId": "d"}}
+
+
+def test_un_build_retirado_reintenta_una_vez_sin_build_y_deja_marca(tmp_path, capsys):
+    from buscador import medicion_apify
+    cliente = _ClienteBuild({"http": 404, "tipo": "record-not-found", "mensaje": "Build not found"})
+    _, posts, stats = pa.buscar_posts(cliente, ACTOR, ["q"], VALIDAS, hoy(), token="t",
+                                      control_gasto=apify.Presupuesto({}, hoy()), build="0.0.117")
+    assert len(cliente.cargos) == 2 and "build=" in cliente.cargos[0] and "build=" not in cliente.cargos[1]
+    assert stats["build_respaldo"] is True and len(posts) == 1 and "[aviso] apify:build" in capsys.readouterr().err
+    corrida = medicion_apify.de_corrida({medicion_apify.SALUD_POSTS: stats})
+    assert medicion_apify.anotar_corrida(str(tmp_path), hoy(), corrida)["por_dia"][hoy()]["build_respaldo"] is True
+
+
+@pytest.mark.parametrize("error", [{"http": 500, "tipo": ""}, {"http": 402, "tipo": "not-enough-usage-to-run-paid-actor"},
+                                    {"tipo": "ConnectionError"}])
+def test_otros_errores_no_reintentan_ni_marcan(error):
+    cliente = _ClienteBuild(error)
+    _, _, stats = pa.buscar_posts(cliente, ACTOR, ["q"], VALIDAS, hoy(), token="t",
+                                  control_gasto=apify.Presupuesto({}, hoy()), build="0.0.117")
+    assert len(cliente.cargos) == 1 and "build_respaldo" not in stats

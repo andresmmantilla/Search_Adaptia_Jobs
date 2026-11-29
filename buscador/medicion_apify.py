@@ -42,7 +42,7 @@ def de_corrida(salud):
     """Gasto y avisos de Apify de una corrida, desde su salud por fuente."""
     total = dict.fromkeys(("usd_reservado", "usd_reportado", "avisos", "posts_dataset", "consultas_sin_resultados",
                            "usd_eventos"), 0)
-    agotado = False
+    agotado = respaldo = False
     for nombre in SALUD_APIFY:
         s = (salud or {}).get(nombre) or {}
         total["usd_reservado"] += float(s.get("usd_reservado") or 0)
@@ -50,13 +50,14 @@ def de_corrida(salud):
         total["avisos"] += sum(int(s.get(k) or 0) for k in ("avisos", "vacantes", "fichas_formales", "posts"))
         for k in ("posts_dataset", "consultas_sin_resultados", "usd_eventos"):  # P-20.4
             total[k] += float(s.get(k) or 0)
+        respaldo = respaldo or bool(s.get("build_respaldo"))  # P-20.4
         agotado = agotado or bool(s.get("credito_agotado"))
     total["usd_reservado"] = round(total["usd_reservado"], 6)
     total["usd_reportado"] = round(total["usd_reportado"], 6)
     total["usd_eventos"] = round(total["usd_eventos"], 6)
     total["posts_dataset"] = int(total["posts_dataset"])
     total["consultas_sin_resultados"] = int(total["consultas_sin_resultados"])
-    return dict(total, credito_agotado=agotado)
+    return dict(total, credito_agotado=agotado, **({"build_respaldo": True} if respaldo else {}))
 
 
 def leer(trabajo, hoy):
@@ -82,6 +83,8 @@ def anotar_corrida(trabajo, hoy, corrida):
     for k in ("usd_reservado", "usd_reportado", "avisos", "posts_dataset", "consultas_sin_resultados", "usd_eventos"):
         dia[k] = round(dia.get(k, 0) + corrida.get(k, 0), 6)
     dia["corridas"] = dia.get("corridas", 0) + 1
+    if corrida.get("build_respaldo"):  # P-20.4: el build fijado no existía; se usó el de Apify por defecto
+        dia["build_respaldo"] = True
     _guardar(trabajo, datos)
     return datos
 

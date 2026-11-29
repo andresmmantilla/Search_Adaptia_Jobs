@@ -23,6 +23,13 @@ def credito_agotado(detalle):
     return detalle.get("http") == 402 or str(detalle.get("tipo") or "") in ERRORES_CREDITO
 
 
+def build_ausente(detalle):
+    """El inicio falló porque el build pedido no existe (404 o el tipo de error de «no encontrado» de Apify)."""
+    detalle = detalle if isinstance(detalle, dict) else {}
+    tipo, mensaje = str(detalle.get("tipo") or "").lower(), str(detalle.get("mensaje") or "").lower()
+    return detalle.get("http") == 404 or tipo in ("record-not-found", "build-not-found") or         ("build" in mensaje and "not found" in mensaje)
+
+
 def ritmo(mensual, diario, hoy):
     """Lo que se puede reservar por día: `diario` (P-16.2: 0,16 = 5/31 con la cuenta gratis; 0,61 con Starter) o, sin
     él, el tope del mes repartido entre sus días (lo de antes). Nunca más que el tope del mes."""
@@ -124,6 +131,16 @@ def ejecutar(cliente, actor, entrada, token, max_usd, max_items=20, build=None, 
     respuesta = cliente.post_json(url, entrada, headers=cabeceras, timeout=45)
     run = (respuesta or {}).get("data") if isinstance(respuesta, dict) else None
     stats = {"tope_reservado_usd": max_usd}
+    if build and not (isinstance(run, dict) and run.get("id")) and build_ausente(getattr(cliente, "ultimo_error", None)):
+        # P-20.4: Apify retiró el build fijado. Un solo reintento con el build por defecto (el inicio fallido no cobró);
+        # nunca por otros errores. Queda una línea en el registro y la marca `build_respaldo` en la medición 8.2.
+        from buscador import registro
+        registro.aviso("apify:build", RuntimeError(f"build {build} de {actor} no existe; se reintenta con el de Apify"))
+        params.pop("build")
+        url = f"{API}/acts/{actor.replace('/', '~')}/runs?{urlencode(params)}"
+        respuesta = cliente.post_json(url, entrada, headers=cabeceras, timeout=45)
+        run = (respuesta or {}).get("data") if isinstance(respuesta, dict) else None
+        stats["build_respaldo"] = True
     if not isinstance(run, dict) or not run.get("id"):
         detalle = getattr(cliente, "ultimo_error", None)
         if detalle:
