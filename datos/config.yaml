@@ -78,6 +78,7 @@ apify:
   rescate_busquedas: 0         # P-16.2: fichas formales apagadas en modo panel (antes 16 = USD 0,40 al día)
   posts_rescate: 300           # P-16.2: tope por corrida; con la cuenta gratis caben 75 al día (contratos v11 y v28)
   posts_consultas: 12          # P-16.2: consultas de posts por corrida
+  posts_empresas_portal: 10    # P-16.6: empresas nuevas de los posts que se prueban gratis en Greenhouse/Lever/Ashby… por corrida
   build_linkedin: "1.7.18"
   ofertas_por_busqueda: 10
   tope_consulta_usd: 0.025

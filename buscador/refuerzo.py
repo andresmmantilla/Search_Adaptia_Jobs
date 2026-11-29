@@ -219,5 +219,6 @@ def rescate_posts(vacantes, entregadas, hoy, cfg_entrega, mapa, buscar_posts, in
     posts = [p for p in posts if not contrato.entregable_post(p)]
     return vacantes, {"perfiles_con_deficit": len(deficit), "perfiles_en_cero": len(en_cero), "consultas": len(consultas),
                       **{k: v for k, v in stats.items() if k in ("publicaciones", "fichas_formales", "posts", "descartadas",
-                                                                  "ubicacion_deducida", "ubicacion_sin_confirmar",
+                                                                  "ubicacion_deducida", "ubicacion_sin_confirmar", "completados",
+                                                                  "detalle_elegibilidad",
                                                                   *CAMPOS_GASTO)}}, posts

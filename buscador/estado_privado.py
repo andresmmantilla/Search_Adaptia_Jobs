@@ -41,7 +41,9 @@ import requests
 from buscador import supabase
 
 PRIVADOS = ("trabajo/lote_entrega.json", "trabajo/entregadas.json", "trabajo/estado.json",
-            "trabajo/pendientes_catalogo.json", "trabajo/pendientes_supabase.json", "trabajo/pendientes_registro.json")
+            "trabajo/pendientes_catalogo.json", "trabajo/pendientes_supabase.json", "trabajo/pendientes_registro.json",
+            # P-16.6: empresas de los posts (salen de los cargos de quien va corto): nunca en la rama pública.
+            "trabajo/posts_empresas.json")
 DIVIDIDOS = ("trabajo/metricas_entrega.json", "datos/salud.json", "datos/salud_bodega.json")
 BODEGA = "trabajo/bodega.json.gz"
 CARGOS_BODEGA = "trabajo/cargos_bodega.json"   # solo en Supabase: {"roles": {id: rol}, "familias": {id: [...]}}
