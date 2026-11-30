@@ -172,10 +172,12 @@ def test_rescate_de_posts_solo_si_falta_y_con_el_cargo(cfg):
     assert any("Product Designer".lower() in q.lower() for q in consultas)
 
 
-@pytest.mark.parametrize("meta, total", [(3, 5), (10, 6)])
-def test_registrar_asigna_posts_hasta_su_tope_y_sin_repetir(cfg, meta, total):
+@pytest.mark.parametrize("meta, total, techo_lleno", [(3, 5, False), (10, 6, False), (10, 6, True)])
+def test_registrar_asigna_posts_hasta_su_tope_y_sin_repetir(cfg, meta, total, techo_lleno):
     """P-20.2: los posts completan hasta min(meta, 10), nunca menos de 5 (antes, solo hasta 5). Hay 5 posts que la
-    persona no recibió: con meta 3 se queda en 5 (1 formal + 4 posts); con meta 10 recibe los 5 (1 + 5 = 6)."""
+    persona no recibió: con meta 3 se queda en 5 (1 formal + 4 posts); con meta 10 recibe los 5 (1 + 5 = 6).
+    P-21.5: también con el techo del día lleno por el lote: antes se quedaba en 5 (medición 46478532616: dos
+    personas bajo su meta, en 5, con posts aptos sin asignar)."""
     p = cfg["perfiles"][0]
     p["meta_diaria"] = meta
     rid = "cargo:" + cfg["cargos"][0]["id"]
@@ -194,6 +196,7 @@ def test_registrar_asigna_posts_hasta_su_tope_y_sin_repetir(cfg, meta, total):
                                             v["fecha"], v["remoto"], v["contacto"], hoy()))
     filas_catalogo = [catalogo.fila(x, x["vista_en"]) for x in posts]
     asignaciones = []
+    techo = ejecutor.validar_version({"configuracion": cfg}).techo_diario
 
     class Repo:
         ejecucion = None
@@ -210,8 +213,11 @@ def test_registrar_asigna_posts_hasta_su_tope_y_sin_repetir(cfg, meta, total):
                     self.ejecucion.update(op["json"])
                 return [self.ejecucion] if self.ejecucion else []
             if ruta == "entregas_diarias":
+                # P-21.5: el resto del techo lo ocupan vacantes de otro tipo de lote (no son de esta persona)
+                relleno = [{"vacante_id": f"{n:016x}", "delivery_date": hoy(), "role_id": "otro:x",
+                            "match_grade": "exact", "snapshot": {}} for n in range(techo if techo_lleno else 0)]
                 return [{"vacante_id": formal["id"], "delivery_date": hoy(), "role_id": rid, "match_grade": "exact",
-                         "snapshot": formal}] if params.get("delivery_date", "").startswith("eq.") else []
+                         "snapshot": formal}, *relleno] if params.get("delivery_date", "").startswith("eq.") else []
             if ruta == "catalogo_vacantes":
                 assert params["datos->>tipo"] == "eq.post"
                 return filas_catalogo
