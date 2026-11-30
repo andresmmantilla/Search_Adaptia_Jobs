@@ -1,8 +1,8 @@
 """P-20.3: registro privado de reclutadores y seguimiento diario de sus posts.
 
 Sin red ni Apify de verdad: clientes y sesiones falsos, autores y empresas inventados (enlaces `-ficticio`). Se prueba:
-el enlace canónico del autor, las reglas de alta/baja/borrado y el tope, el cupo del día (cuenta gratis = 0; Starter
-= hasta 0,16, sin pasar de los topes; una vez al día), la marca «consultado hoy» guardada antes de pagar, el actor de
+el enlace canónico del autor, las reglas de alta/baja/borrado y el tope, el cupo del día (P-21.4: los autores van
+primero, hasta 0,30 y solo lo que pueden costar, sin pasar de los topes; una vez al día), la marca «consultado hoy» guardada antes de pagar, el actor de
 perfiles sin cookies, que sus posts van por el mismo filtro, que nada de los autores llega a las cifras públicas y la
 migración 025 (privada, en el respaldo y en el traspaso)."""
 import json
@@ -121,17 +121,29 @@ def test_a_seguir_primero_las_familias_de_quien_va_corto_y_no_lo_consultado_hoy(
     assert [f["enlace"] for f in rc.a_seguir(filas, hoy(), {"diseno-producto-ux"})] == [EMPRESA, PERSONA]
 
 
+def test_a_seguir_todos_los_vigentes_seguidos_primero_y_nunca_las_bajas():
+    """P-21.4: también los candidatos (después de los seguidos, aunque publiquen de las familias de quien va corto)."""
+    cand, baja = "https://www.linkedin.com/in/autor-ficticio-003/", "https://www.linkedin.com/in/autor-ficticio-004/"
+    filas = {PERSONA: _fila(PERSONA, ultima=1),
+             cand: _fila(cand, estado="candidato", ultima=1, familias=["diseno-producto-ux"]),
+             baja: _fila(baja, estado="baja", ultima=1, familias=["diseno-producto-ux"])}
+    assert [f["enlace"] for f in rc.a_seguir(filas, hoy(), {"diseno-producto-ux"})] == [PERSONA, cand]
+
+
 # ── Presupuesto ────────────────────────────────────────────────────────────────────────────────────────────────────
 
-def test_cupo_cuenta_gratis_cero_y_starter_hasta_016():
+def test_cupo_los_autores_van_primero_hasta_030():
     seg = CFG["seguimiento"]
+    assert seg["reserva_busqueda_usd"] == 0 and seg["tope_dia_usd"] == 0.30  # P-21.4 (antes 0,16 y 0,16)
     gratis = apify.Presupuesto({}, hoy(), mensual=5, diario=0.16)
-    assert rc.cupo(gratis, seg) == 0
+    assert rc.cupo(gratis, seg) == 0.16
     starter = apify.Presupuesto({}, hoy(), mensual=19, diario=0.61)
-    assert rc.cupo(starter, seg) == 0.16
+    assert rc.cupo(starter, seg) == 0.30
     # Lo ya reservado hoy (p. ej. la búsqueda de una pasada anterior) cuenta: nunca se pasa del ritmo del día.
     usado = apify.Presupuesto({"mes": hoy()[:7], "reservas": {hoy(): 0.5}}, hoy(), mensual=19, diario=0.61)
-    assert rc.cupo(usado, seg) == 0
+    assert rc.cupo(usado, seg) == 0.11
+    lleno = apify.Presupuesto({"mes": hoy()[:7], "reservas": {hoy(): 0.61}}, hoy(), mensual=19, diario=0.61)
+    assert rc.cupo(lleno, seg) == 0
     assert rc.autores_que_caben(0.16, seg["posts_por_autor_dia"]) == 57
     # Con 57 autores se piden los posts cuya reserva cabe en 0,16 (nunca más que el cupo).
     assert rc.posts_para(0.16, 57, 5) == 46 and pa.costo_posts(46, 57) <= 0.16
@@ -182,22 +194,23 @@ def test_seguimiento_con_starter_sigue_autores_y_los_anota(monkeypatch):
     vacantes, posts = seg.seguir([], {}, {"roles": []}, buscar, lambda v, n: v + n, control)
     enlaces, actor, opciones = llamadas[0]
     assert len(posts) == 1 and set(enlaces) == {EMPRESA, PERSONA} and actor == ACTOR
-    assert opciones == {"build": "0.0.88", "maximo": 10, "por_consulta": 5, "minimo_por_consulta": 0}
+    assert opciones == {"build": "0.0.88", "maximo": 4, "por_consulta": 5, "minimo_por_consulta": 0}
     # La marca «consultado hoy» se guardó ANTES de llamar a Apify.
     assert {f["enlace"]: f["seguido_en"] for f in registro.escritas[0]} == {EMPRESA: hoy(), PERSONA: hoy()}
-    # Reserva lo que pueden costar 2 autores × 5 posts (no todo el cupo) y ese es el tope que Apify no pasa.
-    assert "build=0.0.88" in cliente.cargos[0] and "maxTotalChargeUsd=0.032" in cliente.cargos[0]
-    assert control.estado["reservas"][hoy()] == pa.costo_posts(10, 2) == 0.032
+    # P-21.4: reserva lo que pueden costar 2 autores × 2 posts (no todo el cupo ni los 5 que se piden por autor) y ese
+    # es el tope que Apify no pasa.
+    assert "build=0.0.88" in cliente.cargos[0] and "maxTotalChargeUsd=0.02" in cliente.cargos[0]
+    assert control.estado["reservas"][hoy()] == pa.costo_posts(4, 2) == 0.02
     cifras = seg.guardar()
     assert cifras["autores_consultados"] == 2 and cifras["ofertas_validas"] == 1 and cifras["aptos"] == 1
-    assert cifras["cupo_usd"] == 0.16 and cifras["autores_registrados"] == 3 and registro.borradas == 0
+    assert cifras["cupo_usd"] == 0.30 and cifras["autores_registrados"] == 3 and registro.borradas == 0
     por = {f["enlace"]: f for f in registro.escritas[1]}
     assert por[AUTOR_POST]["estado"] == "seguido" and por[AUTOR_POST]["por_dia"] == {hoy(): [1, 1]}
     # Las cifras para la salud y la medición no llevan ningún enlace ni nombre.
     assert "linkedin" not in json.dumps(cifras) and "linkedin" not in json.dumps(estado_privado.fuente_publica(cifras))
     corrida = medicion_apify.de_corrida({medicion_apify.SALUD_RECLUTADORES: cifras})
     assert corrida["reclutadores_consultados"] == 2 and corrida["reclutadores_aptos"] == 1
-    assert corrida["usd_reservado"] == 0.032
+    assert corrida["usd_reservado"] == 0.02
     # Segunda pasada del mismo día (con la marca ya guardada): no vuelve a pagar aunque quede cupo.
     seg2 = rc.Seguimiento(CFG, hoy(), RegistroFalso({EMPRESA: registro.escritas[0][0]}))
     seg2.seguir([], {}, {"roles": []}, lambda *a, **k: pytest.fail("ya corrió hoy"), None, control)
@@ -212,12 +225,33 @@ def test_sin_marca_guardada_no_se_gasta(monkeypatch):
     assert posts == [] and seg.cifras == {"error": "RuntimeError"} and control.estado["reservas"] == {}
 
 
-def test_seguimiento_con_cuenta_gratis_no_corre_ni_reserva(monkeypatch):
+def test_seguimiento_sin_ritmo_del_dia_no_corre_ni_reserva(monkeypatch):
     monkeypatch.setattr(rc, "familias_cortas", lambda *a, **k: pytest.fail("no hace falta calcular déficit"))
     seg = rc.Seguimiento(CFG, hoy(), RegistroFalso({PERSONA: _fila(PERSONA, ultima=1)}))
-    control = apify.Presupuesto({}, hoy(), mensual=5, diario=0.16)
+    control = apify.Presupuesto({"mes": hoy()[:7], "reservas": {hoy(): 0.61}}, hoy(), mensual=19, diario=0.61)
     _, posts = seg.seguir([], {}, {"roles": []}, lambda *a, **k: pytest.fail("no corre"), None, control)
-    assert seg.cifras == {"omitida": rc.OMITIDA_SIN_CUPO} and posts == [] and control.estado["reservas"] == {}
+    assert seg.cifras == {"omitida": rc.OMITIDA_SIN_CUPO} and posts == [] and control.estado["reservas"] == {hoy(): 0.61}
+
+
+def test_reclutadores_primero_y_el_resto_del_dia_queda_para_las_consultas(monkeypatch):
+    """P-21.4: con los 11 autores de hoy y el ritmo 0,61, el seguimiento va primero (seguidos y candidatos) y reserva
+    solo 11 × 2 posts (0,065): quedan 0,545 para las consultas por región (su parte fija, 0,156) y las de cargo."""
+    monkeypatch.setattr(rc, "familias_cortas", lambda *a, **k: set(VALIDAS))
+    filas = {f"https://www.linkedin.com/in/autor-ficticio-{i:03}/":
+             _fila(f"https://www.linkedin.com/in/autor-ficticio-{i:03}/", estado="seguido" if i < 6 else "candidato",
+                   ultima=1) for i in range(11)}
+    seg = rc.Seguimiento(CFG, hoy(), RegistroFalso(filas))
+    control, llamadas = _starter(), []
+
+    def buscar(enlaces, validas, empresas_pais, actor=None, **opciones):
+        llamadas.append(list(enlaces))
+        return pa.buscar_posts(ClientePosts([]), actor, enlaces, validas, hoy(), token="ficticio",
+                               control_gasto=control, **opciones)
+    seg.seguir([], {}, {"roles": []}, buscar, lambda v, n: v + n, control)
+    assert len(llamadas[0]) == 11 and llamadas[0][:6] == sorted(filas)[:6]  # los 6 seguidos primero
+    assert control.estado["reservas"][hoy()] == pa.costo_posts(22, 11) == 0.065
+    region = pa.costo_posts(CFG["posts_region_posts"], len(CFG["posts_region"]))
+    assert round(control.libre_hoy(), 3) == 0.545 and control.libre_hoy() - region > 0.38  # ≈ 185 posts de cargo
 
 
 def test_un_fallo_tras_pagar_deja_el_gasto_en_las_cifras(monkeypatch):

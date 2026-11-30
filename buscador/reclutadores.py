@@ -16,10 +16,14 @@ Reglas (`actualizar`), con la fecha de cada corrida:
   día; nada del texto, ni nombre, ni foto, ni titular. Nunca en el repositorio, `trabajo/`, `publicado`, reportes ni
   registros: ahí solo van totales («autores seguidos 87»). Los errores solo dicen el tipo o el código HTTP.
 
-Presupuesto (`cupo`): el seguimiento corre ANTES de la búsqueda de posts, una sola vez al día, y solo con lo que sobra
-del ritmo diario de Apify después de `reserva_busqueda_usd` (la búsqueda, con sus consultas por región, va primero),
-nunca más que `tope_dia_usd`. Con la cuenta gratis (0,16 al día) no queda nada y no corre; con Starter (0,61) toma hasta
-0,16, sin tocar nada más. Los topes del mes, del día y de la corrida los sigue aplicando el control de gasto de siempre.
+Presupuesto (`cupo`, P-21.4): el seguimiento va PRIMERO en el ritmo diario de Apify (medido el 30 nov: 61 % de sus posts
+son válidos, contra 31–39 % de las consultas por región y 15–27 % de las de cargo), una sola vez al día, con todos los
+autores vigentes del registro (los seguidos primero, después los candidatos; nunca las bajas), como mucho
+`autores_por_corrida` y nunca más que `tope_dia_usd`. Reserva solo lo que pueden costar sus autores
+(`posts_reserva_por_autor` posts cada uno, aunque a Apify se le piden hasta `posts_por_autor`): lo que no usa queda en
+el día para las consultas por región y, después, para las de cargo. `reserva_busqueda_usd` (hoy 0) deja, si se sube,
+esa parte del día a la búsqueda antes que a los autores. Los topes del mes, del día y de la corrida los sigue aplicando
+el control de gasto de siempre.
 Como la reserva, la marca «consultado hoy» (`seguido_en`) se guarda ANTES de llamar a Apify: si no se puede guardar, no
 se gasta; si se guardó, ninguna otra pasada de hoy vuelve a pagar el seguimiento.
 """
@@ -43,8 +47,7 @@ DIAS_DOS_OFERTAS = 14   # 2 ofertas válidas en 14 días = alta
 DIAS_BORRADO = 90
 MAX_ETIQUETAS = 10      # familias, idiomas y regiones por autor (como en SQL 025)
 _PERFIL = re.compile(r"^/(in|company)/([^/?#\s]{1,200})/?$")
-OMITIDA_SIN_CUPO = ("sin cupo hoy: el ritmo diario de Apify va primero a la búsqueda de posts (con la cuenta gratis no "
-                    "queda nada para seguir autores)")
+OMITIDA_SIN_CUPO = "sin cupo hoy: el ritmo diario de Apify ya está reservado"
 OMITIDA_YA_HOY = "el seguimiento de hoy ya corrió"
 
 
@@ -205,21 +208,25 @@ def actualizar(filas, autores, hoy, maximo=MAX_AUTORES):
     return [filas[e] for e in sorted(cambiadas) if e in filas], borrar, cifras
 
 
+VIGENTES = ("seguido", "candidato")  # P-21.4: los que se consultan (nunca las bajas); los seguidos primero
+
+
 def a_seguir(filas, hoy, familias_validas):
-    """Seguidos que todavía no se consultaron hoy: primero los que publican ofertas de las familias de quien va corto,
-    después el que hace más que no se consulta y el de más ofertas útiles."""
+    """Autores vigentes (seguidos y candidatos) que todavía no se consultaron hoy: primero los seguidos, después los que
+    publican ofertas de las familias de quien va corto, el que hace más que no se consulta y el de más ofertas útiles."""
     validas = set(familias_validas or ())
-    lista = [f for f in (filas or {}).values() if f.get("estado") == "seguido" and (f.get("seguido_en") or "") < hoy]
-    lista.sort(key=lambda f: (not set(f.get("familias") or []) & validas, f.get("seguido_en") or "",
-                              -_suma(f, hoy, DIAS_VENTANA, 1), -_suma(f, hoy, DIAS_VENTANA, 0), f["enlace"]))
+    lista = [f for f in (filas or {}).values() if f.get("estado") in VIGENTES and (f.get("seguido_en") or "") < hoy]
+    lista.sort(key=lambda f: (f.get("estado") != "seguido", not set(f.get("familias") or []) & validas,
+                              f.get("seguido_en") or "", -_suma(f, hoy, DIAS_VENTANA, 1), -_suma(f, hoy, DIAS_VENTANA, 0),
+                              f["enlace"]))
     return lista
 
 
 def cupo(control, cfg):
-    """USD que el seguimiento puede reservar hoy: lo que queda del día (`Control.libre_hoy`) tras
-    `reserva_busqueda_usd`, hasta `tope_dia_usd`. 0 con la cuenta gratis (0,16 − 0,16)."""
-    libre = control.libre_hoy() - float(cfg.get("reserva_busqueda_usd", 0.16))
-    return round(max(0.0, min(float(cfg.get("tope_dia_usd", 0.16)), libre)), 6)
+    """USD que el seguimiento puede reservar hoy como mucho: lo que queda del día (`Control.libre_hoy`) tras
+    `reserva_busqueda_usd` (P-21.4: 0, los autores van primero), hasta `tope_dia_usd`."""
+    libre = control.libre_hoy() - float(cfg.get("reserva_busqueda_usd", 0))
+    return round(max(0.0, min(float(cfg.get("tope_dia_usd", 0.30)), libre)), 6)
 
 
 def autores_que_caben(usd, posts_por_autor_dia):
@@ -362,13 +369,17 @@ class Seguimiento:
         if usd < MINIMO_USD:
             return self._omitir(vacantes, OMITIDA_SIN_CUPO)
         if not a_seguir(self.filas, self.hoy, ()):
-            return self._omitir(vacantes, "nadie que seguir (registro vacío o sin autores seguidos)")
+            return self._omitir(vacantes, "nadie que seguir (registro vacío o sin autores vigentes)")
         validas = familias_cortas(vacantes, entregadas, self.hoy, cfg_entrega, iniciales)
         if not validas:
             return self._omitir(vacantes, "todos los perfiles llegan al mínimo")
-        n = autores_que_caben(usd, self.cfg.get("posts_por_autor_dia", 0.8))
+        n = min(autores_que_caben(usd, self.cfg.get("posts_por_autor_dia", 0.8)),
+                int(self.cfg.get("autores_por_corrida", MAX_AUTORES)))
         elegidos = a_seguir(self.filas, self.hoy, validas)[:n]
         por_autor = int(self.cfg.get("posts_por_autor", 5))
+        # P-21.4: se reserva para `posts_reserva_por_autor` posts por autor (publican 0,8 al día), no para los
+        # `posts_por_autor` que se le piden a Apify: lo que no se reserva queda para las consultas por región y de cargo.
+        reserva_por_autor = min(por_autor, int(self.cfg.get("posts_reserva_por_autor", por_autor)))
         # Como la reserva: la marca va antes de llamar a Apify. Si no se puede guardar, no se gasta.
         for f in elegidos:
             f["seguido_en"] = self.hoy
@@ -378,7 +389,7 @@ class Seguimiento:
         formales, posts, stats = buscar([f["enlace"] for f in elegidos], validas,
                                         publicaciones_apify.paises_por_empresa(vacantes),
                                         actor=self.cfg["actor"], build=self.cfg.get("build") or None,
-                                        maximo=posts_para(usd, len(elegidos), por_autor), por_consulta=por_autor,
+                                        maximo=posts_para(usd, len(elegidos), reserva_por_autor), por_consulta=por_autor,
                                         minimo_por_consulta=0)  # cada autor es una «consulta»: no se recortan
         self.cifras.update({k: v for k, v in stats.items() if k in CAMPOS_BUSQUEDA},
                            ofertas_validas=self.observador.validas - antes[0], aptos=self.observador.aptas - antes[1])

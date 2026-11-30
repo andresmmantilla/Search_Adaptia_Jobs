@@ -126,18 +126,22 @@ apify:
   actor_linkedin_respaldo: ""
   tope_por_corrida_usd: 3
   # P-20.3: seguimiento diario de los reclutadores y empresas del registro PRIVADO (Supabase, SQL 025): sus posts de
-  # las últimas 24 h (sin compartidos ni cookies) pasan por el mismo filtro que los de la búsqueda. Corre antes de la
-  # búsqueda de posts, pero solo con lo que sobra del ritmo del día después de `reserva_busqueda_usd` (la búsqueda, con
-  # sus consultas por región, va primero) y nunca más que `tope_dia_usd`: con la cuenta gratis (0,16) no queda nada y
-  # no corre; con Starter (0,61) toma hasta 0,16 sin tocar nada aquí. Los topes de arriba siguen mandando.
+  # las últimas 24 h (sin compartidos ni cookies) pasan por el mismo filtro que los de la búsqueda.
+  # P-21.4 (Oscar, 30 nov): los autores van PRIMERO en el ritmo del día (61 % de sus posts son válidos, contra 31–39 %
+  # de las consultas por región y 15–27 % de las de cargo): todos los vigentes (seguidos primero, luego candidatos),
+  # hasta `autores_por_corrida` y `tope_dia_usd`. Solo se reserva lo que pueden costar (`posts_reserva_por_autor` cada
+  # uno): el resto del día va a las consultas por región y, lo que sobre, a las de cargo. Con 11 autores se reservan
+  # ≈ 0,065 de 0,61; con 100, el tope. Los topes de arriba siguen mandando.
   seguimiento:
     actor: "harvestapi/linkedin-profile-posts"
     build: "0.0.88"              # build fijado (la última el 27 nov; con ella se midió en vivo el 29 nov)
     autores_max: 100             # autores seguidos a la vez (los de más ofertas útiles en 30 días primero)
-    posts_por_autor: 5           # maxPosts por autor y día
+    autores_por_corrida: 100     # P-21.4: autores consultados al día como mucho (seguidos y candidatos)
+    posts_por_autor: 5           # maxPosts por autor y día (lo que se le pide a Apify)
+    posts_reserva_por_autor: 2   # P-21.4: posts por autor que se reservan (publican 0,8 al día; antes se reservaban 5)
     posts_por_autor_dia: 0.8     # medido el 29 nov (56 posts de 10 autores en 7 días): para saber cuántos caben
-    tope_dia_usd: 0.16           # nunca más que esto al día para seguir autores
-    reserva_busqueda_usd: 0.16   # lo primero del ritmo del día queda para la búsqueda de posts
+    tope_dia_usd: 0.30           # P-21.4: nunca más que esto al día para seguir autores (antes 0,16)
+    reserva_busqueda_usd: 0      # P-21.4: los autores van primero (antes 0,16 quedaban para la búsqueda)
 
 # Cuánto trabaja cada fuente por corrida. Más alto = más vacantes, pero más tiempo y más riesgo de bloqueo (LinkedIn).
 # Las fuentes corren en paralelo; cada una se detiene sola al llegar a minutos_por_fuente.

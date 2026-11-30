@@ -541,11 +541,14 @@ puede comprobar (v50). Presupuestos en `datos/config.yaml`.
   `postedLimit: 24h`, sin compartidos, reacciones ni comentarios, `maxPosts` 5 por autor, sin cookies ni sesión; sus
   posts pasan por el **mismo filtro** que los de la búsqueda (`buscar_posts`), con las familias de quien va corto para
   los posts (como las consultas por región de la P-20.2) y solo si alguien va bajo el umbral del rescate. Corre **una
-  vez al día**, antes de la búsqueda de posts, pero **solo con lo que sobra del ritmo del día** después de
-  `reserva_busqueda_usd` (0,16: la búsqueda, con sus consultas por región, va primero) y nunca más que `tope_dia_usd`
-  (0,16): con la cuenta gratis (0,16 al día) no queda nada y no corre; con Starter (0,61) toma hasta 0,16 sin tocar
-  nada más. Cada autor cuesta su página (USD 0,001 si sale vacía) más sus posts (0,8 al día medidos): con 0,16 caben
-  ≈ 57 autores al día; primero los que publican ofertas de las familias de quien va corto, después el que lleva más
+  vez al día** y **va primero en el ritmo del día** (P-21.4, Oscar, 30 nov: el 61 % de sus posts son válidos, contra
+  31–39 % de las consultas por región y 15–27 % de las de cargo): consulta a **todos los autores vigentes** (los
+  seguidos primero, después los candidatos; nunca las bajas), como mucho `apify.seguimiento.autores_por_corrida` (100)
+  y `tope_dia_usd` (0,30), tras `reserva_busqueda_usd` (hoy 0). Cada autor cuesta su página (USD 0,001 si sale vacía)
+  más sus posts (0,8 al día medidos), pero a Apify se le piden hasta 5 (`maxPosts`); **se reserva solo para
+  `posts_reserva_por_autor` (2) por autor**, así lo que no usa el seguimiento queda en el día para las consultas por
+  región (su parte fija) y, lo que sobre, para las de cargo (con 11 autores se reservan ≈ 0,065 de 0,61). Dentro de
+  cada grupo, primero los que publican ofertas de las familias de quien va corto, después el que lleva más
   sin consultarse. Como la reserva, la marca «consultado hoy» se guarda en el registro **antes** de llamar a Apify: si
   no se puede guardar, no se gasta; si se guardó, ninguna otra pasada de hoy vuelve a pagar el seguimiento (así
   `tope_dia_usd` vale por día). Los topes del mes, del día y de la corrida y `maxTotalChargeUsd` son los de siempre.
