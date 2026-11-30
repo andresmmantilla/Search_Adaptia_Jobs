@@ -498,6 +498,15 @@ puede comprobar (v50). Presupuestos en `datos/config.yaml`.
   opportunities…» sin un cargo concreto antes es una lista de vacantes. (5) El cargo del post es el que se anuncia: en
   la primera línea o tras «busca/buscamos/hiring/vacante/cargo…» en la misma línea (gana el que aparece primero); si
   el cargo del mapa solo sale más abajo («trabajarás con el Product Manager»), no cuenta.
+- **Más posts válidos sin más gasto (P-21.3, 30 nov, medido con 787 posts reales):** (1) el cargo del mapa se
+  reconoce también en plural, en femenino y con la marca de género («QA Engineers», «Diseñadora», «Diseñador/a UX/UI»,
+  «Diseñador(a)», «Gráfico/a», «Ingenieros/as»), y en la línea que sigue a la que anuncia puede ir tras un nivel
+  («Oportunidad laboral» / «Senior UX/UI Designer»). (2) Con una oferta clara fuera de un hashtag («buscamos»,
+  «estamos buscando», «<Empresa> busca un…», «is hiring», «nueva vacante», «oportunidad laboral»…), lo que viene
+  **después** y es de paso no la descarta: un curso, taller o mentoría como beneficio, un hashtag (#opentowork) o
+  «si te encuentras en búsqueda de empleo, postula». Quien busca empleo en primera persona, y el curso o evento que
+  abre el post, siguen fuera. (3) La empresa también sale de «En <Empresa> te estamos buscando / nos encontramos…» y
+  de «team/equipo at/en <Empresa>!». Sin IA, sin consultas ni gasto nuevos.
 - **Medición de Apify** (8.2): por corrida (`apify` en el reporte) y acumulada en el mes (`trabajo/apify_medicion.json`),
   solo cifras: USD reservados y reportados por Apify, avisos traídos, vacantes de la selección que **solo** trajo
   Apify, las que llegaron a un cliente («útiles»), perfiles que llegan a 5 gracias a ellas y USD por vacante útil. En
