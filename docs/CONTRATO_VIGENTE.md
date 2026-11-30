@@ -238,7 +238,9 @@ título al cargo · *Comunidad* = el cliente que es el grupo de WhatsApp.
   vacante que hoy aún no usa nadie solo entra mientras lote + añadidas no pasen del techo del día. Orden: lote → reutilización de vacantes de otros días que esa persona nunca recibió → rescate con toda
   la bodega (cargo, ubicación e idioma; 2 por empresa; enlace de 24 h) → ampliación como último recurso y **solo hasta 5**
   (`remota_cercana`, `empresa_4`; también al reutilizar y al rescatar: de 5 a la meta solo entra lo que cumple el
-  perfil, decisión de Oscar 27 nov) → posts. Comunidad y los posts se quedan en el mínimo de 5 (v11, v27, v36, v49).
+  perfil, decisión de Oscar 27 nov) → posts. La Comunidad se queda en el mínimo de 5; los posts completan hasta
+  min(su meta, `cobertura.posts_hasta` = 10), nunca menos de 5, y de 5 en adelante con el techo del día como lo demás
+  (P-20.2, Oscar 29 nov; antes, 5) (v11, v27, v36, v49).
 - **Las ampliadas van marcadas:** `remota_cercana` da a un perfil sin «remoto» (presencial o híbrido) las remotas que
   su primera fila (donde vive) aceptaría: abiertas a uno de sus países, mundiales o por su franja horaria; nunca una
   cerrada a otros países. El panel las marca «Ampliada: …» en la lista de Vacantes y en la ficha; el WhatsApp las
@@ -413,7 +415,7 @@ puede comprobar (v50). Presupuestos en `datos/config.yaml`.
   5/31: alcanza un mes de 31 días aunque el ciclo de Apify no empiece el día 1; con Starter, 0,61); `posts_rescate` =
   tope de posts por corrida (300): se piden los que caben en lo reservado del día (≈ USD 0,002 por post + 0,01 por
   corrida: **75 al día** con la cuenta gratis, 300 con Starter), sin tocar la cifra al cambiar de plan;
-  `posts_consultas` = consultas por corrida (12; cada una trae hasta posts ÷ consultas). Solo para perfiles bajo el
+  `posts_consultas` = consultas por cargo por corrida (12; cada una trae hasta posts ÷ consultas). Solo para perfiles bajo el
   umbral del rescate pagado (`cobertura.rescate_bajo`, hoy 5; sube a 10 al comprar Starter): **primero quien hoy va
   en 0**, después quien vive (o acepta oficina) en un país sin fuente local (la regla de la 8.1; Indeed cuenta como
   local), después el de más déficit. Una clave rechazada detiene la fuente y avisa. **Si Apify dice que el plan no
@@ -431,10 +433,30 @@ puede comprobar (v50). Presupuestos en `datos/config.yaml`.
   se lee después en el texto del post. Medido en vivo el 29 nov (diseño UX/producto, 12 corridas): con «remoto» la
   misma consulta trajo 6 posts en 7 días y sin él 10 en 2 días; los títulos con «ñ» entre comillas, 0 en 7 días; la
   forma anterior trajo 0 posts en 24 h; la nueva encontró 4 de los 6 posts de ejemplo de Oscar de esos 7 días.
-  **Nunca un país ni una ciudad:** remoto = de todo el mundo con los demás requisitos (decisión de Oscar, 28 nov), y así
-  la consulta no lleva datos de nadie (solo cargo, idioma y modalidad). Solo posts de las últimas 24 h (cada noche,
+  **Nunca un país ni una ciudad de una persona:** remoto = de todo el mundo con los demás requisitos (decisión de
+  Oscar, 28 nov), y así la consulta por cargo no lleva datos de nadie (solo cargo, idioma y modalidad). Solo posts de las últimas 24 h (cada noche,
   posts nuevos): el actor cobra cada post que devuelve, también los ya vistos, así que una ventana de 3 a 7 días
   pagaría los mismos posts varias veces sin sumar posts nuevos al día.
+- **Consultas por región (P-20.2, decisión de Oscar del 29 nov):** la consulta de posts **sí puede llevar una región**
+  («LATAM», «España»…) si eso trae más posts que sirven; nunca un país ni una ciudad de una persona, ni datos de nadie.
+  Medido el 29 nov: «(busca OR buscamos OR vacante OR oportunidad) "100% remoto" latam» dio 32 entregables de 98 posts
+  en 7 días; sin «latam», 5 de 50. Son pocas consultas **iguales para todos**, en `apify.posts_region`
+  (`[{idioma, region, consulta}]`; `region` = una clave de `datos/regiones_busqueda.yaml` o un código ISO como `ES`),
+  y cada corrida las pide **antes** de las de cargo, solo las de una región donde vive alguien que va corto (bajo el
+  umbral del rescate), acepta remoto y habla ese idioma. Hoy, LATAM: 4 en español («"100% remoto" latam», «"100%
+  remota" latam», «remoto latam», «remota latam USD», con las palabras de contratación) y 2 en inglés («remote LATAM»,
+  «remote "Latin America"»; la medida con «open to Colombia Mexico» no se usa porque nombra países). **Presupuesto:**
+  corren en su propia corrida con su parte fija del ritmo del día (`posts_region_posts` = 70 posts, `maxPosts`
+  `posts_region_por_consulta` = 20 cada una, alternando idiomas); las de cargo van después con lo que queda, por
+  turnos como siempre. En las dos corridas solo van las consultas que lo libre del día paga con al menos
+  `posts_minimo_por_consulta` (5) posts cada una (si no cabe ninguna, no corren ni reservan: una segunda pasada del día
+  no gasta en migajas). Si una de las dos corridas falla, lo que trajo la otra se conserva y el fallo queda como aviso. Con la cuenta gratis (0,16 al día) las de región usan casi todo el día (0,156)
+  y las de cargo no corren; con Starter (0,61) el mismo código deja ≈ 0,45 para las de cargo. Con consultas por región,
+  las familias del filtro son las de **todos** los que van cortos para los posts (bajo min(meta, 10), aunque ya pasen
+  de 5): cada post se asigna después con la regla normal del panel (cargo, lugar, idioma, contacto); quién hace gastar
+  sigue siendo el umbral del rescate. Un mismo post traído por las dos corridas cuenta una vez. La medición 8.2 suma,
+  por corrida, por día y en el mes, `posts_por_tipo` (`region` / `cargo`: consultas, posts traídos, fichas formales y
+  posts aptos), solo cifras.
 - **Filtro de posts en español (P-19.6):** anuncian una contratación también «X busca un…», «X está buscando», «me
   encuentro en búsqueda de un…», «nueva vacante» y «oportunidad remota»; no ofrece un empleo quien busca empleo,
   trabajo, una oportunidad o un rol (en primera o tercera persona: «estoy en búsqueda activa de una nueva
@@ -481,33 +503,37 @@ puede comprobar (v50). Presupuestos en `datos/config.yaml`.
   última oferta válida, la última vez que se consultó y cifras por día de los últimos 30 días (ofertas válidas y aptas
   para algún perfil), más las familias, idiomas (es/en) y regiones de esas ofertas. **Nada del texto, ni nombre, ni
   foto, ni titular**, y nunca en el repositorio, `trabajo/`, `publicado`, reportes ni registros (solo totales). Reglas:
-  **alta** (se sigue) = autor de un post entregable apto para algún perfil (`afinidad.evaluar_post` con un perfil de un
-  cargo de su familia) o de 2 ofertas válidas en 14 días; antes es «candidato». Como mucho
+  **alta** (se sigue) = autor de un post entregable que le sirve a algún perfil (la regla del panel,
+  `afinidad.encaja_asignada`) o de 2 ofertas válidas en 14 días; antes es «candidato». Como mucho
   `apify.seguimiento.autores_max` (100) seguidos: los de más ofertas aptas y válidas en 30 días primero. **Baja** = 30
   días sin ofertas válidas (no se sigue); **borrado** = 90 días sin ofertas (un candidato que nunca se siguió, a los 30).
   Dos pasadas del mismo día no cuentan dos veces el mismo post (se queda la mayor cifra del día). **Seguimiento**: una
   corrida diaria de `harvestapi/linkedin-profile-posts` (build fijado `apify.seguimiento.build`, hoy `0.0.88`) con
   `postedLimit: 24h`, sin compartidos, reacciones ni comentarios, `maxPosts` 5 por autor, sin cookies ni sesión; sus
-  posts pasan por el **mismo filtro** que los de la búsqueda (`buscar_posts`) y con las familias de quien va bajo el
-  umbral del rescate. Corre antes de la búsqueda de posts pero **solo con lo que sobra del ritmo del día** después de
+  posts pasan por el **mismo filtro** que los de la búsqueda (`buscar_posts`), con las familias de quien va corto para
+  los posts (como las consultas por región de la P-20.2) y solo si alguien va bajo el umbral del rescate. Corre **una
+  vez al día**, antes de la búsqueda de posts, pero **solo con lo que sobra del ritmo del día** después de
   `reserva_busqueda_usd` (0,16: la búsqueda, con sus consultas por región, va primero) y nunca más que `tope_dia_usd`
   (0,16): con la cuenta gratis (0,16 al día) no queda nada y no corre; con Starter (0,61) toma hasta 0,16 sin tocar
   nada más. Cada autor cuesta su página (USD 0,001 si sale vacía) más sus posts (0,8 al día medidos): con 0,16 caben
   ≈ 57 autores al día; primero los que publican ofertas de las familias de quien va corto, después el que lleva más
-  sin consultarse. Un autor consultado hoy no se vuelve a pagar en la segunda pasada. Los topes del mes, del día y de
-  la corrida y `maxTotalChargeUsd` son los de siempre. Sin el registro (sin credenciales o sin SQL 025) los posts se
-  buscan igual. Medición 8.2 (por corrida en la salud «LinkedIn (Apify) reclutadores» y por día en
+  sin consultarse. Como la reserva, la marca «consultado hoy» se guarda en el registro **antes** de llamar a Apify: si
+  no se puede guardar, no se gasta; si se guardó, ninguna otra pasada de hoy vuelve a pagar el seguimiento (así
+  `tope_dia_usd` vale por día). Los topes del mes, del día y de la corrida y `maxTotalChargeUsd` son los de siempre.
+  Sin el registro (sin credenciales, sin el catálogo activo o sin SQL 025) los posts se buscan igual. Medición 8.2 (por corrida en la salud «LinkedIn (Apify) reclutadores» y por día en
   `trabajo/apify_medicion.json`), solo cifras: autores consultados, posts, ofertas válidas y aptos del seguimiento,
   autores registrados y seguidos, altas, bajas y borrados. El registro se puede vaciar entero sin romper nada: las
   búsquedas vuelven a descubrir autores. Entra en las copias cifradas y en el traspaso a otro Supabase con las demás
   tablas (`respaldo.TABLAS`).
 - `Central.rpc` abre conexión nueva tras 120 s sin uso; una reserva ambigua no se reintenta sola (v51).
 - **Posts** de LinkedIn: solo como último recurso para perfiles bajo el umbral del rescate pagado (hoy 5), etiquetados
-  «Post», después de las vacantes formales (al asignarlos, solo completan hasta el mínimo de 5 de la selección); filtro estricto contra basura; nunca van a `ofertas`, al cupo ni a `trabajo/`. Si enlazan una ficha formal
+  «Post», después de las vacantes formales (al asignarlos, completan hasta min(meta, `cobertura.posts_hasta` = 10),
+  nunca menos de 5, la Comunidad hasta 5; si no se pudo leer lo de hoy, hasta 5; P-20.2, antes 5); filtro estricto contra basura; nunca van a `ofertas`, al cupo ni a `trabajo/`. Si enlazan una ficha formal
   legible, se entrega esa ficha (v11).
 - Ubicación de posts por pistas (autor, prefijo, moneda, dominio, empresa, ficha enlazada). Un post sin pistas puede
-  completar el mínimo con «ubicación sin confirmar»; máximo 2 posts con país o modalidad perdonados por perfil al día
-  (v28, v49). **Un post «remoto» sin región** también queda «ubicación sin confirmar» (antes se descartaba como
+  completar con «ubicación sin confirmar»; máximo `cobertura.posts_sin_confirmar` = 4 posts con país o modalidad
+  perdonados por perfil al día (v28, v49; P-20.2, antes 2). Las reglas de cargo, lugar, idioma, contacto y fecha no se
+  relajan. **Un post «remoto» sin región** también queda «ubicación sin confirmar» (antes se descartaba como
   «elegibilidad regional por confirmar»: 8 de 23 el 28 nov), pero solo si dice remoto sin negarlo y no nombra ningún
   país (de cualquier parte, también dicho sin nombrarlo: P-20.1), región, zona horaria, restricción de residencia,
   oficina ni presencialidad: ante cualquier duda, no. Si nombra un país, se evalúa con él como cualquier post. Las pistas de dónde está la empresa no se usan

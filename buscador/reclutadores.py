@@ -297,12 +297,18 @@ class Registro:
 
 
 def familias_cortas(vacantes, entregadas, hoy, cfg_entrega, iniciales=None):
-    """Familias de los cargos de quien va bajo el umbral del rescate (la misma cuenta que `refuerzo.rescate_posts`)."""
+    """Familias del filtro del seguimiento, con la misma regla que `refuerzo.rescate_posts` con consultas por región
+    (P-20.2): se gasta solo si alguien va bajo el umbral del rescate, y las familias son las de todos los que van
+    cortos para los posts (bajo min(meta, 10)). Vacío = nadie va bajo el umbral: no se gasta."""
     from buscador import entrega
+    from panel.afinidad import tope_posts
+    roles = cfg_entrega["roles"]
     elegidas, _ = entrega.elegir(vacantes, entregadas, hoy, cfg_entrega, iniciales=iniciales)
-    deficit = entrega.deficit_por_perfil(elegidas, cfg_entrega["roles"], hoy)
-    return {next(iter(rol.get("familias") or []), None) for rol in cfg_entrega["roles"]
-            for p in rol.get("_perfiles") or [] if p["id"] in deficit} - {None}
+    if not entrega.deficit_por_perfil(elegidas, roles, hoy):
+        return set()
+    cortos = entrega.deficit_por_perfil(elegidas, roles, hoy, umbral=lambda p: tope_posts(p.get("meta_diaria")))
+    return {f for rol in roles for p in rol.get("_perfiles") or [] if p["id"] in cortos
+            for f in (rol.get("familias") or [])[:1]}
 
 
 # Lo que el seguimiento copia de las estadísticas de `buscar_posts` (solo cifras y textos fijos).
@@ -372,7 +378,8 @@ class Seguimiento:
         formales, posts, stats = buscar([f["enlace"] for f in elegidos], validas,
                                         publicaciones_apify.paises_por_empresa(vacantes),
                                         actor=self.cfg["actor"], build=self.cfg.get("build") or None,
-                                        maximo=posts_para(usd, len(elegidos), por_autor), por_consulta=por_autor)
+                                        maximo=posts_para(usd, len(elegidos), por_autor), por_consulta=por_autor,
+                                        minimo_por_consulta=0)  # cada autor es una «consulta»: no se recortan
         self.cifras.update({k: v for k, v in stats.items() if k in CAMPOS_BUSQUEDA},
                            ofertas_validas=self.observador.validas - antes[0], aptos=self.observador.aptas - antes[1])
         if formales:

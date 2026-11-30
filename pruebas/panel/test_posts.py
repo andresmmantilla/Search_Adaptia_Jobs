@@ -165,8 +165,12 @@ def test_rescate_de_posts_solo_si_falta_y_con_el_cargo(cfg):
     assert any("Product Designer".lower() in q.lower() for q in consultas)
 
 
-def test_registrar_asigna_posts_solo_hasta_cinco_y_sin_repetir(cfg):
+@pytest.mark.parametrize("meta, total", [(3, 5), (10, 6)])
+def test_registrar_asigna_posts_hasta_su_tope_y_sin_repetir(cfg, meta, total):
+    """P-20.2: los posts completan hasta min(meta, 10), nunca menos de 5 (antes, solo hasta 5). Hay 5 posts que la
+    persona no recibió: con meta 3 se queda en 5 (1 formal + 4 posts); con meta 10 recibe los 5 (1 + 5 = 6)."""
     p = cfg["perfiles"][0]
+    p["meta_diaria"] = meta
     rid = "cargo:" + cfg["cargos"][0]["id"]
     with ejecutor.activar({"configuracion": cfg}, hoy()):
         formal = vacante.crear("Product Designer", "Lumen", "https://jobs.lever.co/lumen/1", "Lever",
@@ -213,9 +217,9 @@ def test_registrar_asigna_posts_solo_hasta_cinco_y_sin_repetir(cfg):
     ejecutor.registrar(repo, {"revision": 1, "configuracion": cfg}, hoy())
     mias = [a for a in asignaciones if a["perfil_id"] == p["id"]]
     con_post = [a for a in mias if {"tipo": "post"} in a["explicacion"]]
-    assert len(mias) == 5 and len(con_post) == 4  # 1 formal + 4 posts: solo hasta completar 5
+    assert len(mias) == total and len(con_post) == total - 1  # 1 formal + posts hasta su tope
     assert posts[0]["id"] not in {a["vacante_id"] for a in mias}
-    assert repo.ejecucion["resumen"]["posts"] == 4 and repo.ejecucion["resumen"]["vacantes"] == 1  # fuera del cupo
+    assert repo.ejecucion["resumen"]["posts"] == total - 1 and repo.ejecucion["resumen"]["vacantes"] == 1  # fuera del cupo
 
 
 # ── WhatsApp ───────────────────────────────────────────────────────────────────────────────────────────────────────

@@ -66,7 +66,27 @@ def de_corrida(salud):
     seguimiento = (salud or {}).get(SALUD_RECLUTADORES) or {}
     for k, origen in DE_RECLUTADORES.items():  # P-20.3
         total[k] = _entero(seguimiento.get(origen))
-    return dict(total, credito_agotado=agotado, **({"build_respaldo": True} if respaldo else {}))
+    por_tipo = _por_tipo([((salud or {}).get(SALUD_POSTS) or {}).get("por_tipo")])
+    return dict(total, credito_agotado=agotado, **({"build_respaldo": True} if respaldo else {}),
+                **({"posts_por_tipo": por_tipo} if por_tipo else {}))
+
+
+TIPOS_POSTS = ("region", "cargo")
+CIFRAS_POR_TIPO = ("consultas", "publicaciones", "fichas_formales", "posts")
+
+
+def _por_tipo(partes):
+    """P-20.2 (8.2): consultas, posts traídos y aptos (fichas formales + posts entregables) por tipo de consulta de
+    posts («region» / «cargo»), sumados. Solo cifras."""
+    total = {}
+    for parte in partes:
+        for tipo in TIPOS_POSTS:
+            cifras = (parte or {}).get(tipo) if isinstance(parte, dict) else None
+            if isinstance(cifras, dict):
+                destino = total.setdefault(tipo, dict.fromkeys(CIFRAS_POR_TIPO, 0))
+                for k in CIFRAS_POR_TIPO:
+                    destino[k] += int(cifras.get(k) or 0)
+    return total
 
 
 def _entero(valor):
@@ -100,6 +120,8 @@ def anotar_corrida(trabajo, hoy, corrida):
               *DE_RECLUTADORES):
         dia[k] = round(dia.get(k, 0) + corrida.get(k, 0), 6)
     dia["corridas"] = dia.get("corridas", 0) + 1
+    if corrida.get("posts_por_tipo"):  # P-20.2: región frente a cargo
+        dia["posts_por_tipo"] = _por_tipo([dia.get("posts_por_tipo"), corrida["posts_por_tipo"]])
     if corrida.get("build_respaldo"):  # P-20.4: el build fijado no existía; se usó el de Apify por defecto
         dia["build_respaldo"] = True
     _guardar(trabajo, datos)
@@ -124,6 +146,9 @@ def del_mes(datos):
     gasto = total["usd_reportado"] or total["usd_reservado"]
     total["usd_por_vacante_util"] = round(gasto / total["utiles"], 4) if total["utiles"] else None
     total["dias"] = len(dias)
+    por_tipo = _por_tipo([d.get("posts_por_tipo") for d in dias.values()])
+    if por_tipo:
+        total["posts_por_tipo"] = por_tipo
     return total
 
 
@@ -169,4 +194,6 @@ def linea(datos=None, totales=None):
     costo = "sin dato" if t["usd_por_vacante_util"] is None else f"USD {t['usd_por_vacante_util']:.3f}"
     return (f"Apify en el mes ({t['dias']} días): reservado USD {t['usd_reservado']:.2f}, reportado USD "
             f"{t['usd_reportado']:.2f}, avisos {t['avisos']}, en la selección {t['seleccion']}, útiles {t['utiles']}, "
-            f"perfiles que llegan a 5 gracias a Apify {t['perfiles_a_5']}, costo por vacante útil {costo}")
+            f"perfiles que llegan a 5 gracias a Apify {t['perfiles_a_5']}, costo por vacante útil {costo}" +
+            "".join(f"; posts por {tipo}: {c['publicaciones']} traídos, {c['fichas_formales'] + c['posts']} aptos"
+                    for tipo, c in (t.get("posts_por_tipo") or {}).items()))

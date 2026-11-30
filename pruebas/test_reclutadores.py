@@ -182,7 +182,7 @@ def test_seguimiento_con_starter_sigue_autores_y_los_anota(monkeypatch):
     vacantes, posts = seg.seguir([], {}, {"roles": []}, buscar, lambda v, n: v + n, control)
     enlaces, actor, opciones = llamadas[0]
     assert len(posts) == 1 and set(enlaces) == {EMPRESA, PERSONA} and actor == ACTOR
-    assert opciones == {"build": "0.0.88", "maximo": 10, "por_consulta": 5}
+    assert opciones == {"build": "0.0.88", "maximo": 10, "por_consulta": 5, "minimo_por_consulta": 0}
     # La marca «consultado hoy» se guardó ANTES de llamar a Apify.
     assert {f["enlace"]: f["seguido_en"] for f in registro.escritas[0]} == {EMPRESA: hoy(), PERSONA: hoy()}
     # Reserva lo que pueden costar 2 autores × 5 posts (no todo el cupo) y ese es el tope que Apify no pasa.

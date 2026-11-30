@@ -796,20 +796,23 @@ def _correr(salida, modo, consulta, pais, hoy, prueba):
                     cfg["apify"], hoy, reclutadores.Registro.abrir() if usar_catalogo else None,
                     sirve=lambda v: any(_encaja(v, rol, roles_hoy) for rol in roles_hoy))
 
-                def buscar_posts(consultas, validas, empresas_pais=None):
-                    with tramo("Posts de LinkedIn: buscar", consultas=len(consultas)):
-                        return _buscar_posts(consultas, validas, empresas_pais)
+                def buscar_posts(consultas, validas, empresas_pais=None, region=False):
+                    with tramo("Posts de LinkedIn: buscar" + (" por región" if region else ""), consultas=len(consultas)):
+                        return _buscar_posts(consultas, validas, empresas_pais, region)
 
-                def _buscar_posts(consultas, validas, empresas_pais=None, actor=None, **opciones):
-                    # P-16.6: completar gratis cada post con su ficha formal (enlace, catálogo o portal de la empresa).
+                def _buscar_posts(consultas, validas, empresas_pais=None, region=False, actor=None, **extra):
+                    # P-20.2: las consultas por región toman su parte fija del día (`posts_region_posts`, con
+                    # `posts_region_por_consulta` cada una); las de cargo, lo que quede, sin correr por migajas.
                     # P-20.3: el seguimiento de autores usa lo mismo con su actor, build, máximo y posts por autor.
+                    opciones = {"build": cfg["apify"].get("build_publicaciones") or None,
+                                **publicaciones_apify.opciones_posts(cfg["apify"], region), **extra}
+                    # P-16.6: completar gratis cada post con su ficha formal (enlace, catálogo o portal de la empresa).
                     with posts_completar.de_corrida(vacantes, hoy, trabajo, cfg["apify"]) as completador:
-                        return publicaciones_apify.buscar_posts(
-                            Cliente(), actor or cfg["apify"].get("actor_publicaciones", ""), consultas, validas, hoy,
-                            **{"maximo": maximo_posts, "control_gasto": control, "max_dias": cfg["dias_maximos"],
-                               "empresas_pais": empresas_pais, "completador": completador,
-                               "build": cfg["apify"].get("build_publicaciones") or None,
-                               "al_valer": autores.observador.anotar, **opciones})
+                        return publicaciones_apify.buscar_posts(Cliente(), actor or cfg["apify"].get("actor_publicaciones", ""),
+                                                                consultas, validas, hoy, control_gasto=control,
+                                                                max_dias=cfg["dias_maximos"],
+                                                                empresas_pais=empresas_pais, completador=completador,
+                                                                al_valer=autores.observador.anotar, **opciones)
                 fase["motivo"] = "posts de reclutadores"
                 with tramo("Posts de reclutadores"):  # nunca lanza: lo que falle queda en sus cifras
                     vacantes, posts_autores = autores.seguir(
@@ -821,7 +824,8 @@ def _correr(salida, modo, consulta, pais, hoy, prueba):
                         vacantes, salud[medicion_apify.SALUD_POSTS], posts_nuevos = refuerzo.rescate_posts(
                             vacantes, entregadas, hoy, entrega.config(), familias.mapa(), buscar_posts, incorporar,
                             iniciales=lote_previo.get("elegidas", {}) if lote_previo.get("fecha") == hoy else None,
-                            max_consultas=cfg["apify"].get("posts_consultas", 12))
+                            max_consultas=cfg["apify"].get("posts_consultas", 12),
+                            regiones=cfg["apify"].get("posts_region") or [])
                 except Exception as e:  # noqa: BLE001
                     salud[medicion_apify.SALUD_POSTS] = {"error": f"{type(e).__name__}: {e}"[:300]}
                 posts_nuevos = reclutadores.unir_posts(posts_autores, posts_nuevos)
