@@ -40,7 +40,7 @@ import sys
 
 from panel.afinidad import (MINIMO_POR_PERFIL as MINIMO, MOTIVO_CIUDAD_SIN_CONFIRMAR, MOTIVO_OTRO_PAIS,
                             MOTIVO_SIN_CIUDAD, evaluar, evaluar_post, ligera, lugar, tope_posts)
-from panel.repositorio import paginar
+from panel.repositorio import paginar, por_ids
 from panel.servicio import DIAS_COBERTURA as DIAS, DIAS_PARA_MEDIR
 from panel.terminos import grado
 
@@ -224,10 +224,10 @@ def leer_posts(pedir, fecha):
     return salida
 
 
-def leer_asignaciones_posts(pedir):
-    """P-21.1: las filas de `panel_asignaciones` de posts (sus ids empiezan por «post-»)."""
-    return list(paginar(pedir, "panel_asignaciones", "id",
-                        {"vacante_id": "like.post-*", "select": "id,perfil_id,vacante_id,ejecucion_id"}, 1000))
+def leer_asignaciones_posts(pedir, posts):
+    """P-21.1: las filas de `panel_asignaciones` de los posts de `leer_posts`."""
+    return list(por_ids(pedir, "panel_asignaciones", "vacante_id", [v["id"] for v in posts],
+                        "id,perfil_id,vacante_id,ejecucion_id", 1000))
 
 
 def posts_recientes(posts, fecha):
@@ -699,7 +699,7 @@ def medir(repo, fecha=None, ahora=None):
         datos = leer(repo, fecha)
         try:  # P-21.1: los posts del catálogo y lo que el panel asignó de ellos
             posts = leer_posts(repo.pedir, datos["fecha"])
-            resumen_de_posts = resumen_posts(posts, leer_asignaciones_posts(repo.pedir), datos["ejecuciones"],
+            resumen_de_posts = resumen_posts(posts, leer_asignaciones_posts(repo.pedir, posts), datos["ejecuciones"],
                                              datos["fecha"])
         except Exception:  # noqa: BLE001 - el embudo vale igual sin los posts
             posts, resumen_de_posts = None, {"disponible": False}

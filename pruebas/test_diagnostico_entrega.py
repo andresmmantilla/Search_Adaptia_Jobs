@@ -344,7 +344,7 @@ def test_posts_embudo_por_perfil_y_por_dia():
                                            "ejecucion_id": "e1"}]})
     posts = de.leer_posts(pedir, FECHA)
     assert len(posts) == 4 and {v["id"] for v in de.posts_recientes(posts, FECHA)} == {apto["id"], otro["id"]}
-    r = de.resumen_posts(posts, de.leer_asignaciones_posts(pedir), [{"id": "e1", "fecha": FECHA}], FECHA)
+    r = de.resumen_posts(posts, de.leer_asignaciones_posts(pedir, posts), [{"id": "e1", "fecha": FECHA}], FECHA)
     assert r["por_dia"]["2026-11-28"] == {"en_catalogo": 3, "activos": 3, "entregables": 2, "asignaciones": 1,
                                           "perfiles_con_post": 1}
     assert r["por_dia"]["2026-11-20"]["en_catalogo"] == 1
