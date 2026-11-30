@@ -17,7 +17,7 @@ TITULOS = {"Product Designer": "Product Designer", "Frontend": "Frontend Develop
 
 def test_las_dos_cifras_salen_de_config_yaml():
     datos = yaml.safe_load((Path(__file__).resolve().parents[2] / "datos" / "config.yaml").read_text(encoding="utf-8"))
-    # Las constantes son las del archivo (al comprar Starter, 8.2b, solo cambia `rescate_bajo`).
+    # Las constantes son las del archivo (P-20.5: `rescate_bajo` pasó a 10; el aviso y la Comunidad no se movieron).
     assert (afinidad.AVISO_BAJO, afinidad.RESCATE_BAJO) == (datos["cobertura"]["aviso_bajo"],
                                                             datos["cobertura"]["rescate_bajo"])
     assert afinidad.MINIMO_POR_PERFIL == 5  # el mínimo de la selección (7.A) no se toca aquí
@@ -70,8 +70,10 @@ def _rescate(cfg, ofertas):
     return sum(r.get("perfiles_bajo_rescate", 0) for r in resumen["roles"].values()), apify, posts
 
 
-def test_con_7_de_10_no_se_gasta_rescate_pero_se_avisa(cfg):
-    """Quien tiene 7 está bajo la meta (aviso) pero sobre 5: ni refuerzo por perfil, ni Apify, ni posts (como antes)."""
+def test_con_7_de_10_no_se_gasta_rescate_pero_se_avisa(cfg, monkeypatch):
+    """Con el rescate en 5, quien tiene 7 está bajo la meta (aviso) pero sobre 5: ni refuerzo por perfil, ni Apify, ni
+    posts. (Con 10, el valor del archivo desde la P-20.5, sí: test_rescate_10_20_5.py.)"""
+    monkeypatch.setattr(afinidad, "RESCATE_BAJO", 5)
     bajo, apify, posts = _rescate(cfg, _ofertas(cfg, 7))
     assert bajo == 0 and not apify and not posts
     pid = next(p["id"] for p in cfg["perfiles"] if p.get("activo", True))
@@ -90,11 +92,12 @@ def test_con_menos_de_5_el_rescate_sigue_igual(cfg):
 
 
 def test_el_rescate_lo_decide_rescate_bajo_y_no_aviso_bajo(cfg, monkeypatch):
+    monkeypatch.setattr(afinidad, "RESCATE_BAJO", 5)  # la regla, desde 5 (la cifra de antes de la P-20.5)
     ofertas = _ofertas(cfg, 7)
     for modulo in (afinidad, servicio, huecos):  # cada módulo que lee la cifra del aviso (ejecutor: `umbral_aviso`)
         monkeypatch.setattr(modulo, "AVISO_BAJO", 20)
     assert _rescate(cfg, ofertas) == (0, [], [])  # subir el aviso no gasta refuerzo, Apify ni posts
-    monkeypatch.setattr(afinidad, "RESCATE_BAJO", 10)  # lo que hará la 8.2b al comprar Starter
+    monkeypatch.setattr(afinidad, "RESCATE_BAJO", 10)  # lo que hizo la P-20.5 con el ritmo de Starter
     bajo, apify, posts = _rescate(cfg, ofertas)
     assert bajo >= 1 and apify and posts
 

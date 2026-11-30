@@ -56,8 +56,10 @@ def _umbrales_cobertura():
     """P-11.3 (decisión de Oscar, 28 nov): dos cifras separadas en `datos/config.yaml` → `cobertura`.
     - aviso_bajo (10, la meta): desde cuántas vacantes al día el operador deja de ver a la persona como «va corta»
       (cobertura por persona, huecos por país, aviso al guardar, «Cobertura limitada», resumen del panel).
-    - rescate_bajo (5): bajo esta cifra se gasta el rescate (refuerzo gratuito, Apify y posts de LinkedIn).
-    Un valor que falta o no es un entero positivo vuelve al del contrato, sin mover la otra cifra."""
+    - rescate_bajo (10 desde la P-20.5; antes 5): bajo esta cifra (o la meta, si es menor) se gasta el rescate
+      (refuerzo gratuito, Apify y posts de LinkedIn): `umbral_rescate`.
+    Un valor que falta o no es un entero positivo vuelve al del contrato, sin mover la otra cifra. Sin archivo (o con
+    un valor inválido) el rescate vuelve a 5, el valor por defecto: nada gasta más que antes."""
     datos = _config_yaml().get("cobertura") or {}
     salida = []
     for clave, defecto in (("aviso_bajo", 10), ("rescate_bajo", 5)):
@@ -66,23 +68,54 @@ def _umbrales_cobertura():
     return tuple(salida)
 
 
+def _comunidad_bajo():
+    """P-20.5: `cobertura.comunidad_bajo` (5) = desde cuántas vacantes la Comunidad deja de «ir corta» para las
+    prioridades (opción A de Oscar, 29 nov). Antes era la misma cifra que el rescate; se separa para que subir el
+    rescate a 10 no le dé a la Comunidad prioridad frente a los clientes. Lo inválido vuelve a 5."""
+    datos = _config_yaml().get("cobertura") or {}
+    valor = datos.get("comunidad_bajo", 5) if isinstance(datos, dict) else 5
+    return valor if isinstance(valor, int) and not isinstance(valor, bool) and valor > 0 else 5
+
+
 AVISO_BAJO, RESCATE_BAJO = _umbrales_cobertura()
+COMUNIDAD_BAJO = _comunidad_bajo()
+
+
+def umbral_rescate(perfil, comunidad=False):
+    """P-20.5 (Oscar, 30 nov): bajo cuántas vacantes del día una persona de un cliente real recibe el rescate
+    (refuerzo gratuito, Apify, posts y seguimiento de reclutadores) = min(su meta, `RESCATE_BAJO`), nunca menos que
+    `MINIMO_POR_PERFIL` (5). Con `rescate_bajo: 5` da 5 a todos, como antes; con 10, también entra quien recibe 5–9 sin
+    llegar a su meta, pero no quien ya llegó a una meta propia menor (no se paga lo que no se puede entregar). Solo
+    decide a quién se busca más: no relaja cargo, lugar, idioma, contacto ni fecha. Sin meta, 5, igual que `tope_posts`
+    (no se paga más de lo que los posts pueden completar). La Comunidad (`comunidad=True`) sigue en 5: su selección
+    y sus posts solo la completan hasta el mínimo, así que más rescate sería pagar lo que no se le asigna. `perfil`:
+    un `Perfil` o su dict."""
+    if comunidad:
+        return MINIMO_POR_PERFIL
+    meta = perfil.get("meta_diaria") if isinstance(perfil, dict) else getattr(perfil, "meta_diaria", None)
+    return _hasta_meta(meta, RESCATE_BAJO)
+
+
+def umbrales_rescate(roles):
+    """{perfil_id: `umbral_rescate`} de los `roles` de la entrega (la Comunidad, por `rol["_comunidad"]`, en 5)."""
+    comunidad = {p["id"] for rol in roles for p in rol.get("_comunidad") or []}
+    return {p["id"]: umbral_rescate(p, p["id"] in comunidad) for rol in roles for p in rol.get("_perfiles") or []}
 
 
 def umbral_aviso(perfil, comunidad=False):
     """P-11.3b (decisión de Oscar, 28 nov): desde cuántas vacantes al día esta persona deja de «ir corta» =
     min(su meta, `AVISO_BAJO`). Quien tiene una meta propia menor que 10 cumple al llegar a su meta. La Comunidad
-    (`comunidad=True`; opción A de Oscar, 29 nov) usa min(su meta, `RESCATE_BAJO`) (5): recibe lo que sobra y no compite por
+    (`comunidad=True`; opción A de Oscar, 29 nov) usa min(su meta, `COMUNIDAD_BAJO`) (5): recibe lo que sobra y no compite por
     prioridad con los clientes que van cortos. Lo usan los avisos de cobertura y las PRIORIDADES (orden de comprobación
     de enlaces, doble turno y lugares primero, «Por confirmar»): solo cambia el orden. Lo que relaja requisitos o
-    cuesta dinero sigue en `MINIMO_POR_PERFIL` / `RESCATE_BAJO`. `perfil`: un `Perfil` o su dict; sin meta, el umbral
+    cuesta dinero sigue en `MINIMO_POR_PERFIL` / `umbral_rescate`. `perfil`: un `Perfil` o su dict; sin meta, el umbral
     de aviso."""
     meta = perfil.get("meta_diaria") if isinstance(perfil, dict) else getattr(perfil, "meta_diaria", None)
     try:
         meta = int(meta or 0)
     except (TypeError, ValueError):
         meta = 0
-    tope = RESCATE_BAJO if comunidad else AVISO_BAJO  # Comunidad: min(meta, 5), así cumple también con meta menor
+    tope = COMUNIDAD_BAJO if comunidad else AVISO_BAJO  # Comunidad: min(meta, 5), así cumple también con meta menor
     return min(meta, tope) if meta > 0 else tope
 
 
@@ -192,7 +225,7 @@ def faltas(resultado):
 # Contrato v9: niveles de ampliación para que cada perfil reciba un mínimo diario. País, idioma, plazo, enlace y los
 # requisitos que el aviso sí declara nunca se amplían.
 # Es el mínimo de la SELECCIÓN (ampliadas, reutilizar, completar, posts asignados, comunidad, turnos): no sale de
-# `config.yaml`. Los avisos usan AVISO_BAJO y el rescate pagado RESCATE_BAJO (P-11.3).
+# `config.yaml`. Los avisos usan AVISO_BAJO y el rescate `umbral_rescate` (P-11.3, P-20.5).
 MINIMO_POR_PERFIL = 5
 
 
@@ -200,11 +233,16 @@ def tope_posts(meta):
     """P-20.2: hasta cuántas vacantes del día completan los posts a una persona de un cliente real = min(su meta,
     `POSTS_HASTA`), nunca menos que `MINIMO_POR_PERFIL`. La Comunidad sigue en el mínimo: eso lo decide quien llama
     (`Completar.objetivo`). Las reglas de cargo, lugar, idioma, contacto y fecha no cambian."""
+    return _hasta_meta(meta, POSTS_HASTA)
+
+
+def _hasta_meta(meta, cifra):
+    """min(meta, `cifra`), nunca menos que `MINIMO_POR_PERFIL`; una meta que falta o no es un número cuenta como 0."""
     try:
         meta = int(meta or 0)
     except (TypeError, ValueError):
         meta = 0
-    return max(MINIMO_POR_PERFIL, min(meta, POSTS_HASTA))
+    return max(MINIMO_POR_PERFIL, min(meta, cifra))
 # Contrato v27: los datos sin informar ya no descartan y los cargos cercanos entran directamente, así que solo quedan como
 # último recurso la remota abierta a su país (un perfil sin «remoto») y más vacantes de la misma empresa (v11).
 # Los nombres antiguos se conservan en ETIQUETAS_AMPLIACION y `relajado` para leer asignaciones ya guardadas.

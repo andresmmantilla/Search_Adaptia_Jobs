@@ -63,7 +63,8 @@ def test_clave_de_apify_rechazada_se_marca_y_se_detiene():
 
 # ── Déficit por persona y niveles nuevos ───────────────────────────────────────────────────────────────────────────
 
-def test_deficit_por_perfil_y_conteos_sin_datos_de_clientes(cfg):
+def test_deficit_por_perfil_y_conteos_sin_datos_de_clientes(cfg, monkeypatch):
+    monkeypatch.setattr(afinidad, "RESCATE_BAJO", 5)  # la regla, con la cifra fija (la del archivo puede subir)
     _, resumen, roles, _ = _elegir(cfg, [_oferta("Product Designer", n, CON_DATO) for n in range(2)])
     assert resumen["perfiles_bajo_rescate"] == 1 and "perfiles_bajo_minimo" not in resumen and resumen["faltan_para_minimo"] == 3
     assert cfg["perfiles"][0]["id"] not in str(resumen) and cfg["clientes"][0]["id"] not in str(resumen)  # solo conteos
@@ -163,7 +164,8 @@ def test_rescate_apify_busca_solo_para_perfiles_con_deficit(cfg):
     assert combos[0][0] == pd and {c[2] for c in combos if c[0] == pd} >= {"REMOTO_MX", "REMOTO"}
 
 
-def test_sin_deficit_no_gasta_apify(cfg):
+def test_sin_deficit_no_gasta_apify(cfg, monkeypatch):
+    monkeypatch.setattr(afinidad, "RESCATE_BAJO", 5)  # con 6 cada uno, nadie bajo 5 (la cifra del archivo puede subir)
     llamadas = []
     with ejecutor.activar({"configuracion": cfg}, hoy()):
         ofertas = []
