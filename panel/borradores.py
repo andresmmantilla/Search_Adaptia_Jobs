@@ -62,11 +62,12 @@ def es_post(v):
     return v.get("tipo") == "post"
 
 
-def con_posts(vacantes, minimo=MINIMO, maximo=None):
-    """Contrato v11: primero las vacantes formales; los posts van al final y solo completan hasta el mínimo."""
-    formales = [v for v in vacantes if not es_post(v)][:maximo]
-    posts = [v for v in vacantes if es_post(v)][:max(0, minimo - len(formales))]
-    return formales + posts
+def con_posts(vacantes):
+    """Contrato v11: primero las vacantes formales y los posts al final. P-21.2: ya no se cortan aquí (antes solo
+    completaban hasta 5, cuando se asignaban solo hasta 5): cuántos posts recibe cada persona lo decide
+    `ejecutor._posts` al asignarlos (min(meta, `cobertura.posts_hasta`)) y el total, el tope del mensaje (`MAXIMO` o
+    cuántas eligió el operador), que quien llama ya aplicó."""
+    return [v for v in vacantes if not es_post(v)] + [v for v in vacantes if es_post(v)]
 
 
 def _linea(i, v):

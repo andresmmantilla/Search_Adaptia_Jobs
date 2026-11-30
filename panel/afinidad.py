@@ -369,6 +369,11 @@ ETIQUETAS_AMPLIACION = {"sin_dato": "aviso sin años o inglés informados", "car
                         "empresa_4": "más vacantes de la misma empresa"}
 TOPE_EMPRESA_AMPLIADO = 4
 HORAS_COMPARTIR = 24  # contrato v31
+# P-21.2: `ejecutor._posts` toma los posts vistos desde las 00:00 UTC de hace `DIAS_POSTS` días (hasta 3 días del
+# calendario) y un post no se re-comprueba como una ficha (v11): su lectura vale esos 3 días + 1 (96 h; antes 24 h),
+# así todo post que se puede asignar hoy sigue «lista» hasta el final del día en Bogotá (como mucho ≈ 77 h).
+DIAS_POSTS = 2
+HORAS_COMPARTIR_POST = 24 * (DIAS_POSTS + 2)
 
 
 def relajado(perfil, nivel):
@@ -740,14 +745,16 @@ def enlace_utilizable(row, ahora=None):
     if v.get("status") != "active" or datos.get("duplicada_de"):
         return ""
     comprobaciones = (datos.get("verificacion") or {}).get("enlaces", [])
+    horas = HORAS_COMPARTIR_POST if datos.get("tipo") == "post" else HORAS_COMPARTIR
     for e in sorted(comprobaciones, key=lambda x: (not enlaces.es_linkedin(x.get("url", "")),
                                                    x.get("url") != datos.get("enlace"))):
         fecha = tiempos.instante(e.get("comprobada_en") or e.get("verificada_en") or e.get("checked_at"))
         if not fecha or e.get("estado") != "verificada":
             continue
         edad = (ahora - datetime.fromisoformat(fecha.replace("Z", "+00:00"))).total_seconds()
-        # Contrato v31: un enlace comprobado en las últimas 24 h se puede compartir (antes 6 h; los posts ya 24 h, v11).
-        if 0 <= edad < HORAS_COMPARTIR * 3600:
+        # Contrato v31: un enlace comprobado en las últimas 24 h se puede compartir (antes 6 h). Un post, mientras
+        # `_posts` lo pueda asignar (P-21.2: `HORAS_COMPARTIR_POST`; antes 24 h, v11).
+        if 0 <= edad < horas * 3600:
             url = contrato.url_limpia(e.get("url", ""))
             originales = {contrato.url_limpia(x) for x in
                           [datos.get("enlace"), datos.get("enlace_directo"), *datos.get("enlaces_alternativos", [])] if x}

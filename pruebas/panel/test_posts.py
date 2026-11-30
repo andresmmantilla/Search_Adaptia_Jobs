@@ -238,9 +238,9 @@ def _v(i, tipo=""):
 
 
 def test_whatsapp_etiqueta_posts_al_final_y_solo_completan():
+    # P-21.2: los posts van al final y ya no se cortan en 5 (cuántos recibe cada persona lo decide la asignación).
     lista = borradores.con_posts([_v(1, "post"), _v(2), _v(3, "post"), _v(4), _v(5, "post"), _v(6, "post")])
-    assert [v["id"] for v in lista] == ["2", "4", "1", "3", "5"]
-    assert borradores.con_posts([_v(i) for i in range(6)] + [_v(9, "post")]) == [_v(i) for i in range(6)]
+    assert [v["id"] for v in lista] == ["2", "4", "1", "3", "5", "6"]
     texto = borradores.texto("Ana", [("Product Designer", lista)], hoy(), "c1")
     assert texto.index("Cargo 4") < texto.index("📣 Post · Cargo 1 · Empresa 1")
     assert "Escríbele por mensaje a quien publicó: https://example.org/1" in texto

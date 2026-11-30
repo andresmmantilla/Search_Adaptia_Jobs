@@ -232,7 +232,7 @@ def leer_asignaciones_posts(pedir, posts):
 
 def posts_recientes(posts, fecha):
     """Los posts que mira hoy `panel.ejecutor._posts`: activos, vistos desde hace `DIAS_POSTS` días y entregables."""
-    from panel.ejecutor import DIAS_POSTS
+    from panel.afinidad import DIAS_POSTS
     desde = (date.fromisoformat(fecha) - timedelta(days=DIAS_POSTS)).isoformat()
     return [v for v in posts if v["_activo"] and v["_observado"] >= desde and not v["_no_entregable"]]
 
