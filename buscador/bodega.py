@@ -788,6 +788,7 @@ def _correr(salida, modo, consulta, pais, hoy, prueba):
             # Contrato v11 y P-16.2: posts de LinkedIn para quien sigue bajo el mínimo, con el crédito del día de Apify.
             maximo_posts = cfg["apify"].get("posts_rescate", 0)
             if maximo_posts > 0 and not prueba:
+                from buscador import reclutadores
                 def buscar_posts(consultas, validas, empresas_pais=None):
                     with tramo("Posts de LinkedIn: buscar", consultas=len(consultas)):
                         return _buscar_posts(consultas, validas, empresas_pais)
@@ -799,7 +800,32 @@ def _correr(salida, modo, consulta, pais, hoy, prueba):
                                                                 consultas, validas, hoy, maximo=maximo_posts,
                                                                 control_gasto=control, max_dias=cfg["dias_maximos"],
                                                                 empresas_pais=empresas_pais, completador=completador,
-                                                                build=cfg["apify"].get("build_publicaciones") or None)
+                                                                build=cfg["apify"].get("build_publicaciones") or None,
+                                                                al_valer=autores.observador.anotar)
+
+                # P-20.3: reclutadores (registro privado en Supabase). Sus enlaces nunca salen de `reclutadores`.
+                autores = reclutadores.Seguimiento(cfg["apify"], hoy, reclutadores.Registro.abrir())
+                seguimiento = cfg["apify"].get("seguimiento") or {}
+
+                def buscar_autores(enlaces_autores, validas, empresas_pais, control_autores, por_autor, maximo):
+                    with tramo("Posts de reclutadores: seguir", autores=len(enlaces_autores)), \
+                            posts_completar.de_corrida(vacantes, hoy, trabajo, cfg["apify"]) as completador:
+                        return publicaciones_apify.buscar_posts(Cliente(), seguimiento.get("actor", ""), enlaces_autores,
+                                                                validas, hoy, maximo=maximo,
+                                                                control_gasto=control_autores,
+                                                                max_dias=cfg["dias_maximos"], empresas_pais=empresas_pais,
+                                                                completador=completador,
+                                                                build=seguimiento.get("build") or None,
+                                                                al_valer=autores.observador.anotar,
+                                                                por_consulta=por_autor)
+                posts_autores = []
+                try:
+                    fase["motivo"] = "posts de reclutadores"
+                    vacantes, salud[medicion_apify.SALUD_RECLUTADORES], posts_autores = autores.seguir(
+                        vacantes, entregadas, entrega.config(), buscar_autores, incorporar, control,
+                        iniciales=lote_previo.get("elegidas", {}) if lote_previo.get("fecha") == hoy else None)
+                except Exception as e:  # noqa: BLE001 — el seguimiento nunca tumba la noche
+                    salud[medicion_apify.SALUD_RECLUTADORES] = {"error": f"{type(e).__name__}"}
                 try:  # los posts traen el perfil o correo de quien publicó: solo van a Supabase, nunca a `trabajo/`
                     fase["motivo"] = "posts"
                     with tramo("Posts de LinkedIn"):
@@ -809,6 +835,13 @@ def _correr(salida, modo, consulta, pais, hoy, prueba):
                             max_consultas=cfg["apify"].get("posts_consultas", 12))
                 except Exception as e:  # noqa: BLE001
                     salud[medicion_apify.SALUD_POSTS] = {"error": f"{type(e).__name__}: {e}"[:300]}
+                posts_nuevos = reclutadores.unir_posts(posts_autores, posts_nuevos)
+                try:  # P-20.3: altas, bajas y borrados del registro con las ofertas válidas de esta corrida
+                    salud[medicion_apify.SALUD_RECLUTADORES] = {**salud.get(medicion_apify.SALUD_RECLUTADORES, {}),
+                                                                **autores.guardar(entrega.config()["roles"])}
+                except Exception as e:  # noqa: BLE001
+                    salud[medicion_apify.SALUD_RECLUTADORES] = {**salud.get(medicion_apify.SALUD_RECLUTADORES, {}),
+                                                                "error": f"{type(e).__name__}"}
     if not prueba and not consulta and not vacantes and not retiradas:
         raise RuntimeError("La búsqueda no produjo un catálogo válido; se conserva el estado anterior.")
     _guardar_json(trabajo / "bodega.json.gz", vacantes, comprimido=True)

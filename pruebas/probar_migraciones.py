@@ -140,6 +140,20 @@ def main():
                 values('aaaaaaaaaaaaaaaa','ubicación por confirmar','Remote - LATAM','remote','["CO"]','[]')""")
             conn.execute("""insert into public.panel_reglas_ubicacion(texto,resultado,origen)
                 values('remote mx','{"paises":["MX"]}','operador')""")
+            # SQL 025 (P-20.3): registro privado de reclutadores, con un autor ficticio; solo service_role lo ve y un
+            # enlace que no es de LinkedIn o lleva parámetros se rechaza.
+            conn.execute("""insert into public.reclutadores(enlace,tipo,estado,alta,ultima_oferta,por_dia,familias,idiomas,regiones)
+                values('https://www.linkedin.com/company/empresa-ficticia-sa/','empresa','seguido',current_date,current_date,
+                       jsonb_build_object(current_date::text, jsonb_build_array(2,1)),'{ux_ui}','{es}','{LATAM}')""")
+            for malo in ("https://example.org/in/autor-ficticio/", "https://www.linkedin.com/in/autor-ficticio/?x=1"):
+                try:
+                    with conn.transaction():
+                        conn.execute("""insert into public.reclutadores(enlace,tipo,alta,ultima_oferta)
+                            values(%s,'persona',current_date,current_date)""", (malo,))
+                    raise AssertionError("Se aceptó un enlace de autor inválido")
+                except psycopg.errors.CheckViolation:
+                    pass
+            assert not conn.execute("select has_table_privilege('anon','public.reclutadores','SELECT') or has_table_privilege('authenticated','public.reclutadores','SELECT')").fetchone()[0]
             # Backup de dieciséis tablas y ambas secuencias; el archivo no contiene el texto en claro.
             conn.execute("select public.estado_guardar('ofertas','[{\"identificador\":\"pendiente\",\"revision\":0,\"payload\":{\"external_id\":\"pendiente\"}}]')")
             conn.execute("insert into public.ofertas(external_id,job_title,company_name) select 'lote-'||n,'QA','Ensayo' from generate_series(1,201) n")

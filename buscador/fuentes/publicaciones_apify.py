@@ -201,6 +201,11 @@ def entrada(actor, consultas, por_consulta, hoy):
         from datetime import date, timedelta
         ayer = (date.fromisoformat(hoy) - timedelta(days=1)).isoformat()
         return {"keywords": consultas, "maxPostsPerKeyword": max(10, por_consulta), "publishedAfter": ayer}
+    if "linkedin-profile-posts" in actor:
+        # P-20.3: seguimiento de autores (`consultas` = enlaces de perfil o empresa): sus posts de las últimas 24 h,
+        # sin compartidos, reacciones ni comentarios. El actor no pide cookies ni sesión.
+        return {"targetUrls": consultas, "maxPosts": por_consulta, "postedLimit": "24h", "includeReposts": False,
+                "scrapeReactions": False, "scrapeComments": False}
     return {"searchQueries": consultas, "maxPosts": por_consulta, "postedLimit": "24h", "sortBy": "date",
             "profileScraperMode": "short"}
 
@@ -640,11 +645,14 @@ def ubicacion_en_enlaces(texto, titulo, maximo=2, obtener=None):
 
 
 def buscar_posts(cliente, actor, consultas, familias_validas, hoy, maximo=30, token=None, control_gasto=None,
-                 max_dias=30, reloj=time.monotonic, empresas_pais=None, completador=None, build=None):
+                 max_dias=30, reloj=time.monotonic, empresas_pais=None, completador=None, build=None, al_valer=None,
+                 por_consulta=None):
     """Contrato v11: posts para perfiles con déficit. Devuelve (fichas formales, posts, estadísticas). Un post que enlaza
     a una ficha formal se entrega como esa ficha; sin ficha, queda como post etiquetado (nunca en el cupo ni en
     `ofertas`). `completador` (P-16.6, `buscador.posts_completar.Completador`) busca gratis la ficha formal de cada
-    post antes de dejarlo como post. Las estadísticas solo traen conteos."""
+    post antes de dejarlo como post. Las estadísticas solo traen conteos. P-20.3: `al_valer(item, cruda, post)` se
+    llama con cada oferta válida (dio una ficha formal o un post entregable; `post` es None si fue ficha) para el
+    registro privado de reclutadores; `por_consulta` fija los posts por consulta (por autor en el seguimiento)."""
     from buscador import vacante
     inicio = reloj()
     token = token or os.environ.get("APIFY_TOKEN", "")
@@ -659,8 +667,13 @@ def buscar_posts(cliente, actor, consultas, familias_validas, hoy, maximo=30, to
     # P-16.2: `maximo` es un tope; lo que se pide es lo que cabe en lo reservado (el ritmo del día). Así el mismo
     # `posts_rescate` sirve con la cuenta gratis y con Starter, sin tocarlo. Apify nunca cobra más que `cargo`.
     maximo = posts_que_caben(cargo, maximo, len(consultas))
-    items, ejecucion = ejecutar(cliente, actor, entrada(actor, consultas, max(1, maximo // len(consultas)), hoy), token,
-                                cargo, max_items=maximo, build=build, limite_segundos=180, contar=True)
+    # P-20.3: se lee todo lo que Apify pudo cobrar con lo reservado (en el seguimiento, `por_consulta` por autor puede
+    # traer más que `maximo` si pocos autores salen vacíos).
+    items, ejecucion = ejecutar(cliente, actor, entrada(actor, consultas, por_consulta or max(1, maximo // len(consultas)),
+                                                        hoy), token,
+                                cargo, max_items=max(maximo, posts_que_caben(cargo, 10 ** 6)), build=build,
+                                limite_segundos=180, contar=True)
+    valer = al_valer or (lambda item, cruda, post=None: None)
     if ejecucion.get("credito_agotado"):
         return [], [], _sin_credito(control_gasto, ejecucion)
     if ejecucion.get("error"):
@@ -689,6 +702,7 @@ def buscar_posts(cliente, actor, consultas, familias_validas, hoy, maximo=30, to
         formal = resolver_oferta(cliente, item, familias_validas, extra=destinos)
         if formal:
             formales.append(formal)
+            valer(item, cruda)
             continue
         if a_tiempo:
             # P-16.6: antes de entregar el post, la ficha formal de la misma vacante (enlazada, en el catálogo o en el
@@ -696,9 +710,11 @@ def buscar_posts(cliente, actor, consultas, familias_validas, hoy, maximo=30, to
             completa = completar.formales(cruda, destinos, familias_validas)
             if completa == []:  # la ficha formal ya está en el catálogo: el post sobra
                 motivos["ficha formal ya en el catálogo"] = motivos.get("ficha formal ya en el catálogo", 0) + 1
+                valer(item, cruda)
                 continue
             if completa:
                 formales.extend(completa)
+                valer(item, cruda)
                 continue
         if cruda["ubicacion_sin_confirmar"] and reloj() - inicio < 200:
             ficha = ubicacion_en_enlaces(" ".join([cruda["descripcion"], *destinos]), cruda["titulo"])
@@ -723,6 +739,7 @@ def buscar_posts(cliente, actor, consultas, familias_validas, hoy, maximo=30, to
             continue
         vistos.add(post["id"])
         posts.append(post)
+        valer(item, cruda, post)
     deducidas = {}
     for p in posts:
         if p.get("ubicacion_deducida"):
