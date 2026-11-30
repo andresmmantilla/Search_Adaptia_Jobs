@@ -712,6 +712,15 @@ puede comprobar (v50). Presupuestos en `datos/config.yaml`.
   30 días solo si la combinación nunca se buscó o no trajo nada; sin portales de empresas, listas de empresas,
   tableros ni descubrimiento; 12 min por fuente; una ronda de refuerzo; incluye Hireline y Magneto. Objetivo ~30 min
   (v47, v49).
+- **Enfocado de verdad (P-21.10, 30 nov):** lo que se busca sale solo de esas personas. Un cargo sin ninguna de ellas no
+  lo busca ninguna fuente, refuerzo ni rescate (`buscar: false`; sigue en el mapa para clasificar y el lote no cambia);
+  lugares, países y títulos en español salen solo de ellas; quien solo acepta español no tiene turnos con títulos en
+  inglés (si todas las de un cargo son así, ese cargo se busca solo en español). Cada combinación suya tiene hasta 3
+  vueltas (otros nombres o la página siguiente), con los mismos presupuestos y tope de minutos; el rescate de Apify y
+  los posts gastan solo en ellas (mismo ritmo diario). En esa pasada solo ellas reciben algo nuevo (lote, reutilizadas,
+  rescate y posts); quien ya cumple sigue recibiendo en las demás pasadas del día y la Comunidad sigue recibiendo lo que
+  sobra del lote. El resumen privado guarda `buscar_ahora` (por persona: nuevas que le sirven, asignadas en la pasada,
+  las de hoy y su meta); el registro público, solo las sumas.
 - **Por cliente** (detalle del cliente): hoy sin lote → completa con sus perfiles primero; con lote → `enfoque=pedido`
   solo para sus perfiles bajo la meta. Los perfiles pedidos van en `panel_ajustes.busqueda_pedida`; nunca
   identificadores en las entradas del flujo ni en sus registros (v49).

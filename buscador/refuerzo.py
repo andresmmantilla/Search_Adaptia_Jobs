@@ -89,6 +89,13 @@ def sin_fuente_local(roles, deficit):
             if any(not fuentes_locales(c) for c in paises_del_perfil(Perfil.model_validate(p)))}
 
 
+def _de_enfocados(deficit):
+    """P-21.10: en «Buscar ahora» el rescate y los posts gastan solo en las personas enfocadas (bajo su meta hoy en el
+    panel); quien ya cumple no hace gastar aunque el lote de la Bodega la vea corta. Fuera de ese modo, todas."""
+    foco = cobertura.perfiles_enfocados()
+    return deficit if foco is None else {k: v for k, v in deficit.items() if str(k) in foco}
+
+
 def rescate_apify(vacantes, entregadas, hoy, cfg_entrega, mapa, buscar_apify, incorporar, iniciales=None,
                   max_busquedas=0):
     """Contrato v11: Apify solo donde falta. Para cada perfil por debajo del mínimo (los de más déficit primero) busca
@@ -102,7 +109,7 @@ def rescate_apify(vacantes, entregadas, hoy, cfg_entrega, mapa, buscar_apify, in
     from panel.ejecutor import lugares_perfil
     from panel.modelos import Perfil
     elegidas, _ = entrega.elegir(vacantes, entregadas, hoy, cfg_entrega, iniciales=iniciales)
-    deficit = entrega.deficit_por_perfil(elegidas, cfg_entrega["roles"], hoy)
+    deficit = _de_enfocados(entrega.deficit_por_perfil(elegidas, cfg_entrega["roles"], hoy))
     if not deficit:
         return vacantes, {"perfiles_con_deficit": 0, "omitida": "todos los perfiles llegan al mínimo"}
     por_id = {f["id"]: f for f in mapa}
@@ -278,7 +285,7 @@ def rescate_posts(vacantes, entregadas, hoy, cfg_entrega, mapa, buscar_posts, in
     from buscador import contrato, entrega
     from panel.afinidad import tope_posts, umbrales_rescate
     elegidas, _ = entrega.elegir(vacantes, entregadas, hoy, cfg_entrega, iniciales=iniciales)
-    deficit = entrega.deficit_por_perfil(elegidas, cfg_entrega["roles"], hoy)
+    deficit = _de_enfocados(entrega.deficit_por_perfil(elegidas, cfg_entrega["roles"], hoy))
     if not deficit:
         return vacantes, {"perfiles_con_deficit": 0, "omitida": "todos los perfiles llegan al mínimo"}, []
     por_id = {f["id"]: f for f in mapa}
@@ -298,8 +305,8 @@ def rescate_posts(vacantes, entregadas, hoy, cfg_entrega, mapa, buscar_posts, in
     region = consultas_region(regiones, [p for _, _, p in pedidos])
     if region:
         # `_perfiles` son los clientes reales (la Comunidad va aparte y se queda en 5).
-        cortos = entrega.deficit_por_perfil(elegidas, cfg_entrega["roles"], hoy,
-                                            umbral=lambda p: tope_posts(p.get("meta_diaria")))
+        cortos = _de_enfocados(entrega.deficit_por_perfil(elegidas, cfg_entrega["roles"], hoy,
+                                                          umbral=lambda p: tope_posts(p.get("meta_diaria"))))
         validas |= {f for rol in cfg_entrega["roles"] for p in rol.get("_perfiles") or [] if p["id"] in cortos
                     for f in (rol.get("familias") or [])[:1] if f in por_id}
     empresas_pais = publicaciones_apify.paises_por_empresa(vacantes)

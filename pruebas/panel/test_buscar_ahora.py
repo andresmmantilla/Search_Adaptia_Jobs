@@ -341,7 +341,8 @@ def test_faltantes_solo_reparte_entre_quienes_faltan_y_es_corta():
     cobertura.configurar_personas(foco["personas_busqueda"])
     try:
         cobertura.configurar_faltantes(True)
-        assert cobertura.repartir(suyas + otras, {}, hoy()) == suyas  # nada de los demás
+        # Nada de los demás; P-21.10: sus combinaciones con varias vueltas (otros nombres o la página siguiente).
+        assert cobertura.repartir(suyas + otras, {}, hoy()) == suyas * cobertura.VUELTAS_FALTANTES
         cobertura.configurar_faltantes()
         assert len(cobertura.repartir(suyas + otras, {}, hoy())) == 2
     finally:
