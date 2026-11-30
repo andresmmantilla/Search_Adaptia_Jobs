@@ -181,6 +181,8 @@ presupuestos:
   jobint_busquedas: 120        # v50: búsquedas en Bumeran (AR, MX, PE, VE), ZonaJobs (AR), Laborum (CL), Multitrabajos (EC) y Konzerta (PA)
   hireline_fichas: 60          # v44: fichas de Hireline (México y Colombia, tecnología; sitemap + JobPosting)
   magneto_fichas: 60           # v44: fichas de Magneto (Colombia; sitemap + JobPosting)
+  trabajando_fichas: 80        # P-21.22: fichas de Trabajando.com (Chile; sitemap + JobPosting; ~450 avisos nuevos al día)
+  tecoloco_fichas: 80          # P-21.22: fichas de Tecoloco (SV, GT, HN, NI, CR, DO; sitemap + JobPosting; ~220 al día)
   torre_fichas: 60             # P-17.4: fichas nuevas de Torre (sitemaps es/en + JobPosting; ~700 KB cada una)
   jobgether_fichas: 80         # P-21.9: ofertas de Jobgether que se abren para tomar el enlace original (2 peticiones cada una)
   pausa_linkedin: [1.0, 2.5]   # segundos entre peticiones a LinkedIn (con linkedin_ritmo.activo: false; si no, su `pausa`)

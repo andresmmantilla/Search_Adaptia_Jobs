@@ -89,7 +89,8 @@ portales:
   - tecnoempleo.com  # v50 (decisión de Oscar, 26 nov): se postula en el propio portal, con cuenta; antes figuraba como agregador
   - vagas.com.br
   - trabajando.com
-  - tecoloco.com
+  - trabajando.cl     # P-21.22: trabajando.com lleva aquí (fuente Trabajando, sitemaps_empleo.py)
+  - tecoloco         # P-21.22: el sitio de cada país (tecoloco.com.sv, .com.gt, .com.hn, .com.ni, .co.cr, .com.do)
   - empleosti.com.mx
   - hireline.io
   - ticjob.co

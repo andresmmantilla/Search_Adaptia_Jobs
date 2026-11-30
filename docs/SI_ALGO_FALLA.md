@@ -508,6 +508,23 @@ una prueba **con vuelta atrás**: si LinkedIn bloquea más, se devuelve.
   (`/api/avisos/searchV2` con `query` vacía) o la página `/empleos-en-remoto`, y si el robots.txt sigue permitiéndolo.
   **Si el robots.txt lo prohíbe o aparece un desafío anti-bot, el barrido se apaga** (no se intenta saltar).
 
+### Trabajando.com o Tecoloco dejan de traer vacantes
+
+- **Qué es:** dos portales donde se postula en el mismo sitio (P-21.22): Trabajando.com (Chile) y Tecoloco (El
+  Salvador, Guatemala, Honduras, Nicaragua, Costa Rica y República Dominicana). Se leen como Hireline: la lista de
+  avisos que el portal publica (sitemap) y la ficha de cada uno.
+- **Cómo se reconoce:** el aviso del Vigía [«La fuente … no trajo ninguna vacante»](#fuente-en-cero) con el nombre
+  **Trabajando** o **Tecoloco**, o en la salud de la Bodega (`reportes/salud_bodega.json`) `sitemaps_fallidos` igual al
+  número de países (1 en Trabajando, 6 en Tecoloco) o `candidatas` alto con `avisos` en 0.
+- **¿Afecta al cliente?** Poco: las demás fuentes siguen (Computrabajo y Laborum también cubren Chile y Centroamérica).
+- **Qué hace el sistema solo:** una ficha que no responde se salta; tras 4 bloqueos seguidos (403/429) deja de abrir
+  fichas esa noche y vuelve a intentar la siguiente. Tecoloco está detrás de Cloudflare: si pone un desafío, se respeta.
+- **El paso:** si pasa 3 noches o más, [llama a un desarrollador](#llamar-desarrollador): debe mirar si cambió la
+  dirección del sitemap (Trabajando `sitemap-ofertas.xml`, Tecoloco `empleos.xml`), si la ficha sigue trayendo el
+  `JobPosting` y si el robots.txt sigue permitiéndolo. **Si el robots.txt lo prohíbe o aparece un desafío anti-bot
+  permanente, se apaga** poniendo `trabajando_fichas: 0` o `tecoloco_fichas: 0` en `datos/config.yaml` (no se intenta
+  saltar el bloqueo).
+
 <a id="vigia-callado"></a>
 ### Si el Vigía deja de funcionar (correo «Run failed: Vigía de avisos»)
 
