@@ -25,6 +25,10 @@ hoy?», leyendo el registro de entregas (trabajo/metricas_entrega.json: solo fec
   SOLO para quienes siguen bajo su meta: va con `enfoque=faltantes` (`ENFOQUE_SEGUNDA`, `enfoque_de`). Si nadie va
   bajo su meta, bodega.yml no la hace (paso «Decidir», `panel.ejecutor --faltan-hoy`). La primera, el reintento tras
   una avería y lo pedido a mano siguen con el enfoque de siempre.
+- P-21.16 (30 nov): «meta cumplida» del registro es POR CARGO; una persona puede ir bajo su meta en un cargo que
+  cumple. Por eso esa marca ya no frena la segunda: el Reloj la pide igual (`toca_segunda`) y bodega.yml la deja
+  correr con `cargos_cumplidos=true`: busca solo si `panel.ejecutor --faltan-hoy` dice que alguien sigue bajo su meta
+  (la misma regla que «Buscar ahora → Solo los que van bajos»); si nadie o no se sabe, no busca.
 
 - P-18.8 (29 nov, horarios vivos): GitHub no dice si el commit de «Repo vivo» cuenta como actividad. Por eso el Reloj y
   el Vigía leen el estado REAL de los flujos (`gh workflow list --all --json path,state`) y reactivan solos los que
@@ -168,7 +172,7 @@ def enfoque_de(horario, pasada="", pedido=""):
     return pedido or ENFOQUE_COMPLETO
 
 
-def hace_falta_pasada(dia, horario, pasada="", ahora=None, corridas=None, rama=""):
+def hace_falta_pasada(dia, horario, pasada="", ahora=None, corridas=None, rama="", consulta_por_persona=False):
     """`horario`: el cron que lanzó bodega.yml; `pasada`: el input del mismo nombre si la pidió alguien (el Reloj pide
     «segunda» o «reintento»). Sin ninguno de los dos = a mano (o por el vigía o la primera del Reloj), que siempre trabaja.
     - primera (6:30 y sus respaldos, o «reintento»): solo si hoy no terminó ninguna búsqueda diaria (así una de las 6:30
@@ -178,7 +182,9 @@ def hace_falta_pasada(dia, horario, pasada="", ahora=None, corridas=None, rama="
     - P-18.2: un HORARIO no trabaja si hoy ya terminó en rojo una Bodega de la rama principal o de la versión anterior
       (`corridas`, la lista de `gh run list`; sin lista, como antes): tras un rojo, el siguiente intento lo decide el
       Reloj, con la última versión buena si se puede, y nunca hay un tercero. Así un respaldo que esperaba en la cola
-      no repite el código que acaba de fallar."""
+      no repite el código que acaba de fallar.
+    - P-21.16: con `consulta_por_persona` (quien llama pregunta después al panel por persona: bodega.yml con
+      `--enfoque`), la meta por cargo ya no frena la segunda: lo decide el panel por persona."""
     pasada = pasada_de(horario, pasada)
     if not pasada:
         return True
@@ -189,7 +195,8 @@ def hace_falta_pasada(dia, horario, pasada="", ahora=None, corridas=None, rama="
     hechas, hora = busquedas_diarias(dia), _hora(ahora)
     if pasada == "primera":
         return hechas == 0 and DIARIA_DESDE <= hora < DIARIA_HASTA
-    return SEGUNDA_DESDE <= hora < SEGUNDA_HASTA and hechas < 2 and falta_completar(dia)
+    return (SEGUNDA_DESDE <= hora < SEGUNDA_HASTA and hechas < 2
+            and (consulta_por_persona or falta_completar(dia)))
 
 
 def _instante(texto):
@@ -326,11 +333,13 @@ def _intento(c):
 
 def toca_segunda(dia, diarias, rama, ahora=None, capturas=()):
     """¿Pide ahora el Reloj la SEGUNDA pasada (P-18.1)? Entre `SEGUNDA_DESDE` y `SEGUNDA_HASTA`, si hoy terminó
-    exactamente una búsqueda diaria, falta completar (`falta_completar`), en la rama principal no hay una Bodega ni
-    una captura en marcha o en cola (la segunda en espera la cancelaría, o la cancelaría a ella), y hoy no se intentó ya
-    una segunda (`_intento`, entre las corridas creadas desde las 8:30 sin contar la primera pasada). Las que GitHub
+    exactamente una búsqueda diaria, en la rama principal no hay una Bodega ni una captura en marcha o en cola (la
+    segunda en espera la cancelaría, o la cancelaría a ella), y hoy no se intentó ya una segunda (`_intento`, entre las corridas creadas desde las 8:30 sin contar la primera pasada). Las que GitHub
     canceló en la cola no cuentan, pero no se pide más de `MAX_PEDIDAS` veces. Tampoco si hoy ya se reintentó tras
-    una búsqueda en rojo (P-18.2: como mucho un intento más después de una AVERÍA). Devuelve (lanzar, motivo)."""
+    una búsqueda en rojo (P-18.2: como mucho un intento más después de una AVERÍA). Devuelve (lanzar, motivo).
+    P-21.16: ya no se frena porque cada CARGO llegó a su meta (`falta_completar`): una persona puede seguir bajo la suya
+    en un cargo que cumple. Se pide igual y la Bodega decide por persona (`--faltan-hoy`); si
+    nadie va bajo, termina en verde sin buscar y cuenta como intento (`_intento`): no se vuelve a pedir."""
     ahora = ahora or datetime.now(timezone.utc)
     if not SEGUNDA_DESDE <= _hora(ahora) < SEGUNDA_HASTA:
         return False, "Fuera de la ventana de la segunda pasada (8:30 a 12:00 de Bogotá)."
@@ -339,8 +348,6 @@ def toca_segunda(dia, diarias, rama, ahora=None, capturas=()):
         return False, "No se pudo leer la lista de corridas o la rama principal: no se pide a ciegas."
     if busquedas_diarias(dia) != 1:
         return False, "Hoy no hay exactamente una búsqueda diaria terminada: no toca la segunda."
-    if not falta_completar(dia):
-        return False, "La búsqueda de hoy ya llegó a la meta y quedó confirmada: no hace falta la segunda."
     if any(_activa(c) for c in lista):
         return False, "Hay una Bodega en marcha o en cola."
     capturas = _de_la_rama(capturas, rama)
@@ -357,6 +364,9 @@ def toca_segunda(dia, diarias, rama, ahora=None, capturas=()):
         return False, "Hoy ya se pidió la segunda pasada varias veces: no se insiste."
     if _reintentada(de_hoy):
         return False, "Hoy ya se reintentó tras una búsqueda en rojo: no hay otro intento."
+    if not falta_completar(dia):
+        return True, ("Cada cargo llegó a su meta, pero puede haber personas bajo la suya: se pide la segunda y la "
+                      "Bodega decide por persona (P-21.16).")
     return True, "La búsqueda de hoy quedó corta: se pide la segunda pasada."
 
 
@@ -847,11 +857,17 @@ def main(argv=None, ahora=None, habilitar=None):
         print(f"lanzar={_si(lanzar)}")
         return
     corridas = _leer_json(args.corridas) if args.corridas else None
-    ejecutar = hace_falta_pasada(dia, args.horario, args.pasada, ahora, corridas, args.rama)
+    # P-21.16: sin --enfoque (un bodega.yml anterior) no hay consulta por persona: se decide como antes, por cargo.
+    consulta = args.enfoque is not None
+    ejecutar = hace_falta_pasada(dia, args.horario, args.pasada, ahora, corridas, args.rama, consulta)
     print(f"ejecutar={_si(ejecutar)}")
     if args.enfoque is not None:  # P-21.15
+        segunda = ejecutar and es_segunda(args.horario, args.pasada)
         print(f"enfoque={enfoque_de(args.horario, args.pasada, args.enfoque)}")
-        print(f"consultar_meta={_si(ejecutar and es_segunda(args.horario, args.pasada) and registro_al_dia(dia))}")
+        print(f"consultar_meta={_si(segunda and registro_al_dia(dia))}")
+        # P-21.16: todos los cargos cumplieron y la entrega quedó confirmada: solo busca si el panel dice que alguien
+        # sigue bajo su meta; si no se sabe, gana la regla por cargo (no busca).
+        print(f"cargos_cumplidos={_si(segunda and not falta_completar(dia))}")
 
 
 if __name__ == "__main__":
