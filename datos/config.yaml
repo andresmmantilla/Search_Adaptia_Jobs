@@ -61,7 +61,7 @@ refuerzo:
   getonbrd_busquedas: 6
 
 # Apify (P-16.2, idea de Oscar del 28 nov): el crédito va entero a POSTS de LinkedIn («estamos contratando…», el
-# mercado oculto) para los perfiles bajo `cobertura.rescate_bajo`, primero quien hoy va en 0. Las fichas formales de
+# mercado oculto) para los perfiles bajo min(meta, `cobertura.rescate_bajo`), primero quien hoy va en 0. Las fichas formales de
 # LinkedIn ya las trae gratis la búsqueda pública (el 28 nov, 147 de 154 del rescate formal ya se habían recibido).
 # Sin cookies ni sesión personal. Las reservas conservadoras se guardan (Supabase, SQL 023, y su espejo
 # trabajo/apify_presupuesto.json) antes de cada ejecución. Cifras:

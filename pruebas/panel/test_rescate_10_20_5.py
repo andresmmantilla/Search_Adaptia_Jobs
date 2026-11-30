@@ -1,7 +1,10 @@
 """P-20.5 (decisión de Oscar, 30 nov): `cobertura.rescate_bajo` 5 → 10 con el ritmo de Starter. El rescate (refuerzo
 gratuito, Apify, posts) llega también a quien recibe 5–9 sin llegar a su meta; lo que relaja requisitos sigue en 5
 (ampliadas, 7.A) y la Comunidad sigue priorizando con 5 (`comunidad_bajo`, opción A de la 11.3b). Perfiles ficticios."""
+from pathlib import Path
+
 import pytest
+import yaml
 
 from buscador import entrega, familias, refuerzo
 from panel import afinidad, ejecutor
@@ -32,7 +35,9 @@ def rescate_10(monkeypatch):
 
 
 def test_el_archivo_sube_el_rescate_y_no_la_comunidad():
-    assert afinidad.RESCATE_BAJO == 10 and afinidad.COMUNIDAD_BAJO == 5 and afinidad.AVISO_BAJO == 10
+    datos = yaml.safe_load((Path(__file__).resolve().parents[2] / "datos" / "config.yaml").read_text(encoding="utf-8"))
+    assert datos["cobertura"]["rescate_bajo"] == afinidad.RESCATE_BAJO == 10
+    assert datos["cobertura"]["comunidad_bajo"] == afinidad.COMUNIDAD_BAJO == 5 and afinidad.AVISO_BAJO == 10
     assert afinidad.MINIMO_POR_PERFIL == 5  # ampliadas (7.A), sin cambios
 
 
@@ -41,7 +46,7 @@ def test_umbral_del_rescate_por_persona(rescate_10):
     assert afinidad.umbral_rescate({"meta_diaria": 17}) == 10
     assert afinidad.umbral_rescate({"meta_diaria": 7}) == 7  # quien llega a su meta propia no hace gastar
     assert afinidad.umbral_rescate({"meta_diaria": 3}) == 5  # nunca menos de 5 (como antes)
-    assert afinidad.umbral_rescate({}) == afinidad.umbral_rescate({"meta_diaria": "x"}) == 10
+    assert afinidad.umbral_rescate({}) == afinidad.umbral_rescate({"meta_diaria": "x"}) == 5  # como `tope_posts`
 
 
 def test_con_el_rescate_en_5_todos_siguen_en_5(monkeypatch):
@@ -84,3 +89,17 @@ def test_las_ampliadas_siguen_hasta_5(presencial, rescate_10):
         elegidas, _ = _elegir(presencial, ofertas)
         return sum(1 for v, _ in elegidas if v.get("_ampliacion"))
     assert ampliadas(6) == 0 and ampliadas(3) == 2  # completa hasta 5 aunque el rescate sea 10
+
+
+def test_la_comunidad_con_7_no_hace_gastar_aunque_el_rescate_sea_10(cfg, rescate_10):
+    """Su selección y sus posts solo la completan hasta 5: rescatarla hasta 10 pagaría lo que no se le asigna."""
+    for c in cfg["clientes"]:
+        c["comunidad"] = True
+    assert _rescate(cfg, _ofertas(cfg, 7)) == (0, [], [])
+    assert _rescate(cfg, _ofertas(cfg, 2))[0] >= 1  # bajo 5, como antes
+
+
+def test_umbrales_rescate_separa_la_comunidad(rescate_10):
+    roles = [{"_perfiles": [{"id": "a", "meta_diaria": 10}, {"id": "b", "meta_diaria": 10}],
+              "_comunidad": [{"id": "b", "meta_diaria": 10}]}]
+    assert afinidad.umbrales_rescate(roles) == {"a": 10, "b": 5}

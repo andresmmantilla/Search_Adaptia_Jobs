@@ -23,7 +23,7 @@ bajo él el operador ve avisos de cobertura y la persona va primero en las prior
 enlaces y de relectura, doble turno y lugares primero, «Por confirmar») · *umbral del rescate pagado* =
 min(meta, `cobertura.rescate_bajo`), nunca menos de 5 (`afinidad.umbral_rescate`; **10** desde el 30 nov, P-20.5,
 decisión de Oscar con el ritmo de Starter; antes 5): solo bajo él se gastan el refuerzo por perfil, Apify, los posts y
-el seguimiento de reclutadores; quien recibe 5–9 sin llegar a su meta también entra (las cifras son independientes;
+el seguimiento de reclutadores; quien recibe 5–9 sin llegar a su meta también entra; la Comunidad sigue en 5 (las cifras son independientes;
 P-11.3, decisión de Oscar del 28 nov) · *mínimo de 5* = el de la selección (ampliadas, Comunidad,
 posts asignados, reparto del lote), fijo en el código · *rescate* = completar con vacantes de
 la bodega · *ampliación* = último recurso que relaja algo · *exacto / similar / cercano* = qué tan parecido es el
@@ -254,7 +254,7 @@ título al cargo · *Comunidad* = el cliente que es el grupo de WhatsApp.
   si solo acepta español; una búsqueda compartida cuenta para todas; sus lugares principales y los de quien va corto
   van primero (v37, v40, v49). «Va corta» aquí = en la última búsqueda recibió menos que min(su meta, 10) (la Comunidad, menos que min(su meta, 5))
   (`ejecutor.perfiles_cortos`; antes, menos de 5): una persona con 6 de 10 tiene el mismo doble turno que una con 3
-  (P-11.3b). Solo cambia el orden: ampliadas, posts, Apify y refuerzo siguen bajo 5. Una búsqueda repetida pide solo lo nuevo desde la vez anterior, salvo que esa vez no
+  (P-11.3b). Solo cambia el orden: las ampliadas siguen hasta 5; posts, Apify y refuerzo van bajo el umbral del rescate (min(meta, 10), P-20.5). Una búsqueda repetida pide solo lo nuevo desde la vez anterior, salvo que esa vez no
   dejara nada útil: entonces pide los 30 días; una combinación con 3 búsquedas seguidas sin nada útil pasa al final de
   los turnos de su persona hasta que vuelva a traer algo (`estado["rendimiento"]`) (v40). Los lugares salen de todas las filas del perfil y de las regiones de
   `datos/regiones_busqueda.yaml`; «remoto LATAM» solo para quien vive en LATAM (v40).

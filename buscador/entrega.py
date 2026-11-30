@@ -252,8 +252,10 @@ def deficit_por_perfil(elegidas, roles, hoy, umbral=None):
     posts), así que usa `cobertura.rescate_bajo` de datos/config.yaml (`umbral_rescate`: min(meta, esa cifra), nunca
     menos de 5; P-20.5), no la cifra de los avisos. `umbral(perfil)` (P-20.2, opcional) cambia la cifra por persona:
     p. ej. hasta dónde la completan los posts."""
-    from panel.afinidad import evaluar, evaluar_ampliada, umbral_rescate
-    umbral = umbral or umbral_rescate
+    from panel.afinidad import evaluar, evaluar_ampliada, umbrales_rescate
+    if umbral is None:
+        propios = umbrales_rescate(roles)  # la Comunidad, en 5
+        umbral = lambda p: propios[p["id"]]  # noqa: E731
     salida = {}
     for rol in roles:
         lista = elegidas.get(rol["id"], [])

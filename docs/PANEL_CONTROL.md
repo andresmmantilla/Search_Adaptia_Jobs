@@ -280,7 +280,7 @@ Las fuentes públicas pueden devolver resultados más amplios que los filtros; l
 Se consultan cargos y lugares activos; no todas las familias históricas. Los portales de empresas se limitan a empresas
 asociadas a cargos pertinentes; si aún no se conocen se descubren progresivamente, no se rastrean todos por defecto.
 El crédito Apify sigue limitado a USD 5/mes del proyecto: fichas LinkedIn dirigidas a perfiles con déficit y, con lo
-que quede del día, posts etiquetados «Post» solo para quien sigue bajo 5 (contrato v11). El feed general de posts sigue desactivado.
+que quede del día, posts etiquetados «Post» solo para quien sigue bajo el umbral del rescate (contrato v11; min(meta, 10) desde la P-20.5). El feed general de posts sigue desactivado.
 La horaria y las pruebas no consumen Apify. Hosting, GitHub, Supabase y otros servicios tienen sus propios límites/costes.
 
 Pruebas automáticas: pytest, migraciones PostgreSQL aisladas, restauración de once tablas, concurrencia de configuración,
