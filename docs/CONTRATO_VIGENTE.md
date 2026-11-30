@@ -303,9 +303,25 @@ título al cargo · *Comunidad* = el cliente que es el grupo de WhatsApp.
 ## 8. Enlaces y comprobación
 
 - **Solo enlaces donde se postula de verdad:** el sistema de postulación de la empresa, su página de empleo o un portal
-  donde se postula ahí mismo. Nunca agregadores ni sitios de pago (lista en `datos/dominios.yaml`); se busca el
-  original o la vacante no se guarda. **Enlace principal = LinkedIn** si está ahí; el de la empresa va en
-  `enlace_directo` (v3, v5).
+  donde se postula ahí mismo. Nunca sitios de pago. **Un agregador nunca se entrega** (lista en
+  `datos/dominios.yaml` → `agregadores`): se busca el original o la vacante no se guarda. **Enlace principal =
+  LinkedIn** si está ahí; el de la empresa va en `enlace_directo` (v3, v5).
+- **Lista blanca de agregadores (Oscar, 30 nov; P-21.9; criterio del carril E-AGR, `carriles/AGREGADORES.md`).** Un
+  agregador solo puede servir como fuente para **descubrir** el enlace original si está en esta lista. Entra solo si
+  cumple todo: (1) solo descubre: se guarda y entrega el original que muestra, su dominio sigue en `agregadores`, y un
+  aviso sin original se descarta (no se busca en otro lado); (2) el original es legible por máquina en su API o su
+  ficha, es `original` o `portal` según `enlaces.tipo` y pasa la comprobación normal (`verificar_enlaces`); (3) sin
+  registro ni pago para ver el original y postular (sin clave, o con una gratuita que vive en los secretos); (4) su
+  robots.txt permite exactamente las rutas usadas y no hay desafío anti-bot (Cloudflare, Turnstile, WAF, cookie JS),
+  con pausas; (5) idioma original: el aviso lo escribió el empleador en ese idioma (no traducido por el agregador);
+  (6) aporte medido: ≥ 3 avisos nuevos al día en el idioma de algún perfil con fecha ≤ 30 días. País, modalidad y fecha
+  salen del original, nunca del agregador.
+  | Agregador | Estado | Cómo |
+  |---|---|---|
+  | Jobgether | conectado en la Bodega (`buscador/fuentes/jobgether.py`); se acredita con su primera corrida (`salud` → «Jobgether») | API pública `/astroapi/ai/jobs.json` + ficha `/offer/<id>` (de ella solo el `applyUrl`) → original (Pandapé, Workable, Gupy, Teamtailor, Comeet…) |
+  | IxDF jobs | ⛔ aprobado por Oscar pero **no se lee**: su robots.txt prohíbe `/jobs/*/apply` (verificado el 30 nov), que es el único camino al original; la ficha no lo muestra | Se reactiva solo si robots.txt lo permite o la ficha muestra el original |
+  Siguen fuera (no pasan el criterio por bloqueo, captcha, clave o registro): Jooble, Careerjet/Opcionempleo, Adzuna,
+  Talent.com, Google Jobs, Vacantes Remotas, Himalayas (como fuente; sigue aportando nombres de empresas).
 - **Vigencia:** para seleccionar vale una comprobación positiva de hace 24 h o menos; un cierre se recuerda 24 h y un
   bloqueo o fallo temporal 30 min antes de volver a comprobar; para compartir (lista, WhatsApp,
   CSV), comprobada en las últimas **24 h** (v9, v31); un post de LinkedIn, 96 h desde que se leyó (P-21.2, §posts).
@@ -384,9 +400,10 @@ puede comprobar (v50). Presupuestos en `datos/config.yaml`.
 | Bumeran, Laborum, Multitrabajos, Konzerta | AR, MX, PE, VE, CL, EC, PA. API pública del portal; comprobación con su ficha (activo y mismo título); verse en la búsqueda **no** comprueba; un portal en descanso recibe una oportunidad más al final. Si alguien del cargo acepta remoto en ese país, también turno remoto («AR:REMOTO», «AR:ES:REMOTO») con el filtro «Remoto» de la propia API (`modalidad_trabajo`); el turno remoto solo se pide si la búsqueda general de ese cargo y país llenó la página (≥ 100 avisos) en la última corrida o en esta; si no, la general ya trae las remotas. No sube el presupuesto y la modalidad la sigue diciendo el aviso | v50, v51, P-17.8 |
 | InfoJobs (ES) | Nunca se abre la ficha (captcha). 5 búsquedas por corrida y 15 páginas al día; se detiene al primer captcha. Con `INFOJOBS_CLIENT_ID`/`INFOJOBS_CLIENT_SECRET` usa la API oficial (solo en `bodega.yml` y `profunda.yml`): una ficha de hoy «activo» con descripción comprueba, «archivado» o «borrado» cierra, lo demás —también un 404— no decide; la captura horaria y el panel no reciben las claves y vale la comprobación de la última búsqueda (24 h) | v50 |
 | Tecnoempleo (ES) | Portal (no agregador) por decisión de Oscar; ficha con `JobPosting`; comprobación normal | v50 |
+| Jobgether (lista blanca, §8) | Agregador: solo descubre. API pública `/astroapi/ai/jobs.json` (permitida por robots.txt; nunca `/api/v1/jobs?…`) con palabras en español (`jobgether.consultas`, por fecha, `paginas` de 25) y la ficha `/offer/<id>` (sin parámetros) solo para su `applyUrl`. Se descartan: avisos de más de 30 días, títulos sin cargo del mapa, variantes repetidas (título + empresa normalizados), más de `tope_empresa` (3) por empresa, postulación dentro de Jobgether, original agregador o desconocido, original caído o que lleva a login, cerrado o viejo. Título, empresa, país, modalidad, fecha y descripción salen del `JobPosting` del original; sin él, título y empresa del aviso y el texto del empleador que copia la ficha, con país, modalidad y fecha vacíos. `jobgether_fichas` (80) por noche, `minutos` (20) como máximo; una oferta ya abierta no se reabre en 45 días (estado `jobgether`). Comprobación normal del original | P-21.9 |
 | Tableros remotos | Remotive y Working Nomads con el enlace original; Himalayas, We Work Remotely, RemoteOK y Jobicy solo aportan empresas | reglas de integridad |
 | Apify | Ver §10: solo posts para quien va corto | v11, v28, P-16.2 |
-| Descartadas | OCC (bloquea); Brave y avisos por correo retirados el 16 nov | v27, v50 |
+| Descartadas | OCC (bloquea); Brave y avisos por correo retirados el 16 nov; IxDF (robots.txt prohíbe el camino al original, §8) | v27, v50, P-21.9 |
 
 - **Excepción documentada: LinkedIn público (Oscar, 29 nov 2026, D-19 a).** La regla de las fuentes nuevas es leerlas
   respetando `robots.txt`. El `robots.txt` de LinkedIn prohíbe todo (`Disallow: /`, incluido `/jobs-guest/`, lo que usa
