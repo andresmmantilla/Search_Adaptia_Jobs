@@ -549,9 +549,10 @@ puede comprobar (v50). Presupuestos en `datos/config.yaml`.
   nunca menos de 5, la Comunidad hasta 5; si no se pudo leer lo de hoy, hasta 5; P-20.2, antes 5); filtro estricto contra basura; nunca van a `ofertas`, al cupo ni a `trabajo/`. Si enlazan una ficha formal
   legible, se entrega esa ficha (v11). **Todo post asignado sale en el WhatsApp** (P-21.2, Oscar 30 nov): en el
   mensaje van después de las formales y completan hasta lo mismo que al asignarlos (min(meta, `posts_hasta`); antes
-  solo hasta 5), sin pasar de cuántas eligió el operador al copiar. Un post no se re-comprueba como una ficha: el
-  panel toma los vistos en los últimos `DIAS_POSTS` = 2 días y su lectura vale **96 h** para compartir (la ventana +
-  1 día, `afinidad.HORAS_COMPARTIR_POST`; antes 24 h, y un post de ayer asignado hoy quedaba «por confirmar»).
+  solo hasta 5); el mensaje solo se corta en su tope (10 o cuántas eligió el operador al copiar). Un post no se
+  re-comprueba como una ficha: el panel toma los vistos desde las 00:00 UTC de hace `DIAS_POSTS` = 2 días (hasta 3
+  días del calendario) y su lectura vale esos 3 días + 1 = **96 h** para compartir (`afinidad.HORAS_COMPARTIR_POST`;
+  antes 24 h, y un post de ayer asignado hoy quedaba «por confirmar»).
 - Ubicación de posts por pistas (autor, prefijo, moneda, dominio, empresa, ficha enlazada). Un post sin pistas puede
   completar con «ubicación sin confirmar» (v28). **Un post «remoto» sin región** también queda «ubicación sin
   confirmar» (antes se descartaba como «elegibilidad regional por confirmar»: 8 de 23 el 28 nov), pero solo si dice remoto sin negarlo y no nombra ningún

@@ -999,8 +999,7 @@ def whatsapp(repo, cliente_id, fecha=None, resultados=None, contactos=None, cuan
             elegidas.append(v)
         else:
             sobran += 1
-    listas = borradores.con_posts(elegidas, maximo=cuantas)
-    sobran += len(elegidas) - len(listas)
+    listas = borradores.con_posts(elegidas)  # P-21.2: los posts ya no se cortan (antes, solo hasta 5)
     nota = _nota_dia_anterior(quitadas) if anterior else ""
     if not listas:
         nota = ("Ninguna vacante de ese día sigue con el enlace abierto y comprobado." if anterior else

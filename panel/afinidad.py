@@ -369,12 +369,9 @@ ETIQUETAS_AMPLIACION = {"sin_dato": "aviso sin años o inglés informados", "car
                         "empresa_4": "más vacantes de la misma empresa"}
 TOPE_EMPRESA_AMPLIADO = 4
 HORAS_COMPARTIR = 24  # contrato v31
-# P-21.2: los posts que mira `ejecutor._posts` (los vistos desde las 00:00 UTC de hace `DIAS_POSTS` días, así que hasta
-# 3 días del calendario) y cuánto vale su lectura para compartir. Un post no se vuelve a comprobar como una ficha (no
-# tiene estado de cierre: v11): su lectura vale `HORAS_COMPARTIR_POST` = la ventana + 1 día, para que todo post que
-# `_posts` puede asignar el día `fecha` siga «lista» hasta el final de ese día en Bogotá (como mucho ≈ 77 h + lo que
-# tarda la corrida en subirlo). Antes valía 24 h y un post de ayer asignado hoy quedaba «por confirmar» y no salía en
-# el WhatsApp.
+# P-21.2: `ejecutor._posts` toma los posts vistos desde las 00:00 UTC de hace `DIAS_POSTS` días (hasta 3 días del
+# calendario) y un post no se re-comprueba como una ficha (v11): su lectura vale esos 3 días + 1 (96 h; antes 24 h),
+# así todo post que se puede asignar hoy sigue «lista» hasta el final del día en Bogotá (como mucho ≈ 77 h).
 DIAS_POSTS = 2
 HORAS_COMPARTIR_POST = 24 * (DIAS_POSTS + 2)
 

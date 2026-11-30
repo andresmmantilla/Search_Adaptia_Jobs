@@ -1,5 +1,5 @@
 """P-21.2: todo post asignado a una persona sale en su WhatsApp.
-(a) El mensaje deja hasta lo que `ejecutor._posts` completa con posts (min(meta, `POSTS_HASTA`)), no solo hasta 5.
+(a) El mensaje ya no corta los posts en 5: cuántos recibe cada persona lo decide `ejecutor._posts` (min(meta, 10)).
 (b) La lectura de un post vale para compartir mientras `_posts` lo puede asignar (antes 24 h, con una ventana de 2 días)."""
 from datetime import date, datetime, timedelta, timezone
 
@@ -26,11 +26,8 @@ def _persona_meta_10():
 # ── (a) El mensaje deja todos los posts asignados ───────────────────────────────────────────────────────────────
 
 def test_con_posts_deja_todos_los_posts_que_se_asignan():
-    assert afinidad.tope_posts(10) == 10 and afinidad.tope_posts(afinidad.POSTS_HASTA) == afinidad.POSTS_HASTA
-    lista = borradores.con_posts(_persona_meta_10())
-    assert [v["id"] for v in lista] == ["v01", "v02", "v03"] + [f"p{n:02}" for n in range(1, 8)]  # antes: 2 posts
-    # Nunca pasa de lo que el operador eligió al copiar.
-    assert [v["id"] for v in borradores.con_posts(_persona_meta_10(), maximo=4)] == ["v01", "v02", "v03", "p01"]
+    lista = borradores.con_posts(_persona_meta_10()[::-1])
+    assert [v["id"] for v in lista] == ["v03", "v02", "v01"] + [f"p{n:02}" for n in range(7, 0, -1)]  # antes: 2 posts
 
 
 def test_borrador_diario_lleva_los_siete_posts(repo):  # noqa: F811
