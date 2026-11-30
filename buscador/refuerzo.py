@@ -116,8 +116,10 @@ def rescate_apify(vacantes, entregadas, hoy, cfg_entrega, mapa, buscar_apify, in
     sin_local = sin_fuente_local(cfg_entrega["roles"], deficit)
     # 8.2: primero quien está bajo el umbral del rescate (`umbral_rescate`) sin fuente local; después el resto con déficit, el de más
     # déficit primero.
-    pedidos = sorted([((p["id"] not in sin_local, -deficit[p["id"]]), rol, p) for rol in cfg_entrega["roles"]
-                      for p in rol.get("_perfiles") or [] if p["id"] in deficit], key=lambda x: x[0])
+    prio = cobertura.prioridades()  # P-21.22: en la pasada enfocada, primero la más grave
+    pedidos = sorted([((-prio.get(str(p["id"]), 0), p["id"] not in sin_local, -deficit[p["id"]]), rol, p)
+                      for rol in cfg_entrega["roles"] for p in rol.get("_perfiles") or [] if p["id"] in deficit],
+                     key=lambda x: x[0])
     combinaciones, vistas = [], set()
     for _, rol, p in pedidos:
         familia = por_id.get(rol["familias"][0])
@@ -216,6 +218,49 @@ def _intercalar(listas):
     return salida
 
 
+MIN_CONSULTAS_EN_CERO = 2  # P-21.22: consultas de posts aseguradas a quien hoy va en 0 (si alcanza el máximo)
+
+
+def consultas_por_gravedad(por_perfil, prioridades, maximo):
+    """P-21.22 (pasada enfocada): reparte las `maximo` consultas de posts de cargo en proporción a la gravedad
+    (`panel.gravedad.factor_peso`: 1,25 en 0, 0,55 con 7 de 10, 0,25 en su umbral), con un mínimo de
+    `MIN_CONSULTAS_EN_CERO` para quien va en 0 y de 1 para los demás mientras alcance. `por_perfil`: [(perfil, sus
+    consultas de la más útil a la menos)], ya en orden de gravedad. Se toman por vueltas, la más grave primero en cada
+    una. Devuelve (consultas, {perfil: cuántas fueron por ella}). Sin dinero nuevo: el máximo es el de siempre."""
+    from panel.gravedad import PISO
+    listas = [(pid, [c for c in lista]) for pid, lista in por_perfil if lista]
+    if not listas or maximo <= 0:
+        return [], {}
+    peso = {pid: PISO + prioridades.get(pid, 0) for pid, _ in listas}
+    largo = {pid: len(lista) for pid, lista in listas}
+    cuota = {pid: 0 for pid, _ in listas}
+    restante = maximo
+    for pid, _ in listas:  # mínimos, en orden de gravedad
+        minimo = MIN_CONSULTAS_EN_CERO if prioridades.get(pid, 0) >= 1 else 1
+        n = min(minimo, largo[pid], restante)
+        cuota[pid] += n
+        restante -= n
+    while restante > 0:  # el resto, en proporción al peso (a quien más lejos esté de su parte justa)
+        abiertas = [pid for pid, _ in listas if cuota[pid] < largo[pid]]
+        if not abiertas:
+            break
+        pid = max(abiertas, key=lambda k: peso[k] / (cuota[k] + 1))
+        cuota[pid] += 1
+        restante -= 1
+    salida, por = [], {}
+    pendientes = {pid: list(lista) for pid, lista in listas}
+    while any(por.get(pid, 0) < cuota[pid] and pendientes[pid] for pid, _ in listas):
+        for pid, _ in listas:
+            while por.get(pid, 0) < cuota[pid] and pendientes[pid]:
+                c = pendientes[pid].pop(0)
+                if c in salida:  # la misma consulta ya la pidió otra persona del cargo: no se paga dos veces
+                    continue
+                salida.append(c)
+                por[pid] = por.get(pid, 0) + 1
+                break
+    return salida, por
+
+
 def consultas_region(regiones, perfiles):
     """P-20.2 (decisión de Oscar, 29 nov): las consultas «por región» de `apify.posts_region` ([{idioma, region,
     consulta}]) que hoy tocan: solo las de una región donde vive alguien de `perfiles` (los que van cortos) que acepta
@@ -292,7 +337,9 @@ def rescate_posts(vacantes, entregadas, hoy, cfg_entrega, mapa, buscar_posts, in
     sin_local = sin_fuente_local(cfg_entrega["roles"], deficit)
     umbrales = umbrales_rescate(cfg_entrega["roles"])
     en_cero = {pid for pid, n in deficit.items() if n >= umbrales.get(pid, n + 1)}  # hoy no tiene ninguna
-    pedidos = sorted([((p["id"] not in en_cero, p["id"] not in sin_local, -deficit[p["id"]]), rol, p)
+    prio = cobertura.prioridades()  # P-21.22: en la pasada enfocada, la gravedad del panel manda
+    pedidos = sorted([((-prio.get(str(p["id"]), 0), p["id"] not in en_cero, p["id"] not in sin_local,
+                        -deficit[p["id"]]), rol, p)
                       for rol in cfg_entrega["roles"] for p in rol.get("_perfiles") or [] if p["id"] in deficit],
                      key=lambda x: x[0])
     por_perfil, validas = [], set()
@@ -300,8 +347,12 @@ def rescate_posts(vacantes, entregadas, hoy, cfg_entrega, mapa, buscar_posts, in
         familia = por_id.get(next(iter(rol.get("familias") or []), None))  # en modo panel, un cargo = una familia
         if familia:
             validas.add(familia["id"])
-            por_perfil.append(consultas_de_perfil(familia, perfil, hoy))
-    consultas = _intercalar(por_perfil)[:max_consultas]
+            por_perfil.append((str(perfil["id"]), consultas_de_perfil(familia, perfil, hoy)))
+    elegidas_por = {}
+    if prio:
+        consultas, elegidas_por = consultas_por_gravedad(por_perfil, prio, max_consultas)
+    else:
+        consultas = _intercalar([lista for _, lista in por_perfil])[:max_consultas]
     region = consultas_region(regiones, [p for _, _, p in pedidos])
     if region:
         # `_perfiles` son los clientes reales (la Comunidad va aparte y se queda en 5).
@@ -332,6 +383,11 @@ def rescate_posts(vacantes, entregadas, hoy, cfg_entrega, mapa, buscar_posts, in
         formales += nuevos_f
         posts += nuevos_p
         partes.append(stats)
+        if tipo == "cargo" and elegidas_por and lista:
+            # P-21.22: lo que se pidió por cada persona (consultas y su parte del crédito de esta corrida).
+            usd = float(stats.get("usd_reservado") or 0)
+            for pid, n in elegidas_por.items():
+                cobertura.anotar_posts(pid, n, usd * n / len(lista))
         por_tipo[tipo] = {"consultas": 0 if stats.get("omitida") or stats.get("error") else
                           int(stats.get("consultas") or len(lista)),
                           "publicaciones": int(stats.get("publicaciones") or 0), "fichas_formales": len(nuevos_f),

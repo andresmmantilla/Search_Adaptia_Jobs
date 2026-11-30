@@ -804,6 +804,24 @@ puede comprobar (v50). Presupuestos en `datos/config.yaml`.
   rescate y posts); quien ya cumple sigue recibiendo en las demás pasadas del día y la Comunidad sigue recibiendo lo que
   sobra del lote. El resumen privado guarda `buscar_ahora` (por persona: nuevas que le sirven, asignadas en la pasada,
   las de hoy y su meta); el registro público, solo las sumas.
+- **Primero los más graves (P-21.22, decisión de Oscar del 30 nov).** En toda pasada enfocada («Solo los que van
+  bajos», la segunda del Reloj, por cliente, un perfil o «Para todos» con lote) cada persona enfocada tiene una
+  **gravedad** = lo que le falta hoy de su umbral de aviso (min(meta, 10); la Comunidad, min(meta, 5)) dividido por
+  ese umbral: 1 con 0 recibidas, 0,3 con 7 de 10, 0 si ya llegó al umbral aunque siga bajo su meta. Desempatan los
+  días seguidos en 0 y después los días seguidos bajo el umbral (últimos 7 días; `panel/gravedad.py`). La gravedad
+  solo cambia el **orden y el reparto del esfuerzo**, nunca las reglas de selección, los topes ni el gasto (mismo
+  ritmo de Apify, mismos presupuestos y minutos por fuente):
+  - turnos de búsqueda: su peso de siempre × (0,25 + gravedad) (×1,25 en 0, ×0,55 con 7 de 10); vueltas por
+    combinación según la persona más grave a la que sirve: 3 en 0, 2 a mitad de camino, 1 en su umbral. Toda persona
+    enfocada entra en la primera vuelta (después y con menos turnos si ya tiene algunas);
+  - posts de Apify (rescate diario, «Buscar ahora» y la recuperación de la P-21.17): las consultas de cargo se reparten
+    en proporción a 0,25 + gravedad, con un mínimo de 2 para quien va en 0 y 1 para los demás mientras alcance el
+    máximo de siempre; la más grave pide primero. Las consultas por región no cambian;
+  - al completar (reutilizar, rescatar con su comprobación de enlaces, posts) se atiende primero a la más grave.
+  El resumen privado (`buscar_ahora.perfiles`) guarda además, por persona: `gravedad`, `prioridad`,
+  `recibidas_al_empezar`, `umbral`, `dias_en_cero`, `dias_bajo`, `vueltas`, `busquedas` (páginas por fuente),
+  `consultas_posts` y `credito_usd` (parte estimada del crédito de sus consultas). El registro público dice solo
+  cuántos enfocados iban en 0. Si la gravedad no se puede leer, la pasada reparte como antes.
 - **Por cliente** (detalle del cliente): hoy sin lote → completa con sus perfiles primero; con lote → `enfoque=pedido`
   solo para sus perfiles bajo la meta. Los perfiles pedidos van en `panel_ajustes.busqueda_pedida`; nunca
   identificadores en las entradas del flujo ni en sus registros (v49).

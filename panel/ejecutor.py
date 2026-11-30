@@ -11,7 +11,7 @@ from buscador import registro
 from panel.afinidad import (AMPLIACIONES, MARCA_VENTANA_POST, MINIMO_POR_PERFIL, TOPE_POSTS_SIN_CONFIRMAR, edad_post,
                             evaluar, evaluar_ampliada, evaluar_post, ventana_post, post_ubicacion, tope_posts, umbrales_aviso, zonas_del_perfil)
 from panel.acciones import CLAVE_PEDIDA, ENFOQUE_COMPLETO, ENFOQUE_FALTANTES, ENFOQUE_PEDIDO
-from panel import contenido
+from panel import contenido, gravedad as grav
 from panel.modelos import Configuracion
 from pydantic import ValidationError
 from panel.repositorio import RepositorioSupabase, hoy, paginar, por_ids, recibidas_de
@@ -145,7 +145,7 @@ PESO_POCAS_FUENTES = 2
 PESO_SOLO_ESPANOL = 2
 
 
-def persona_de_busqueda(p, rid, nombres=None, corto=False):
+def persona_de_busqueda(p, rid, nombres=None, corto=False, gravedad=None):
     """Contrato v40: {familia, perfil, lugares, peso} de una persona para repartir las búsquedas. Peso = meta del día,
     ×2 si quedó corta (`perfiles_cortos`, P-11.3b: bajo min(meta, 10); la Comunidad, bajo min(meta, 5)) o es nueva y ×2 si ninguno de sus países
     tiene fuentes propias. Sus lugares incluyen
@@ -159,12 +159,18 @@ def persona_de_busqueda(p, rid, nombres=None, corto=False):
         peso *= PESO_POCAS_FUENTES
     if set(p.idiomas) == {"es"}:
         peso *= PESO_SOLO_ESPANOL
+    extra = {}
+    if gravedad:
+        # P-21.22: en la pasada enfocada, el peso de turnos crece con la gravedad (x1,25 en 0; x0,55 con 7 de 10;
+        # x0,25 en su umbral) y la persona tiene 1 a 3 vueltas (`gravedad.vueltas`): la más grave va primero y más hondo.
+        peso *= grav.factor_peso(gravedad)
+        extra = {"gravedad": gravedad["gravedad"], "prioridad": gravedad["prioridad"], "vueltas": gravedad["vueltas"]}
     # Lugares principales: donde vive (su primera fila) y las regiones de sus filas. Van primero cada día (17 nov: los
     # turnos de quien vive en Emiratos se iban en países sueltos de Europa y «remoto en Emiratos» nunca llegaba).
     primera = lugares_perfil(p.model_copy(update={"ubicaciones": p.filas[:1]}), nombres) if p.filas else {}
     principales = [k for k in lugares if (k in primera and k != "REMOTO_MUNDO") or k.startswith(("REMOTO_REGION_", "REGION_"))]
     return {"familia": rid, "perfil": str(p.id), "lugares": sorted(set(lugares) | set(codigos)), "peso": peso,
-            "corto": bool(corto), "principales": principales, "idiomas": list(p.idiomas)}
+            "corto": bool(corto), "principales": principales, "idiomas": list(p.idiomas), **extra}
 
 
 def consultas_espanol(cargo, raw, maximo=12):
@@ -209,7 +215,7 @@ SEGUNDOS_FALTANTES = {"verificacion": 240, "ubicacion": 150}
 RESERVA_REFUERZO = 60  # contrato v48: segundos de la comprobación que la primera pasada deja al refuerzo y al rescate
 
 
-def preparar(version, fecha, aprendidos=None, cortos=(), enfocar=None, huellas=None):
+def preparar(version, fecha, aprendidos=None, cortos=(), enfocar=None, huellas=None, gravedad=None):
     """`cortos` (contrato v37): ids de perfiles que en la última búsqueda quedaron cortos (`perfiles_cortos`; o no
     recibieron nada, como los nuevos). Sus lugares van primero en cada fuente y sus avisos reciben ficha primero.
     `enfocar` (contrato v45/v47, «Buscar ahora» para quien falta): ids de los perfiles que hoy no llegan a su meta. Solo
@@ -217,8 +223,10 @@ def preparar(version, fecha, aprendidos=None, cortos=(), enfocar=None, huellas=N
     (`MINUTOS_FALTANTES`). El mapa y los cargos son los de siempre: la clasificación y el lote del día no cambian.
     P-21.10: lo que se BUSCA sale solo de ellos. Un cargo sin ninguna persona enfocada queda `buscar: False` (clasifica
     pero ninguna fuente lo busca); en los demás, lugares, países y títulos en español salen solo de las enfocadas, y
-    quien solo acepta español no tiene turnos con títulos en inglés (`cobertura.de_personas`)."""
+    quien solo acepta español no tiene turnos con títulos en inglés (`cobertura.de_personas`).
+    P-21.22: `gravedad` ({perfil: `gravedad.calcular`}), solo con `enfocar`: reparte turnos y vueltas por gravedad."""
     cfg = validar_version(version)
+    gravedad = (gravedad or {}) if enfocar is not None else {}
     # Con `enfocar`, solo ellos van primero y piden 30 días (no los cortos de la última búsqueda que ya cumplen).
     enfocar = None if enfocar is None else {str(x) for x in enfocar}
     cortos = enfocar if enfocar is not None else {str(x) for x in cortos}
@@ -248,7 +256,7 @@ def preparar(version, fecha, aprendidos=None, cortos=(), enfocar=None, huellas=N
         rid = "cargo:" + str(c.id)
         for p in perfiles:  # contrato v40: cada persona con sus lugares y su peso
             if enfocar is None or str(p.id) in enfocar:
-                personas.append(persona_de_busqueda(p, rid, nombres, str(p.id) in cortos))
+                personas.append(persona_de_busqueda(p, rid, nombres, str(p.id) in cortos, gravedad.get(str(p.id))))
         for p in perfiles:
             if str(p.id) in cortos:
                 primero.setdefault(rid, set()).update(lugares_perfil(p, nombres))
@@ -325,8 +333,8 @@ def preparar(version, fecha, aprendidos=None, cortos=(), enfocar=None, huellas=N
 
 
 @contextmanager
-def activar(version, fecha, aprendidos=None, cortos=(), enfocar=None, huellas=None):
-    mapa, cfg, motor = preparar(version, fecha, aprendidos, cortos, enfocar, huellas)
+def activar(version, fecha, aprendidos=None, cortos=(), enfocar=None, huellas=None, gravedad=None):
+    mapa, cfg, motor = preparar(version, fecha, aprendidos, cortos, enfocar, huellas, gravedad)
     from buscador import cobertura, contrato
     cobertura.configurar_primero(motor.get("lugares_primero"))
     cobertura.configurar_personas(motor.get("personas_busqueda"))
@@ -450,11 +458,14 @@ class Completar:
     `ya_hoy` ({perfil: {vacantes}}): lo asignado en las pasadas anteriores de hoy (8:30, cada hora, «Buscar ahora»).
     Cuenta para la meta y para el techo: sin esto cada pasada volvía a completar desde cero (un perfil con meta 17
     quedaba con 17, 33, 49…)."""
-    def __init__(self, cfg, estrictas, filas, lote, ya_hoy=None, solo=None):
+    def __init__(self, cfg, estrictas, filas, lote, ya_hoy=None, solo=None, gravedad=None):
         comunidades = {c.id for c in cfg.clientes if c.comunidad}
         self.estrictas = estrictas
         # P-21.10: en «Buscar ahora», ids de las personas enfocadas; solo ellas se completan en esa pasada.
         self.solo = None if solo is None else {str(x) for x in solo}
+        # P-21.22: en la pasada enfocada se completa primero a la más grave (el techo del día y la comprobación de
+        # enlaces son compartidos: quien va primero los aprovecha). Sin gravedad, el orden de siempre.
+        self.gravedad = gravedad or {}
         self.ya_hoy = ya_hoy or {}  # P-21.5: para el tope diario de posts «sin confirmar» entre pasadas
         self.metas = {p.id: MINIMO_POR_PERFIL if p.cliente_id in comunidades
                       else max(MINIMO_POR_PERFIL, int(p.meta_diaria or 0)) for p in cfg.perfiles}
@@ -483,8 +494,14 @@ class Completar:
         return self.solo is None or str(p.id) in self.solo
 
     def bajos(self, cfg):
-        return [(c, p) for c in cfg.cargos if c.activo for p in cfg.perfiles_activos(str(c.id))
-                if self.falta(p) and self.toca(p)]
+        return self.ordenar([(c, p) for c in cfg.cargos if c.activo for p in cfg.perfiles_activos(str(c.id))
+                             if self.falta(p) and self.toca(p)])
+
+    def ordenar(self, pares):
+        """P-21.22: (cargo, perfil) de la más grave a la menos (orden estable); sin gravedad, igual."""
+        if not self.gravedad:
+            return pares
+        return sorted(pares, key=lambda cp: grav.clave_orden(self.gravedad, cp[1].id))
 
     def cabe(self, p, vacante_id):
         return self.estrictas.get(p.id, 0) < MINIMO_POR_PERFIL or vacante_id in self.usadas or self.libre > 0
@@ -725,7 +742,9 @@ def _rescatar(repo, cfg, fecha, completar, filas, fila, vacantes, operativos, re
     a_mirar = {(cargo.id, p.id): _comprobables(candidatas[(cargo.id, p.id)], completar.plazas_ampliadas(p) * POR_PLAZA)
                for cargo, p in bajos}
     por_comprobar, ya = [], set()
-    turnos = sorted(bajos, key=lambda cp: len(a_mirar[(cp[0].id, cp[1].id)]))
+    # P-21.22: en la pasada enfocada, primero la más grave (y después quien tiene menos candidatas).
+    turnos = sorted(bajos, key=lambda cp: (grav.clave_orden(completar.gravedad, cp[1].id) if completar.gravedad else 0,
+                                           len(a_mirar[(cp[0].id, cp[1].id)])))
     for i in range(max((completar.falta(p) * POR_PLAZA for _, p in bajos), default=0)):
         for cargo, p in turnos:
             lista = a_mirar[(cargo.id, p.id)]
@@ -784,8 +803,8 @@ def _posts(repo, cfg, fecha, estrictas, filas, fila, operativos, recibidas, comp
     confirmar»."""
     from buscador import contrato, vacante as vacante_mod
     tope = completar.objetivo_posts
-    bajos = [(c, p) for c in cfg.cargos if c.activo for p in cfg.perfiles_activos(str(c.id))
-             if estrictas.get(p.id, 0) < tope(p) and completar.toca(p)]
+    bajos = completar.ordenar([(c, p) for c in cfg.cargos if c.activo for p in cfg.perfiles_activos(str(c.id))
+                               if estrictas.get(p.id, 0) < tope(p) and completar.toca(p)])
     if not bajos:
         return 0
     # P-21.17 (antes P-21.2: los vistos en `DIAS_POSTS` días): cada persona recibe los posts publicados dentro de su
@@ -857,10 +876,14 @@ def _sumar_busquedas(anteriores, nuevas):
     return salida
 
 
-def _informe_foco(cfg, enfocar, filas, ya_hoy, vacantes, nuevas, operativos, fecha):
+def _informe_foco(cfg, enfocar, filas, ya_hoy, vacantes, nuevas, operativos, fecha, gravedad=None, esfuerzo=None):
     """P-21.10: por persona enfocada de «Buscar ahora», cuántas vacantes nuevas de esta pasada le sirven (su cargo y
     sus filtros: `grado` y `evaluar`), cuántas se le asignaron en esta pasada y cuántas tiene hoy, con su meta. Va solo
-    al resumen privado de Supabase (lleva identificadores de perfiles); al registro público, solo las sumas."""
+    al resumen privado de Supabase (lleva identificadores de perfiles); al registro público, solo las sumas.
+    P-21.22: además su gravedad (y con qué se calculó) y el esfuerzo dedicado en esta pasada: páginas buscadas por
+    fuente (`busquedas`), consultas de posts que fueron por ella y el crédito estimado de Apify de esas consultas
+    (`esfuerzo` = {"busquedas": {perfil: {fuente: n}}, "posts": {perfil: {consultas, usd}}})."""
+    gravedad, esfuerzo = gravedad or {}, esfuerzo or {}
     nuevas_v = [v for v in vacantes or [] if v.get("id") in (nuevas or set()) and v.get("tipo") != "post"
                 and v.get("titulo")]
     ya_hoy = ya_hoy or {}
@@ -876,6 +899,14 @@ def _informe_foco(cfg, enfocar, filas, ya_hoy, vacantes, nuevas, operativos, fec
         suyas = {f["vacante_id"] for f in filas if f["perfil_id"] == pid}
         perfiles[pid] = {"nuevas": sirven, "asignadas": len(suyas - antes), "hoy": len(suyas | antes),
                          "meta": int(p.meta_diaria or 0)}
+        if pid in gravedad:
+            g = gravedad[pid]
+            posts = (esfuerzo.get("posts") or {}).get(pid) or {}
+            perfiles[pid].update(
+                gravedad=g["gravedad"], prioridad=g["prioridad"], recibidas_al_empezar=g["hoy"], umbral=g["umbral"],
+                dias_en_cero=g["dias_en_cero"], dias_bajo=g["dias_bajo"], vueltas=g["vueltas"],
+                busquedas=dict((esfuerzo.get("busquedas") or {}).get(pid) or {}),
+                consultas_posts=int(posts.get("consultas") or 0), credito_usd=round(float(posts.get("usd") or 0), 4))
     otras = sum(1 for f in filas if f["perfil_id"] not in enfocar
                 and f["vacante_id"] not in set(ya_hoy.get(f["perfil_id"], ())))
     return {"perfiles": perfiles, "otras_asignadas": otras}
@@ -884,7 +915,9 @@ def _informe_foco(cfg, enfocar, filas, ya_hoy, vacantes, nuevas, operativos, fec
 def linea_foco(foco):
     """Sumas del informe de «Buscar ahora» para el registro público (sin identificadores)."""
     perfiles = list(foco["perfiles"].values())
-    return (f"Buscar ahora: {len(perfiles)} perfiles enfocados; {sum(x['nuevas'] for x in perfiles)} vacantes "
+    en_cero = sum(1 for x in perfiles if x.get("gravedad") == 1)
+    return (f"Buscar ahora: {len(perfiles)} perfiles enfocados ({en_cero} en 0, primero); "
+            f"{sum(x['nuevas'] for x in perfiles)} vacantes "
             f"nuevas les sirven; {sum(x['asignadas'] for x in perfiles)} asignadas a ellos en esta pasada; "
             f"{sum(x['hoy'] >= x['meta'] for x in perfiles)} ya llegan a su meta; "
             f"{foco['otras_asignadas']} asignadas a otros (solo Comunidad)")
@@ -892,7 +925,7 @@ def linea_foco(foco):
 
 def registrar(repo, version, fecha, reporte=None, reglas_info=None, vacantes=None, cache_enlaces=None,
               limites_rescate=(MAX_COMPROBAR_RESCATE, SEGUNDOS_RESCATE), revision_lote=None,
-              limites_pendientes=LIMITES_PENDIENTES, enfocar=None, nuevas=None):
+              limites_pendientes=LIMITES_PENDIENTES, enfocar=None, nuevas=None, gravedad=None):
     """Reconstruible desde la selección confirmada, incluso tras perder el proceso anterior.
     Contrato v43: asigna con la versión confirmada más nueva (aunque la búsqueda empezara con otra); una vacante del
     lote llega también a perfiles de otros cargos que la aceptan; Comunidad recibe después de los clientes reales,
@@ -901,8 +934,10 @@ def registrar(repo, version, fecha, reporte=None, reglas_info=None, vacantes=Non
     P-21.10: `enfocar` (ids, «Buscar ahora»): en esta pasada solo esas personas reciben algo nuevo (del lote, al
     reutilizar, al rescatar y en posts); quien ya cumple sigue recibiendo en las demás pasadas del día. La Comunidad
     sigue recibiendo lo que sobra del lote, como siempre. `nuevas` (ids de la bodega que trajo esta pasada) alimenta
-    el informe por persona (`resumen.buscar_ahora`)."""
+    el informe por persona (`resumen.buscar_ahora`). P-21.22: `gravedad` ({perfil: `gravedad.calcular`}) ordena a
+    quién se completa primero en la pasada enfocada."""
     enfocar = None if enfocar is None else {str(x) for x in enfocar}
+    gravedad = (gravedad or {}) if enfocar is not None else {}
     version = vigente(repo, version, fecha)
     ejecucion = iniciar(repo, version, fecha)
     cfg = validar_version(version)
@@ -1020,7 +1055,8 @@ def registrar(repo, version, fecha, reporte=None, reglas_info=None, vacantes=Non
             estrictas[p.id] = estrictas.get(p.id, 0) + 1
             filas.append(fila(row, p, cargo_id, match["pruebas"], [{"ampliacion": nivel}]))
     reutilizadas = posts = rescatadas = 0
-    completar = Completar(cfg, estrictas, filas, [r["vacante_id"] for r in seleccionadas], ya_hoy, solo=enfocar)
+    completar = Completar(cfg, estrictas, filas, [r["vacante_id"] for r in seleccionadas], ya_hoy, solo=enfocar,
+                          gravedad=gravedad)
     if ya_hoy is None:
         completar.metas = dict.fromkeys(completar.metas, MINIMO_POR_PERFIL)
     if recibidas is not None:
@@ -1070,7 +1106,9 @@ def registrar(repo, version, fecha, reporte=None, reglas_info=None, vacantes=Non
     foco = None
     if enfocar is not None:
         try:  # P-21.10: informe por persona de «Buscar ahora» (privado) y sus sumas en el registro
-            foco = _informe_foco(cfg, enfocar, filas, ya_hoy, vacantes, nuevas, operativos, fecha)
+            foco = _informe_foco(cfg, enfocar, filas, ya_hoy, vacantes, nuevas, operativos, fecha, gravedad,
+                                 {"busquedas": (reporte or {}).get("busquedas_por_perfil"),
+                                  "posts": (reporte or {}).get("posts_por_perfil")})
             bodega.etapa(linea_foco(foco))
         except Exception as e:  # noqa: BLE001 — el informe es una ayuda; nunca impide registrar lo del día
             registro.aviso("ejecutor:informe-foco", e)
@@ -1165,6 +1203,14 @@ def correr(salida, modo="diario", prueba=False, repo=None, enfoque=ENFOQUE_COMPL
         except Exception as e:  # noqa: BLE001 — sin el pedido, la búsqueda completa de siempre
             registro.aviso("ejecutor:pedido", e)
             enfocar, primero = None, set()
+    gravedad = {}
+    if enfocar:
+        # P-21.22: gravedad de cada persona enfocada (faltantes, segunda del Reloj o pedido): ordena y reparte el esfuerzo.
+        gravedad = grav.calcular(repo, version, fecha, enfocar)
+        if gravedad:
+            bodega.etapa(f"Primero los más graves: {sum(1 for g in gravedad.values() if g['gravedad'] == 1)} en 0 "
+                         f"de {len(gravedad)} enfocados (P-21.22)")
+    con_gravedad = {"gravedad": gravedad} if gravedad else {}  # sin gravedad, las llamadas de siempre
     ejecucion = iniciar(repo, version, fecha)
     reglas_info, reglas = {}, []
     if hasattr(repo, "decisiones_ubicacion"):
@@ -1181,7 +1227,8 @@ def correr(salida, modo="diario", prueba=False, repo=None, enfoque=ENFOQUE_COMPL
         # siguiente pasada horaria también arma lote para lo que falte (excepción a «la captura horaria no entrega»).
         lote_de = (ejecucion.get("resumen") or {}).get("revision_del_lote")
         arma_lote = modo == "incremental" and lote_de is not None and lote_de != version["revision"]
-        with activar(version, fecha, aprendidos, perfiles_cortos(repo, version, fecha) | primero, enfocar, huellas):
+        with activar(version, fecha, aprendidos, perfiles_cortos(repo, version, fecha) | primero, enfocar, huellas,
+                     **con_gravedad):
             if arma_lote:
                 bodega._config_operativa["completar_lote"] = True
             if hasattr(repo, "decisiones_ubicacion"):
@@ -1198,6 +1245,7 @@ def correr(salida, modo="diario", prueba=False, repo=None, enfoque=ENFOQUE_COMPL
             reporte = bodega.correr(salida, modo=modo, hoy=fecha)
             from buscador import cobertura
             busquedas = cobertura.busquedas_por_persona()  # contrato v40, solo en el resumen privado de Supabase
+            posts_por_perfil = cobertura.posts_por_persona()  # P-21.22: consultas de posts y crédito por persona
             bodega.etapa("Registrar asignaciones por perfil")
             if reglas:
                 try:
@@ -1208,14 +1256,16 @@ def correr(salida, modo="diario", prueba=False, repo=None, enfoque=ENFOQUE_COMPL
             # Contrato v36: la bodega completa de la noche, para completar a cada persona hasta su meta (v49).
             trabajo = Path(salida) / "trabajo"
             vacantes = bodega._leer_json(trabajo / "bodega.json.gz", [])
-            aporte_apify = registrar(repo, version, fecha, dict(reporte or {}, busquedas_por_perfil=busquedas),
+            aporte_apify = registrar(repo, version, fecha, dict(reporte or {}, busquedas_por_perfil=busquedas,
+                                                                posts_por_perfil=posts_por_perfil),
                       reglas_info, vacantes=vacantes,
                       cache_enlaces=bodega._leer_json(trabajo / "verificacion_enlaces.json", {}),
                       limites_rescate=(30, 60) if modo == "incremental" else (MAX_COMPROBAR_RESCATE, SEGUNDOS_RESCATE),
                       limites_pendientes=(0, 0) if modo == "incremental" else LIMITES_PENDIENTES,
                       revision_lote=version["revision"] if modo != "incremental" or arma_lote else None,
                       enfocar=enfocar or None,
-                      nuevas={v.get("id") for v in vacantes} - ids_previas if enfocar else None)
+                      nuevas={v.get("id") for v in vacantes} - ids_previas if enfocar else None,
+                      **con_gravedad)
             if aporte_apify:
                 try:  # 8.2: acumulado del mes en trabajo/apify_medicion.json; en el registro público, solo totales
                     from buscador import medicion_apify
