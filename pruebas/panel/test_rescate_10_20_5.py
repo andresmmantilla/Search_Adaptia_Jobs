@@ -3,13 +3,27 @@ gratuito, Apify, posts) llega también a quien recibe 5–9 sin llegar a su meta
 (ampliadas, 7.A) y la Comunidad sigue priorizando con 5 (`comunidad_bajo`, opción A de la 11.3b). Perfiles ficticios."""
 import pytest
 
-from buscador import entrega
+from buscador import entrega, familias, refuerzo
 from panel import afinidad, ejecutor
-from panel.repositorio import hoy
+from panel.repositorio import configuracion_demo, hoy
 
-from pruebas.panel.test_prioridad_meta_11_3b import cfg_un_perfil, presencial  # noqa: F401 — fixtures
 from pruebas.panel.test_control import SIN_DATO, _elegir, _oferta
-from pruebas.panel.test_umbrales_11_3 import _ofertas, _rescate, cfg  # noqa: F401 — fixture
+from pruebas.panel.test_umbrales_11_3 import _ofertas, _rescate
+
+
+@pytest.fixture
+def cfg():
+    c = configuracion_demo()
+    for p in c["perfiles"][1:3]:
+        p["activo"] = False  # un solo perfil en Product Designer
+    return c
+
+
+@pytest.fixture
+def presencial(cfg):
+    cfg["perfiles"][0].update(meta_diaria=10, aceptar_experiencia_sin_dato=True, aceptar_ingles_sin_dato=True,
+                              ubicaciones=[{"paises": ["CO"], "ciudades": ["Bogotá"], "modalidades": ["presencial"]}])
+    return cfg
 
 
 @pytest.fixture
@@ -51,7 +65,6 @@ def test_en_cero_usa_el_umbral_de_cada_persona(cfg, rescate_10):
     """Quien no tiene ninguna va primero en los posts aunque su meta (7) sea menor que 10."""
     cfg["perfiles"][0]["meta_diaria"] = 7
     with ejecutor.activar({"configuracion": cfg}, hoy()):
-        from buscador import familias, refuerzo
         _, stats, _ = refuerzo.rescate_posts([], {}, hoy(), entrega.config(), familias.mapa(),
                                              lambda c, f, e: ([], [], {}), lambda a, b: a + b)
     assert stats["perfiles_en_cero"] == stats["perfiles_con_deficit"] >= 1
@@ -62,9 +75,12 @@ def test_la_comunidad_sigue_con_5(rescate_10):
     assert afinidad.umbral_aviso({"meta_diaria": 3}, comunidad=True) == 3
 
 
-def test_las_ampliadas_siguen_hasta_5(presencial, rescate_10):  # noqa: F811
+def test_las_ampliadas_siguen_hasta_5(presencial, rescate_10):
     remotas = [(10 + n, ("Remote - Colombia", True)) for n in range(8)]
-    ofertas = [_oferta("Product Designer", n, SIN_DATO, ubicacion=u, remoto=r)
-               for n, (u, r) in [*((n, ("Bogotá, Colombia", None)) for n in range(6)), *remotas]]
-    elegidas, _ = _elegir(presencial, ofertas)
-    assert sum(1 for v, _ in elegidas if v.get("_ampliacion")) == 0  # con 6 no se amplía aunque el rescate sea 10
+
+    def ampliadas(en_su_ciudad):
+        ofertas = [_oferta("Product Designer", n, SIN_DATO, ubicacion=u, remoto=r)
+                   for n, (u, r) in [*((n, ("Bogotá, Colombia", None)) for n in range(en_su_ciudad)), *remotas]]
+        elegidas, _ = _elegir(presencial, ofertas)
+        return sum(1 for v, _ in elegidas if v.get("_ampliacion"))
+    assert ampliadas(6) == 0 and ampliadas(3) == 2  # completa hasta 5 aunque el rescate sea 10
