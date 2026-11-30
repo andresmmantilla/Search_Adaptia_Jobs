@@ -253,18 +253,18 @@ def test_opciones_de_la_config_reparten_el_dia_gratis_y_con_starter():
     assert region == {"maximo": 70, "por_consulta": 20, "minimo_por_consulta": 5}
     assert cargo == {"maximo": cfg["posts_rescate"], "minimo_por_consulta": 5}
     consultas = [r["consulta"] for r in cfg["posts_region"]]
+    class Cliente(ClientePosts):
+        def post_json(self, url, cuerpo, headers=None, timeout=None):
+            self.cuerpos = [*getattr(self, "cuerpos", []), cuerpo]
+            return super().post_json(url, cuerpo, headers, timeout)
     for diario, cargo_corre in ((0.16, False), (0.61, True)):
         control = apify.Presupuesto({}, _dia(1), mensual=19, corrida=3, diario=diario)
-        cuerpos = []
-
-        class Cliente(ClientePosts):
-            def post_json(self, url, cuerpo, headers=None, timeout=None):
-                cuerpos.append(cuerpo)
-                return super().post_json(url, cuerpo, headers, timeout)
-        pa.buscar_posts(Cliente([]), ACTOR, consultas, VALIDAS, _dia(1), token="t", control_gasto=control, **region)
-        pa.buscar_posts(Cliente([]), ACTOR, [f"c{i}" for i in range(12)], VALIDAS, _dia(1), token="t",
+        de_region, de_cargo = Cliente([]), Cliente([])
+        pa.buscar_posts(de_region, ACTOR, consultas, VALIDAS, _dia(1), token="t", control_gasto=control, **region)
+        pa.buscar_posts(de_cargo, ACTOR, [f"c{i}" for i in range(12)], VALIDAS, _dia(1), token="t",
                         control_gasto=control, **cargo)
-        assert len(cuerpos[0]["searchQueries"]) == 6 and (len(cuerpos) == 2) == cargo_corre
+        assert len(de_region.cuerpos[0]["searchQueries"]) == 6
+        assert bool(getattr(de_cargo, "cuerpos", [])) == cargo_corre
 
 
 def test_una_segunda_pasada_del_dia_no_corre_la_region_por_migajas():
