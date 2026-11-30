@@ -212,3 +212,18 @@ def test_semillas_hispanas_bien_formadas():
         assert r["empresa"] and r["sistema"] in ats.SISTEMAS
         if r["sistema"] in ats._EN_HOST:
             assert ats._EN_HOST[r["sistema"]].fullmatch(r["slug"]), r
+
+
+def test_semillas_p21_6_latam_sin_repetir():
+    """P-21.6: tableros de empresas de LATAM con avisos en español (sondeados el 30 nov), en sistemas ya soportados."""
+    with open(ats.RUTA, encoding="utf-8") as f:
+        filas = list(csv.DictReader(f))
+    claves = [(r["sistema"], r["slug"]) for r in filas]
+    assert len(claves) == len(set(claves))
+    nuevas = {(r["sistema"], r["slug"]) for r in filas if r["origen"] == "semilla hispana (P-21.6)"}
+    assert nuevas == {("teamtailor", "covalto"), ("teamtailor", "draftea"), ("teamtailor", "fracttal"),
+                      ("lever", "minders"), ("teamtailor", "periferiait"), ("greenhouse", "spin"),
+                      ("teamtailor", "tenpo")}
+    for sistema, slug in nuevas:
+        assert sistema in ats.SISTEMAS
+        assert sistema not in ats._EN_HOST or ats._EN_HOST[sistema].fullmatch(slug)
