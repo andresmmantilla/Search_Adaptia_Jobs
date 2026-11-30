@@ -37,6 +37,8 @@ CONTRATA = re.compile(r"\b(hiring|we.?re hiring|we are hiring|now hiring|join ou
 # ni quien ofrece sus servicios («¿tu empresa busca un…?»).
 _OBJETO_EMPLEO = (r"(?:un |una )?(?:nuevo |nueva |nuevos |nuevas )?(?:empleo|trabajo|oportunidad|oportunidades|reto|"
                   r"retos|desafio|desafios|rol|puesto|posicion|cargo|vacante)")
+_PALABRAS_CURSO = (r"webinar|bootcamp|curso|course|masterclass|taller|workshop|mentoria|mentorship|"
+                   r"certificacion gratuita|free certification|meetup|conferencia|charla|evento")
 RUIDO = re.compile(r"\b(open ?to ?work|opentowork|"
                    rf"(?:busco|busca|estoy buscando|me encuentro buscando|(?:me encuentro|estoy) en busqueda"
                    rf"(?: activa)?(?: de)?) {_OBJETO_EMPLEO}|"
@@ -48,34 +50,34 @@ RUIDO = re.compile(r"\b(open ?to ?work|opentowork|"
                    r"i.?m looking for (?:a new|my next|new opportunities|a job|work)|looking for my next|"
                    r"i.?m (?:currently )?(?:open|available) (?:to|for) (?:new )?(?:opportunities|roles|work)|"
                    r"seeking (?:a new|my next|new) (?:role|opportunit)|"
-                   r"webinar|bootcamp|curso|course|masterclass|taller|workshop|mentoria|"
-                   r"mentorship|certificacion gratuita|free certification|meetup|conferencia|charla|evento)\b")
-# P-21.3: una oferta de verdad que la empresa anuncia con todas las letras (no en un hashtag). Con ella, el texto puede
-# nombrar de paso un curso o una mentoría («mentoría técnica», «cursos pagos» como beneficio), llevar #opentowork para
-# llegar a quien busca, o hablarle al lector («si te encuentras en búsqueda de empleo, postula»): medido en posts
-# reales del 29 nov, así se perdían ofertas. Solo vale lo que viene DESPUÉS del anuncio (beneficios, hashtags del final,
-# la invitación a postular): un curso o una mentoría que abre el post sigue fuera. Quien busca empleo en primera persona
-# sigue fuera siempre.
-_OFERTA_CLARA = re.compile(r"(?<!#)\b(we.?re hiring|we are hiring|is hiring|now hiring|estamos contratando|"
-                           r"buscamos (?:a |un |una |un/a )?|estamos buscando (?:a |un |una |un/a )?|"
-                           r"(?:esta|estan|se encuentra) buscando (?:a |un |una |un/a )|(?<!se )(?<!no )busca (?:a |un |una |un/a )|"
-                           r"nueva vacante|vacante (?:abierta|disponible)|oportunidad laboral|"
-                           r"new (?:remote )?(?:role|position|opening)|is looking for an?|needs an?)\b")
-_RUIDO_DE_PASO = re.compile(r"(?:webinar|bootcamp|curso|course|masterclass|taller|workshop|mentoria|mentorship|"
-                            r"certificacion gratuita|free certification|meetup|conferencia|charla|evento)$")
+                   rf"{_PALABRAS_CURSO})\b")
+# P-21.3: una empresa que contrata, dicho con todas las letras y fuera de un hashtag («buscamos», «estamos
+# contratando», «is hiring»…; no «oportunidad laboral», «new role» ni «está buscando», que también dice quien busca
+# empleo). Con ella, lo que viene DESPUÉS y es de paso no descarta el post: un curso o una mentoría como beneficio, un
+# hashtag (#opentowork, para llegar a quien busca) o «si te encuentras en búsqueda de empleo, postula». Medido en posts
+# reales del 29 nov: así se perdían ofertas. Siguen fuera quien busca empleo en primera persona, el curso o evento que
+# abre el post y el que invita a inscribirse.
+_OFERTA_CLARA = re.compile(r"(?<!#)\b(we.?re hiring|we are hiring|is hiring|now hiring|estamos contratando|buscamos|"
+                           r"estamos buscando|nueva vacante|vacante (?:abierta|disponible))\b")
+_CURSO = re.compile(rf"(?:{_PALABRAS_CURSO})$")
+_INSCRIBIRSE = re.compile(r"\b(inscribete|inscribirte|inscripcion|inscripciones|registrate|registrarte|cupos|"
+                          r"unete a nuestro|gratis|gratuit[oa]s?|free|sign up|register|enroll)\b")
 _AL_LECTOR = re.compile(r"(?:\bsi (?:te encuentras|estas|esta|conoces a alguien)|\bif you(?: re| are)) $")
+
+
+def _de_paso(t, m):
+    """¿La coincidencia `m` de `RUIDO` es algo que una oferta nombra de paso (P-21.3)?"""
+    hashtag = t[m.start() - 1:m.start()] == "#"
+    beneficio = bool(_CURSO.search(m.group(0))) and not _INSCRIBIRSE.search(t)
+    al_lector = bool(_AL_LECTOR.search(t[max(0, m.start() - 30):m.start()]))
+    return hashtag or beneficio or al_lector
 
 
 def es_ruido(t):
     """¿El texto normalizado es de alguien que busca empleo, un curso o un evento? (`RUIDO`, salvo lo que una oferta
-    clara nombra de paso: P-21.3)."""
+    clara nombra de paso después de anunciarse: P-21.3)."""
     clara = _OFERTA_CLARA.search(t)
-    for m in RUIDO.finditer(t):
-        if clara and clara.start() < m.start() and (t[m.start() - 1:m.start()] == "#" or _RUIDO_DE_PASO.search(m.group(0))
-                      or _AL_LECTOR.search(t[max(0, m.start() - 30):m.start()])):
-            continue
-        return True
-    return False
+    return any(not (clara and clara.start() < m.start() and _de_paso(t, m)) for m in RUIDO.finditer(t))
 
 
 # Contrato v11: avisos de «base de datos» o a futuro no son vacantes abiertas.
@@ -272,9 +274,9 @@ _NOMBRE = r"((?:[A-Z0-9][\w&.'’-]*)(?: (?:de |& )?[A-Z0-9][\w&.'’-]*){0,3})"
 _EMPRESA_TEXTO = [re.compile(p) for p in (
     rf"\b{_NOMBRE} (?:est[aá] buscando|busca|is hiring|is looking for)\b",
     rf"\b(?:[Ee]n|[Aa]t) {_NOMBRE} (?:estamos|buscamos|seguimos|queremos|tenemos|we.?re|we are)\b",
-    # P-21.3: «En Acme te estamos buscando», «En Acme nos encontramos en búsqueda de…», «our team at Acme!».
-    rf"\b[Ee]n {_NOMBRE},? (?:te estamos|nos encontramos|est[aá]n buscando)\b",
-    rf"\b(?:[Tt]eam|[Ee]quipo) (?:at|en) {_NOMBRE}(?=\s*[!.,:;\n]|\s+(?:is|are|we|estamos|buscamos)\b)",
+    # P-21.3: «En Acme te estamos buscando», «our team at Acme!» (nunca una ciudad: `_SIN_CIUDAD`).
+    rf"\b[Ee]n {_NOMBRE},? te estamos buscando\b",
+    rf"\b[Tt]eam at {_NOMBRE}(?=\s*[!.,:;\n]|\s+(?:is|are|we)\b)",
     rf"\b[Nn]ueva vacante en {_NOMBRE}",
     rf"\b(?:unirse|sumarse|unirte|sumarte|[uú]nete|s[uú]mate) (?:al|a nuestro) equipo (?:de \w+ )?de {_NOMBRE}",
 )]
@@ -282,7 +284,12 @@ _NO_EMPRESA = {"hola", "mi", "mis", "nuestro", "nuestra", "nuestros", "nuestras"
                "compania", "importante", "reconocida", "una", "un", "la", "el", "los", "las", "este", "esta", "estamos",
                "buscamos", "linkedin", "latam", "remoto", "remote", "quien", "ella", "red", "equipo", "atencion",
                "oportunidad", "vacante", "nueva", "nuevo", "we", "our", "the", "a", "an", "my", "company", "client",
-               "startup", "team", "hiring", "tu", "su", "si", "que", "and", "y"}
+               "startup", "team", "hiring", "tu", "su", "si", "que", "and", "y",
+               # P-21.3: áreas y meses no son empresas («En Marketing te estamos buscando»)
+               "marketing", "ventas", "tecnologia", "recursos", "finanzas", "operaciones", "producto", "diseno",
+               "enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre",
+               "noviembre", "diciembre"}
+_SIN_CIUDAD = {_EMPRESA_TEXTO[2], _EMPRESA_TEXTO[3]}  # P-21.3: «En Medellín te estamos buscando» no es una empresa
 
 
 def empresa_en_texto(texto):
@@ -295,7 +302,8 @@ def empresa_en_texto(texto):
             nombre = " ".join(palabras)
             primera = normalizar.texto(palabras[0]) if palabras else ""
             if (1 < len(nombre) <= 40 and primera not in _NO_EMPRESA
-                    and not paises.paises_en_texto(normalizar.texto(nombre))):
+                    and not paises.paises_en_texto(normalizar.texto(nombre))
+                    and not (patron in _SIN_CIUDAD and paises._pais_de_nombre(normalizar.texto(nombre)))):
                 return nombre
     return ""
 
@@ -337,7 +345,8 @@ _ANUNCIA = re.compile(r"\b(hiring|looking for|open (?:role|position)|job opening
                       r"(?<!a )cargo|rol|role|position|join our team|join us|seeking|necesitamos|solicitamos|"
                       r"unete|sumate)\b")
 VENTANA_CARGO = 100  # letras tras la palabra que anuncia, sin pasar a la línea siguiente
-_NIVEL_INICIAL = re.compile(r"(?:(?:senior|sr|junior|jr|semi ?senior|ssr|mid|lead|trainee|intern)\.? )*")
+_NIVELES = r"senior|sr|junior|jr|semi ?senior|ssr|mid|lead|trainee|intern"
+_NIVEL_INICIAL = re.compile(rf"(?:(?:{_NIVELES})\.? )*")
 
 
 def _forma_flexible(palabra):
@@ -347,7 +356,7 @@ def _forma_flexible(palabra):
     cortas («de», «ux», «qa») y las que no son solo letras («ux/ui») quedan tal cual."""
     if len(palabra) < 3 or not palabra.isalpha():
         return re.escape(palabra)
-    if palabra.endswith("o"):
+    if palabra.endswith(("ero", "ivo", "ico", "ario", "logo")):  # oficios de persona; no «diseño» ni «desarrollo»
         base = re.escape(palabra[:-1]) + r"[oa]s?"           # ejecutivo → ejecutivos, ejecutiva(s)
     elif palabra.endswith("or"):
         base = re.escape(palabra) + r"(?:as?|es)?"           # disenador → disenadora(s), disenadores
@@ -413,7 +422,7 @@ def _cargo_y_posicion(texto, familias_validas):
     if mejor is None:
         return "", -1
     (inicio, _, _), crudo = mejor
-    nivel = re.search(r"\b(senior|sr|junior|jr|semi ?senior|ssr|lead|trainee|intern)\s+$", t[:inicio])
+    nivel = re.search(rf"\b({_NIVELES})\s+$", t[:inicio])
     titulo = " ".join(w if w.isupper() or "/" in w else w[:1].upper() + w[1:] for w in crudo.split())
     return ((nivel.group(1).title() + " " + titulo) if nivel else titulo), inicio
 
