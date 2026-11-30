@@ -359,3 +359,16 @@ def test_posts_embudo_por_perfil_y_por_dia():
     de.lista_blanca(salida)
     md = de.resumen_md(salida)
     assert "Posts de LinkedIn (P-21.1)" in md and "Acme" not in json.dumps(salida) + md
+
+
+def test_post_apto_para_quien_ya_esta_en_su_tope_no_cuenta_como_sin_asignar():
+    """P-21.5: en la medición 46478532616, P10 y la Comunidad (ya en su tope) salían con posts «sin asignar»; el
+    panel no se los da a propósito. Ahora van a «en su tope» y «sin asignar» es solo lo que se pierde."""
+    cfg = _cfg()
+    posts = de.posts_recientes(de.leer_posts(Pedir({"catalogo_vacantes": [{**_post(), "datos->>tipo": "post"}]}),
+                                             FECHA), FECHA)
+    raw, p = _datos(cfg)["cargos"][str(cfg.perfiles[0].cargo_id)], cfg.perfiles[0]
+    bajo = de.embudo_posts(posts, raw, p, FECHA, set(), set(), bajo_tope=True)
+    en_tope = de.embudo_posts(posts, raw, p, FECHA, set(), set(), bajo_tope=False)
+    assert (bajo["post_apto"], bajo["post_sin_asignar"], bajo["post_en_su_tope"]) == (1, 1, 0)
+    assert (en_tope["post_apto"], en_tope["post_sin_asignar"], en_tope["post_en_su_tope"]) == (1, 0, 1)

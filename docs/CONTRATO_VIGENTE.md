@@ -243,8 +243,9 @@ título al cargo · *Comunidad* = el cliente que es el grupo de WhatsApp.
   la bodega (cargo, ubicación e idioma; 2 por empresa; enlace de 24 h) → ampliación como último recurso y **solo hasta 5**
   (`remota_cercana`, `empresa_4`; también al reutilizar y al rescatar: de 5 a la meta solo entra lo que cumple el
   perfil, decisión de Oscar 27 nov) → posts. La Comunidad se queda en el mínimo de 5; los posts completan hasta
-  min(su meta, `cobertura.posts_hasta` = 10), nunca menos de 5, y de 5 en adelante con el techo del día como lo demás
-  (P-20.2, Oscar 29 nov; antes, 5) (v11, v27, v36, v49).
+  min(su meta, `cobertura.posts_hasta` = 10), nunca menos de 5 (P-20.2, Oscar 29 nov; antes, 5); el techo del día no
+  frena los posts: ya están pagados, no se comprueban ni ocupan cupo (P-21.5, Oscar 30 nov: «todo post apto para quien
+  va corto se le asigna») (v11, v27, v36, v49).
 - **Las ampliadas van marcadas:** `remota_cercana` da a un perfil sin «remoto» (presencial o híbrido) las remotas que
   su primera fila (donde vive) aceptaría: abiertas a uno de sus países, mundiales o por su franja horaria; nunca una
   cerrada a otros países. El panel las marca «Ampliada: …» en la lista de Vacantes y en la ficha; el WhatsApp las

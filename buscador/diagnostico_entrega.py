@@ -110,8 +110,10 @@ CAMINOS = ("lote", "lote_ampliada", "rescate", "reutilizada", "post", "sirve")
 # Por post: en el catálogo (14 días) → activo → entregable al releerlo del catálogo (`contrato.entregable_post`) →
 # reciente (los `DIAS_POSTS` que mira el panel). Por par perfil-post reciente y entregable: cargo (`grado` con
 # cercanos) → apto (`evaluar_post`) → ya recibido otro día / asignado hoy / sin asignar (lo que se pierde).
+# P-21.5: «en su tope» = apto y nuevo para alguien que ya llegó a su tope de posts (bien no asignado); «sin asignar»
+# queda solo para quien seguía bajo su tope (lo que de verdad se pierde).
 PASOS_POST = ("post_cargo", "post_apto", "post_tolerado", "post_recibido_antes", "post_asignado_hoy",
-              "post_sin_asignar", "post_error")
+              "post_en_su_tope", "post_sin_asignar", "post_error")
 ESTADOS_POST = ("en_catalogo", "activos", "entregables", "asignaciones", "perfiles_con_post")
 # Por qué un post del catálogo ya no es entregable al releerlo (textos fijos de `contrato.entregable_post`).
 NO_ENTREGABLE = {"sin cargo o empresa": "sin_cargo_o_empresa", "post demasiado corto": "post_corto",
@@ -237,20 +239,21 @@ def posts_recientes(posts, fecha):
     return [v for v in posts if v["_activo"] and v["_observado"] >= desde and not v["_no_entregable"]]
 
 
-def embudo_posts(recientes, raw, p, fecha, recibidas_antes, asignadas_hoy):
-    """P-21.1: los pasos de `PASOS_POST` para el perfil `p` con la regla de `panel.ejecutor._posts`. «sin asignar» es
-    el máximo posible: no aplica el tope diario de «sin confirmar», el techo ni lo que le falta a la persona (mirar
-    `post_bajo_tope`). Un post que hace fallar la regla no cuenta (nunca tumba la medición)."""
+def embudo_posts(recientes, raw, p, fecha, recibidas_antes, asignadas_hoy, bajo_tope=True):
+    """P-21.1: los pasos de `PASOS_POST` para el perfil `p` con la regla de `panel.ejecutor._posts`. P-21.5: si la
+    persona ya llegó a su tope de posts (`bajo_tope` falso), lo apto y nuevo va a «en su tope» (bien no asignado), no
+    a «sin asignar». «sin asignar» no aplica el tope diario de «sin confirmar» ni cuántos le faltaban.
+    Un post que hace fallar la regla no cuenta (nunca tumba la medición)."""
     n = Counter()
     for v in recientes:
         try:
-            _paso_post(n, v, raw, p, fecha, recibidas_antes, asignadas_hoy)
+            _paso_post(n, v, raw, p, fecha, recibidas_antes, asignadas_hoy, bajo_tope)
         except Exception:  # noqa: BLE001 - un post raro no tumba el diagnóstico
             n["post_error"] += 1
     return {k: n.get(k, 0) for k in PASOS_POST}
 
 
-def _paso_post(n, v, raw, p, fecha, recibidas_antes, asignadas_hoy):
+def _paso_post(n, v, raw, p, fecha, recibidas_antes, asignadas_hoy, bajo_tope=True):
     if not grado(v.get("titulo") or "", raw, cercanos=True)[0]:
         return
     n["post_cargo"] += 1
@@ -263,6 +266,8 @@ def _paso_post(n, v, raw, p, fecha, recibidas_antes, asignadas_hoy):
         n["post_asignado_hoy"] += 1
     elif v["id"] in recibidas_antes:
         n["post_recibido_antes"] += 1
+    elif not bajo_tope:
+        n["post_en_su_tope"] += 1
     else:
         n["post_sin_asignar"] += 1
 
@@ -415,6 +420,9 @@ def calcular(fecha, cfg, cargos, catalogo, ejecuciones, conteo, metas, recibidas
             hoy_n = conteo.get((ultima, pid), 0) if ultima else 0
             antes = {str(x) for x in recibidas.get(pid, ())} - hoy_ids
             cliente = tipo == "cliente"
+            # Lo que mira `ejecutor._posts` (`Completar.objetivo_posts`): clientes hasta min(meta, POSTS_HASTA), nunca
+            # menos de 5; la Comunidad, hasta 5.
+            bajo_tope = hoy_n < (tope_posts(meta) if cliente else MINIMO)
             pasos, enlace, lugares, nuevas, idiomas = embudo(
                 del_cargo, p, fecha, antes, hoy_ids, por_fuente if cliente else None, ahora, dia_busqueda)
             if cliente:
@@ -435,8 +443,8 @@ def calcular(fecha, cfg, cargos, catalogo, ejecuciones, conteo, metas, recibidas
                 "idioma_motivos": idiomas,
                 "por_confirmar": {"total": sum(dudas[pid].values()), **{k: dudas[pid].get(k, 0) for k in DUDAS}},
                 "causa": causa, "paso": freno,
-                **({"posts": dict(embudo_posts(recientes, raw, p, fecha, antes, hoy_ids),
-                                  post_bajo_tope=hoy_n < tope_posts(meta) if cliente else hoy_n < MINIMO)}
+                **({"posts": dict(embudo_posts(recientes, raw, p, fecha, antes, hoy_ids, bajo_tope),
+                                  post_bajo_tope=bajo_tope)}
                    if recientes is not None else {}),
             }, {"grupo": grupo_de(p), "faltan": max(0, meta - hoy_n),
                 "deficit": round(sum(max(0, m - n) for n, m in serie) / len(serie), 2) if serie else 0.0}))

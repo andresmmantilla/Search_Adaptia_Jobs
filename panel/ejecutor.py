@@ -742,7 +742,11 @@ def _posts(repo, cfg, fecha, estrictas, filas, fila, operativos, recibidas, comp
     sus filtros (los datos que el post no dice se admiten como «sin dato», igual que una ampliación) y esa persona nunca
     los recibió. No cuentan en el cupo ni van a `ofertas`. P-20.2 (Oscar, 29 nov): completan hasta min(su meta,
     `POSTS_HASTA`) (antes, el mínimo de 5; `Completar.objetivo_posts`): la Comunidad, o si no se pudo leer lo de hoy,
-    sigue en 5, y de 5 en adelante un post que hoy no usa nadie solo entra si cabe en el techo del día."""
+    sigue en 5. P-21.5 (Oscar, 30 nov: «todo post apto para quien va corto se le asigna»): el techo del día ya no
+    frena los posts (antes, de 5 en adelante solo entraba un post si cabía en el techo, y con el lote lleno quien
+    llegaba a 5 no recibía ninguno más). El techo protege el gasto de buscar y comprobar; un post ya está pagado,
+    no se comprueba ni ocupa cupo, y a cada persona la sigue limitando su tope (`objetivo_posts`) y el de «sin
+    confirmar»."""
     from buscador import contrato, vacante as vacante_mod
     tope = completar.objetivo_posts
     bajos = [(c, p) for c in cfg.cargos if c.activo for p in cfg.perfiles_activos(str(c.id))
@@ -783,15 +787,13 @@ def _posts(repo, cfg, fecha, estrictas, filas, fila, operativos, recibidas, comp
             match, extra = evaluar_post(row["snapshot"], p, fecha), [{"tipo": "post"}]
             if not match["compatible"] or (match["tolerada"] and toleradas >= TOPE_POSTS_SIN_CONFIRMAR):
                 continue
-            if not completar.cabe(p, row["vacante_id"]):
-                continue  # P-20.2: de 5 a su tope, un post que hoy no usa nadie solo si cabe en el techo del día
             if marca:
                 extra.append({"post_ubicacion": marca, "pista": row["snapshot"].get("ubicacion_deducida", "")})
             if match["faltan"]:  # P-20.7: lo que el post no dice (va «sin confirmar»)
                 extra.append({"post_sin_dato": match["faltan"]})
             toleradas += match["tolerada"]
             vistas.add(row["vacante_id"])
-            completar.anotar(p, row["vacante_id"])  # suma a `estrictas` y descuenta del techo
+            completar.anotar(p, row["vacante_id"])  # suma a `estrictas` (P-21.5: el techo ya no lo frena)
             filas.append(fila(dict(row, match_grade=entrega.GRADO_CONTRATO.get(afinidad, "close")), p, str(cargo.id),
                               match["pruebas"], extra))
             añadidos += 1
