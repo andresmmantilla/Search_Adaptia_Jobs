@@ -88,10 +88,18 @@ def test_la_noche_prueba_todos_los_nombres_en_espanol_con_filtro_remoto():
     assert not [p for p in pedidas if "home office" in p["search_term"]]  # «home office» solo en la pasada enfocada
 
 
-def test_quien_acepta_ingles_o_no_pide_remoto_sigue_con_un_nombre():
-    for persona in (dict(SOLO_ES_REMOTO, idiomas=["es", "en"]), dict(SOLO_ES_REMOTO, lugares=["MX"])):
-        pedidas, _ = _buscar(persona, repaso=REPASO)
-        assert len(_remotas_es(pedidas)) == 1
+def test_toda_busqueda_remota_prueba_todos_sus_nombres_de_noche():
+    pedidas, _ = _buscar(dict(SOLO_ES_REMOTO, idiomas=["es", "en"]), repaso=REPASO)
+    assert {p["search_term"] for p in _remotas_es(pedidas)} == set(MAPA[0]["consultas_es"])
+    generales = [p for p in pedidas if p.get("is_remote") and p["search_term"] in MAPA[0]["consultas"]]
+    assert {p["search_term"] for p in generales} == set(MAPA[0]["consultas"])
+
+
+def test_la_captura_horaria_sigue_con_un_nombre_y_home_office_es_solo_de_solo_espanol():
+    pedidas, _ = _buscar(SOLO_ES_REMOTO)  # sin repaso ni pasada enfocada
+    assert len(_remotas_es(pedidas)) == 1
+    pedidas, _ = _buscar(dict(SOLO_ES_REMOTO, idiomas=["es", "en"]), faltantes=True)
+    assert not [p for p in pedidas if p["search_term"].endswith(indeed.TERMINOS_CASA)]
 
 
 def test_la_pasada_enfocada_prueba_todos_los_nombres_con_la_ventana_completa_y_home_office():

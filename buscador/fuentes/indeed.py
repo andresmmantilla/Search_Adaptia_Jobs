@@ -119,19 +119,19 @@ def buscar(mapa, paises_activos, estado, presupuesto, hoy=None, max_dias=30, por
         combinaciones += [(f["id"], [f"{n} {t}" for t in TERMINOS_CASA for n in f["consultas_es"]], p + ":ES:CASA")
                           for f in mapa if f.get("consultas_es") for p in f.get("paises_es") or []
                           if p in PAISES and cobertura.remoto_solo_espanol(f["id"], p)]
-    # P-21.25: la remota en español de quien solo acepta español y remoto en ese país prueba TODOS los nombres en
-    # español del cargo (antes uno por día); esas y las «:ES:CASA» piden la ventana completa de `max_dias`.
-    # Solo de noche (con repaso) y en la pasada enfocada: la captura horaria sigue como antes.
+    # P-21.25 (y auditoría E-COB): toda búsqueda remota («MX:REMOTO» con los nombres del cargo, «MX:ES:REMOTO» con los
+    # en español) prueba TODOS sus nombres (antes uno por día: el filtro remoto de Indeed marca pocas de LATAM y la
+    # búsqueda sin filtro no llegaba a ellas); esas y las «:ES:CASA» piden la ventana completa de `max_dias`. Solo de
+    # noche (con repaso) y en la pasada enfocada: la captura horaria sigue como antes. Mismo presupuesto: los nombres
+    # extra van en las vueltas de detrás (`turnos` se ordena por nombre).
     amplia = bool(repaso) or cobertura.modo_faltantes()
-    completas = {(f, lugar) for f, _, lugar in combinaciones if amplia and (lugar.endswith(":ES:CASA")
-                 or lugar.endswith(":ES:REMOTO") and cobertura.remoto_solo_espanol(f, lugar.split(":")[0]))}
+    completas = {(f, lugar) for f, _, lugar in combinaciones if amplia and lugar.endswith((":ES:CASA", ":REMOTO"))}
     combinaciones = cobertura.repartir(combinaciones, estado, hoy, prioritarias)
 
     def nombres_de(familia, lista, lugar):
-        if (familia, lugar) in completas and lugar.endswith(":ES:REMOTO"):
-            return max(1, len(lista))
-        # Con el filtro remoto no se repasa: la búsqueda sin filtro ya trae esos avisos.
-        if not repaso or lugar.endswith(":REMOTO"):
+        if lugar.endswith(":REMOTO"):
+            return max(1, len(lista)) if (familia, lugar) in completas else 1
+        if not repaso:
             return 1
         return min(len(lista), int(repaso.get("nombres_es" if cobertura.es_espanol(lugar) else "nombres") or 1))
     # Una búsqueda por nombre, cada una con su clave: primero el primer nombre de cada combinación, luego el segundo…
