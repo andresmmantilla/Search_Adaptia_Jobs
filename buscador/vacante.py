@@ -30,6 +30,33 @@ def huella_post(empresa, enlace):
     return hashlib.sha1(clave.encode("utf-8"), usedforsecurity=False).hexdigest()[:16]
 
 
+# P-21.14 (decisión de Oscar, 30 nov; contrato v11): un post que no nombra la empresa (cliente confidencial, o lo
+# publica un reclutador o una agencia) se entrega con esta empresa y el contacto del autor como vía de postulación.
+EMPRESA_CONFIDENCIAL_POST = "Empresa confidencial (vía reclutador)"
+
+
+def es_confidencial(empresa):
+    """True si la empresa es la de un post sin empresa (P-21.14) o la genérica de una vacante sin empresa."""
+    return str(empresa or "").strip() in (EMPRESA_CONFIDENCIAL_POST, "Empresa confidencial")
+
+
+def clave_post(v):
+    """P-21.14: la misma vacante publicada por dos personas (dos reclutadoras con la misma oferta) tiene enlaces e ids
+    distintos; se reconoce por cargo + empresa. Con la empresa confidencial, por cargo + autor + lugar (dos
+    confidenciales de distintos autores no son la misma vacante). '' si no hay con qué reconocerla."""
+    # Con el nivel (Senior y Junior son vacantes distintas, como en `identidad`) y con el lugar (la misma empresa puede
+    # buscar el mismo cargo en dos países).
+    titulo = normalizar.texto(v.get("titulo") or "")
+    lugar = normalizar.texto(v.get("ubicacion") or "")
+    if not titulo:
+        return ""
+    if es_confidencial(v.get("empresa")):
+        autor = str((v.get("contacto") or {}).get("perfil") or "").rstrip("/").lower()
+        return f"confidencial|{autor}|{titulo}|{lugar}" if autor else ""
+    empresa = normalizar.empresa(v.get("empresa") or "")
+    return f"{empresa}|{titulo}|{lugar}" if empresa else ""
+
+
 def crear(titulo, empresa, enlace, fuente, ubicacion="", descripcion="", fecha="", remoto=None, enlace_directo="",
           hoy=None, consulta="", publicada_en="", capturada=None, fecha_origen=""):
     """Vacante en el formato común, con familias, países y etiquetas calculadas. Devuelve None si no sirve:

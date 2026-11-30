@@ -262,10 +262,16 @@ class Completador:
         """Fichas formales de la vacante que anuncia el post: la enlazada, la del portal de la empresa o [] si ya
         está en el catálogo (el post sobra). None si no se encontró ninguna: el post sigue como post."""
         from buscador import etiquetas
+        from buscador.vacante import es_confidencial
         urls = [*urls_de(cruda["descripcion"]), *destinos]
-        formal = self.ficha(urls, cruda["titulo"], cruda["empresa"], validas)
+        confidencial = es_confidencial(cruda["empresa"])
+        # P-21.14: con la empresa confidencial, solo la ficha enlazada (con su propia empresa); sin nombre no se busca
+        # en el catálogo ni en un portal.
+        formal = self.ficha(urls, cruda["titulo"], "" if confidencial else cruda["empresa"], validas)
         if formal:
             return [formal]
+        if confidencial:
+            return None
         from buscador import paises
         lugar = frozenset(paises.paises_en_texto(normalizar.texto(cruda.get("ubicacion") or "")))
         if self.ya_en_catalogo(cruda["empresa"], cruda["titulo"], validas, lugar):
