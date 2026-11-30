@@ -241,7 +241,8 @@ def buscar(cliente, mapa, paises_activos, estado, presupuesto, hoy=None, max_dia
     tope_barrido = presupuesto // 4 if barrido_paginas > 0 else 0
     # Solo lo de un cargo buscado, con la regla que decide qué fichas lee Computrabajo (v49/v50).
     del_cargo = cobertura.titulos_del_cargo(mapa).familia_de if tope_barrido else None
-    for portal in _portales_remotos(mapa, nombres) if tope_barrido else []:
+    # P-21.22: en la pasada enfocada, primero los portales del país de la persona más grave.
+    for portal in cobertura.por_gravedad(_portales_remotos(mapa, nombres), pais_de) if tope_barrido else []:
         if barrido["peticiones"] >= tope_barrido or sin_tiempo():
             break
         barrido["portales"] += 1
