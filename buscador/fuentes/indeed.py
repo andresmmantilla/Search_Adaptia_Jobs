@@ -23,6 +23,9 @@ PAISES = {"AR": "argentina", "AU": "australia", "AT": "austria", "BH": "bahrain"
           "GB": "uk", "US": "usa", "UY": "uruguay", "VE": "venezuela", "VN": "vietnam"}
 
 
+# P-21.25: términos que se suman al nombre del cargo en la búsqueda sin filtro remoto de la pasada enfocada.
+TERMINOS_CASA = ("home office", "desde casa")
+
 # Contrato v41: avisos que la búsqueda de Indeed mostró en esta corrida (enlace → comprobación). Indeed solo lista avisos
 # activos y responde 401 a cualquier comprobación directa: verse hoy en su búsqueda cuenta como abierta 24 h.
 VISTAS = {}
@@ -109,15 +112,37 @@ def buscar(mapa, paises_activos, estado, presupuesto, hoy=None, max_dias=30, por
     combinaciones += [(f["id"], f["consultas_es"], p + sufijo)
                       for f in mapa if f.get("consultas_es") for p in f.get("paises_es") or [] if p in PAISES
                       for sufijo in (":ES:REMOTO", ":ES")]
+    # P-21.25: en la pasada enfocada («Buscar ahora» y la segunda), para quien solo acepta español y remoto en ese
+    # país, también sin filtro remoto con «home office»/«desde casa» en el término (Indeed casi nunca marca remotas
+    # las de LATAM: «Home office desde casa» no estaba en la bodega).
+    if cobertura.modo_faltantes():
+        combinaciones += [(f["id"], [f"{n} {t}" for t in TERMINOS_CASA for n in f["consultas_es"]], p + ":ES:CASA")
+                          for f in mapa if f.get("consultas_es") for p in f.get("paises_es") or []
+                          if p in PAISES and cobertura.remoto_solo_espanol(f["id"], p)]
     combinaciones = cobertura.repartir(combinaciones, estado, hoy, prioritarias)
+    # P-21.25: combinaciones (cargo, lugar) que piden la ventana completa de `max_dias` aunque no haya repaso.
+    completas, repasadas = set(), set()
 
-    def nombres_de(lista, lugar):
+    def nombres_de(c):
+        familia, lista, lugar = c
+        if lugar.endswith(":ES:CASA"):
+            completas.add((familia, lugar))
+            return 1
+        # P-21.25: la remota en español de quien solo acepta español y remoto en ese país prueba TODOS los nombres en
+        # español del cargo (antes uno por día) y con la ventana completa. En la pasada enfocada la combinación viene
+        # repetida (una por vuelta): los nombres se reparten una sola vez y las vueltas siguientes leen otra página.
+        if lugar.endswith(":ES:REMOTO") and cobertura.remoto_solo_espanol(familia, lugar.split(":")[0]):
+            completas.add((familia, lugar))
+            if id(c) in repasadas:
+                return 1
+            repasadas.add(id(c))
+            return max(1, len(lista))
         # Con el filtro remoto no se repasa: la búsqueda sin filtro ya trae esos avisos.
         if not repaso or lugar.endswith(":REMOTO"):
             return 1
         return min(len(lista), int(repaso.get("nombres_es" if cobertura.es_espanol(lugar) else "nombres") or 1))
     # Una búsqueda por nombre, cada una con su clave: primero el primer nombre de cada combinación, luego el segundo…
-    turnos = [(k, c) for c in combinaciones for k in range(nombres_de(c[1], c[2]))]
+    turnos = [(k, c) for c in combinaciones for k in range(nombres_de(c))]
     turnos.sort(key=lambda t: t[0])  # estable: dentro de cada vuelta, el orden del reparto
     crudas, vistos, hechas, fallidas, seguidas = [], set(), 0, 0, 0
     por_familia, por_pais = {}, {}
@@ -136,7 +161,7 @@ def buscar(mapa, paises_activos, estado, presupuesto, hoy=None, max_dias=30, por
         cobertura.anotar_busqueda("indeed", familia, lugar)
         try:
             df = scrape(site_name=["indeed"], search_term=b.terminos[0], results_wanted=pedir,
-                        hours_old=(max_dias if repaso else b.dias) * 24,
+                        hours_old=(max_dias if repaso or (familia, lugar) in completas else b.dias) * 24,
                         country_indeed=PAISES[pais], description_format="markdown", verbose=0,
                         **({"is_remote": True} if solo_remoto else {}),
                         **({"offset": b.desde * pedir} if b.desde else {}))

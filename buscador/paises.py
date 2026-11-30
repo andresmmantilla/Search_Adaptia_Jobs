@@ -73,6 +73,18 @@ def alias_ciudad(nombre):
     return _alias().get(nombre, ("", ""))[1] or nombre
 
 
+def ciudad_por_entidad(ubicacion, codigos=()):
+    """P-21.25: la ciudad de una entidad que ES una ciudad, nombrada después del primer tramo de la ubicación
+    («Polanco, DIF, Mexico», «Roma Norte, CDMX» → «ciudad de mexico»): Indeed escribe la colonia o la alcaldía y
+    después la entidad. Solo alias con ciudad de `datos/alias_lugares.yaml` y del país del aviso (con `codigos`): el
+    «DF» de Brasil (Brasília) no es la Ciudad de México. "" si no hay."""
+    for tramo in _tramos(ubicacion)[1:]:
+        pais, ciudad = _alias().get(normalizar.texto(tramo).strip(), ("", ""))
+        if ciudad and (not codigos or pais in codigos):
+            return ciudad
+    return ""
+
+
 @lru_cache(maxsize=1)
 def ubicaciones_corregidas():
     """7.E (27 nov): ubicación entera que un portal escribe mal → la que dice el aviso (`datos/ubicaciones_corregidas.yaml`)."""
@@ -107,13 +119,30 @@ _REMOTO = re.compile(r"\b(remote|remoto|remota|remotely|teletrabajo|home ?office
 # remoto». Con el «%» escrito, estos patrones nunca coincidían y el aviso quedaba presencial en la ciudad de la empresa.
 _REMOTO_DESC = re.compile(r"\b(fully remote|100 remote|100 remoto|100 remota|remoto 100|trabajo remoto|remote[- ]first|"
                           r"remote position|remote role|remote job|this is a remote|posicion remota|modalidad remota|"
-                          r"modalidad remoto|modalidad de trabajo remot[oa]|totalmente remot[oa]|home office)\b")
+                          r"modalidad remoto|modalidad de trabajo remot[oa]|totalmente remot[oa]|home office|"
+                          # P-21.25: frases de México y del resto de LATAM que antes quedaban como presencial.
+                          r"(?:trabaj[a-z]*|labor[a-z]*) desde (?:la comodidad de )?(?:tu |su )?(?:casa|hogar)|"
+                          r"esquema (?:de trabajo )?(?:100 )?remot[oa]|puesto (?:100 )?remot[oa]|"
+                          r"(?:posicion|vacante|puesto|empleo|trabajo|rol) es (?:100 |totalmente )?remot[oa]|"
+                          r"(?:modalidad|esquema)(?: de trabajo)?(?: 100)? teletrabajo|100 teletrabajo|"
+                          r"teletrabajo (?:100|total|completo)|trabajo 100 desde casa)\b")
 _NO_REMOTO = re.compile(r"\b(?:no|not|sin|nunca|isn t|is not|no es|tampoco)\b[a-z ]{0,18}$")
+# P-21.25: remoto solo algunos días o como posibilidad («1 día desde casa», «2 días de home office», «posibilidad de
+# trabajar desde casa», «home office 2 días por semana», «teletrabajo los viernes»): no es un trabajo remoto.
+_PARCIAL_ANTES = re.compile(r"\b(?:[1-4]|un|uno|una|dos|tres|cuatro|algun|algunos|ciertos|varios)\s+dias?\b(?:\s+[a-z]+){0,3}\s*$"
+                            r"|\b(?:posibilidad|opcion|opciones|equipamiento|equipo|apoyo|vales|bono|ayuda)\s+(?:de|para)"
+                            r"(?:\s+(?:trabajo|trabajar|laborar|hacer|la|modalidad))?\s*$")
+_PARCIAL_DESPUES = re.compile(r"^\s*(?:[a-z]+\s+){0,2}(?:[1-4]|un|una|dos|tres|cuatro)\s+(?:dias?|veces)\b"
+                              r"|^\s*(?:[a-z]+\s+){0,1}(?:parcial|parcialmente|ocasional|eventual|los (?:lunes|martes|"
+                              r"miercoles|jueves|viernes|sabados))\b")
 
 
 def _remoto_en_descripcion(d):
-    """True si la descripción dice que el trabajo es remoto (y no lo niega justo antes: «no es 100% remoto»)."""
-    return any(not _NO_REMOTO.search(d[max(0, m.start() - 25):m.start()]) for m in _REMOTO_DESC.finditer(d))
+    """True si la descripción dice que el trabajo es remoto (y no lo niega justo antes: «no es 100% remoto»). P-21.25: ni
+    lo acota a unos días o a una posibilidad (`_PARCIAL_ANTES`/`_PARCIAL_DESPUES`)."""
+    return any(not _NO_REMOTO.search(d[max(0, m.start() - 25):m.start()])
+               and not _PARCIAL_ANTES.search(d[max(0, m.start() - 40):m.start()])
+               and not _PARCIAL_DESPUES.search(d[m.end():m.end() + 30]) for m in _REMOTO_DESC.finditer(d))
 _HIBRIDO = re.compile(r"\b(hybrid|hibrido|hibrida|semipresencial|semi presencial)\b")
 _PRESENCIAL = re.compile(r"\b(on ?site|onsite|presencial|in office|in-office)\b")
 # Restricciones de residencia en la descripción. Se comparan contra el texto normalizado (sin tildes, minúsculas).
