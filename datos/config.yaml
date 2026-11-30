@@ -26,7 +26,7 @@ cobertura:
   rescate_bajo: 10
   comunidad_bajo: 5
   posts_hasta: 10          # P-20.2: los posts completan a cada persona hasta min(su meta, 10) (antes 5; Comunidad, 5)
-  posts_sin_confirmar: 4   # P-20.2: posts con país o modalidad perdonados por persona al día (antes 2)
+  posts_sin_confirmar: 4   # P-20.2 y P-20.7: posts que entran solo por lo que no dicen (país, modalidad, ciudad o idioma), por persona al día (antes 2)
 
 # Hora de la bodega nocturna en Bogotá (UTC−5). El horario real está en .github/workflows/bodega.yml (paso 7).
 hora_bodega_bogota: "06:30"

@@ -551,6 +551,15 @@ def _apertura_nombrada(desc):
 
 
 def modalidad(titulo, ubicacion, descripcion="", remoto=None):
+    """La modalidad que dice el aviso; si no dice ninguna, presencial cuando hay título o ubicación (o «sin dato»)."""
+    dicha = modalidad_dicha(titulo, ubicacion, descripcion, remoto)
+    return dicha or ("presencial" if normalizar.texto(f"{titulo} {ubicacion}").strip() else "sin dato")
+
+
+def modalidad_dicha(titulo, ubicacion, descripcion="", remoto=None, post=False):
+    """P-20.7: solo la modalidad que el aviso dice (remoto, híbrido o presencial), o '' si no dice ninguna. A un post
+    se le perdona la que no dice (`panel.afinidad.evaluar_post`); la presencial por defecto de `modalidad` no cuenta.
+    `post=True`: un post es corto, así que «presencial», «onsite» o «in office» en su texto también la dicen."""
     t = normalizar.texto(f"{titulo} {ubicacion}")
     d = normalizar.texto(descripcion)[:30000]
     if _HIBRIDO.search(t):
@@ -565,7 +574,7 @@ def modalidad(titulo, ubicacion, descripcion="", remoto=None):
         return "remoto"
     if _remoto_en_descripcion(d):
         return "remoto"
-    return "presencial" if t.strip() else "sin dato"
+    return "presencial" if post and _PRESENCIAL.search(d) else ""
 
 
 CONFIANZAS = ("alta", "media", "baja")

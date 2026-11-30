@@ -7,7 +7,7 @@ import hashlib
 import re
 from urllib.parse import parse_qsl, urlencode, urlparse, urlunparse
 
-from buscador import calidad, enlaces, normalizar, paises
+from buscador import calidad, enlaces, etiquetas, normalizar, paises
 
 VERSION = "v1"
 COLUMNAS = [
@@ -302,9 +302,14 @@ def entregable_post(v, idiomas=("es", "en")):
         return "no es un post"
     if not v.get("titulo") or not v.get("empresa"):
         return "sin cargo o empresa"
-    if len(v.get("_descripcion") or v.get("resumen") or "") < 80:
+    cuerpo = v.get("_descripcion") or v.get("resumen") or ""
+    if len(cuerpo) < 80:
         return "post demasiado corto"
-    if v.get("idioma") not in idiomas:
+    # P-20.7 (Oscar, 30 nov): un post cuyo idioma no se puede saber (ni español ni inglés ni otro claro) pasa «sin
+    # dato»; el panel solo se lo da a quien acepta español o inglés, marcado «sin confirmar». Otro idioma u otro
+    # alfabeto, no.
+    idioma = v.get("idioma")
+    if idioma not in idiomas and (idioma or etiquetas.otro_alfabeto(f"{v.get('titulo') or ''}\n{cuerpo}")):
         return "idioma fuera del contrato"
     # Contrato v28: un post sin ninguna pista de ubicación puede mostrarse igual, marcado «ubicación sin confirmar»;
     # el panel solo lo asigna a perfiles bajo el mínimo y con un tope diario (`panel.ejecutor._posts`).

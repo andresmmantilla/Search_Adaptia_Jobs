@@ -101,6 +101,22 @@ def motivo_no_encaja(original, rol, roles):
     return MOTIVO_VACANTE if _encaja(original, rol, roles) else MOTIVO_CONFIGURACION
 
 
+def medir_posts_sin_dato(salud, posts, roles):
+    """P-20.7: en la salud de los posts (solo cifras y motivos fijos del código), por qué se descartan los pares
+    post–persona antes y después de la tolerancia «sin dato» y cuántos aptos van «sin confirmar» y por qué dato
+    (`panel.afinidad.medir_posts`). Solo en modo panel; nunca tumba la noche."""
+    if not posts or not any(_es_panel(r) for r in roles or ()):
+        return
+    destino = salud.setdefault(medicion_apify.SALUD_POSTS, {})
+    if not isinstance(destino, dict):
+        return
+    try:
+        from panel.afinidad import medir_posts  # aquí: el modo heredado no carga el panel
+        destino.update(medir_posts(posts, [r for r in roles if _es_panel(r)]))
+    except Exception as e:  # noqa: BLE001 — la medición es una ayuda
+        destino["posts_motivos_error"] = type(e).__name__
+
+
 def config():
     if _config_operativa is not None:
         return deepcopy(_config_operativa)
@@ -834,6 +850,7 @@ def _correr(salida, modo, consulta, pais, hoy, prueba):
                 except Exception as e:  # noqa: BLE001
                     salud[medicion_apify.SALUD_POSTS] = {"error": f"{type(e).__name__}: {e}"[:300]}
                 posts_nuevos = reclutadores.unir_posts(posts_autores, posts_nuevos)
+                medir_posts_sin_dato(salud, posts_nuevos, roles_hoy)
                 # P-20.3: altas, bajas y borrados con las ofertas válidas de esta corrida; nunca lanza.
                 salud[medicion_apify.SALUD_RECLUTADORES] = autores.guardar()
     if not prueba and not consulta and not vacantes and not retiradas:
