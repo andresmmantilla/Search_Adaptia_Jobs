@@ -464,7 +464,7 @@ una prueba **con vuelta atrás**: si LinkedIn bloquea más, se devuelve.
   ventas y cobranza remotas en español (Perú, Colombia, México).
 - **Cómo se reconoce:** el aviso del Vigía [«La fuente … no trajo ninguna vacante»](#fuente-en-cero) con el nombre
   **Jobgether**, o en la salud de la Bodega (`reportes/salud_bodega.json` → «Jobgether») `consultas_fallidas` igual a
-  `consultas`, o `descartes.bloqueos` alto y `avisos` en 0.
+  `consultas`, o `descartadas.bloqueos` alto y `avisos` en 0.
 - **¿Afecta al cliente?** Poco: las demás fuentes siguen. Si se cae, se pierden unas pocas vacantes en español al día.
 - **Qué hace el sistema solo:** ante 4 bloqueos seguidos (403/429) deja de abrir fichas esa noche, sin avería; la
   noche siguiente vuelve a intentar. Una oferta ya abierta no se reabre en 45 días.

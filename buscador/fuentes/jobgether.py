@@ -123,11 +123,6 @@ def descripcion_copiada(pagina):
     return re.sub(r"(?<![A-Za-z])None$", "", texto).strip()[:30000]
 
 
-def _con_ldjson(pagina):
-    """Pandapé escribe `type="application/ld&#x2B;json"`: se normaliza para que el lector común lo encuentre."""
-    return re.sub(r'type="application/ld(?:&#x2B;|&#43;)json"', 'type="application/ld+json"', pagina or "", flags=re.I)
-
-
 def buscar(cliente, consultas, hoy=None, paginas=1, max_fichas=60, dias=30, tope_empresa=3, cache=None,
            conocidos=frozenset(), prioritarias=(), reloj=time.monotonic, limite_segundos=None):
     """Lee la API, elige los avisos que vale la pena abrir, toma de cada ficha el enlace original y lee el original.
@@ -138,7 +133,8 @@ def buscar(cliente, consultas, hoy=None, paginas=1, max_fichas=60, dias=30, tope
     inicio = reloj()
     cache = cache if cache is not None else {}
     limite_cache = (date.fromisoformat(hoy) - timedelta(days=DIAS_CACHE)).isoformat()
-    for k in [k for k, v in cache.items() if not isinstance(v, list) or len(v) != 2 or v[1] < limite_cache]:
+    for k in [k for k, v in cache.items() if not isinstance(v, list) or len(v) != 2 or not isinstance(v[1], str)
+                                          or v[1] < limite_cache]:
         del cache[k]
     descartes = {"ya_en_bodega": 0, "ya_abiertas": 0, "sin_original": 0, "original_caido": 0, "pide_registro": 0,
                  "original_cerrado": 0, "original_viejo": 0, "bloqueos": 0}
@@ -149,7 +145,7 @@ def buscar(cliente, consultas, hoy=None, paginas=1, max_fichas=60, dias=30, tope
         return limite_segundos is not None and reloj() - inicio >= limite_segundos
 
     if not max_fichas or not consultas or sin_tiempo():
-        return [], dict(stats, descartes=descartes, avisos=0, segundos=0)
+        return [], dict(stats, descartadas=descartes, avisos=0, segundos=0)
     avisos, stats["consultas"], stats["consultas_fallidas"] = listar(cliente, consultas, paginas)
     stats["descubiertos"] = len(avisos)
     elegidos, descartes_eleccion = elegir(avisos, hoy, dias, tope_empresa, prioritarias)
@@ -160,12 +156,12 @@ def buscar(cliente, consultas, hoy=None, paginas=1, max_fichas=60, dias=30, tope
     for j, _ in elegidos:
         if abiertas >= max_fichas or seguidas >= 4 or sin_tiempo():  # 4 bloqueos seguidos: se respeta y se para
             break
-        ident = j["id"]
+        ident = str(j["id"])
         if ident in cache:
             descartes["ya_abiertas"] += 1
             continue
         abiertas += 1
-        p = cliente.get(j["url"])
+        p = cliente.get(j["url"].split("?")[0].split("#")[0])  # robots.txt: `/offer/` sin parámetros
         if p is None or p.status_code != 200:
             bloqueo = p is not None and p.status_code in (403, 429)
             seguidas += 1 if bloqueo else 0
@@ -174,7 +170,7 @@ def buscar(cliente, consultas, hoy=None, paginas=1, max_fichas=60, dias=30, tope
         seguidas = 0
         stats["fichas_leidas"] += 1
         original = original_de(p.text)
-        copiada = descripcion_copiada(p.text) if original else ""
+        ficha_jobgether = p.text
         cache[ident] = [original, hoy]
         if not original:
             descartes["sin_original"] += 1
@@ -187,6 +183,8 @@ def buscar(cliente, consultas, hoy=None, paginas=1, max_fichas=60, dias=30, tope
         o = cliente.get(original)
         if o is None or o.status_code != 200:
             descartes["original_caido"] += 1
+            if o is None or o.status_code in (403, 429) or o.status_code >= 500:
+                del cache[ident]  # un bloqueo o una caída pasajera no es cierre: se reintenta otra noche
             continue
         final = getattr(o, "url", original) or original
         if _LOGIN.search(urlparse(final).path) or not enlaces.sirve(final):
@@ -194,7 +192,7 @@ def buscar(cliente, consultas, hoy=None, paginas=1, max_fichas=60, dias=30, tope
             continue
         stats["originales_leidos"] += 1
         try:
-            datos = jobposting.ficha(_con_ldjson(o.text), hoy, "")
+            datos = jobposting.ficha(o.text, hoy, "")
         except (AttributeError, TypeError, ValueError):
             datos = None
         if datos is None:
@@ -202,7 +200,7 @@ def buscar(cliente, consultas, hoy=None, paginas=1, max_fichas=60, dias=30, tope
             # idioma y los requisitos); país, modalidad y fecha quedan vacíos (no se toman de Jobgether).
             stats["sin_jobposting"] += 1
             datos = {"titulo": j.get("title", ""), "empresa": j.get("company", ""), "ubicacion": "", "remoto": None,
-                     "descripcion": copiada, "fecha": "", "cerrada": False}
+                     "descripcion": descripcion_copiada(ficha_jobgether), "fecha": "", "cerrada": False}
         if datos.pop("cerrada"):
             descartes["original_cerrado"] += 1
             continue
@@ -214,4 +212,4 @@ def buscar(cliente, consultas, hoy=None, paginas=1, max_fichas=60, dias=30, tope
         crudas.append(dict(datos, titulo=datos["titulo"] or j.get("title", ""),
                            empresa=datos["empresa"] or j.get("company", ""), enlace=original, enlace_directo="",
                            fuente=NOMBRE))
-    return crudas, dict(stats, descartes=descartes, avisos=len(crudas), segundos=round(reloj() - inicio))
+    return crudas, dict(stats, descartadas=descartes, avisos=len(crudas), segundos=round(reloj() - inicio))

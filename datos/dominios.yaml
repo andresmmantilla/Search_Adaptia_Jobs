@@ -123,7 +123,7 @@ agregadores:
   - lensa.com
   - jobgether.com     # P-21.9: lista blanca: solo descubre el original (fuentes/jobgether.py); nunca se entrega
   - ixdf.org          # P-21.9: aprobado en la lista blanca, pero robots.txt prohíbe /jobs/*/apply: no se lee
-  - interaction-design.org
+  - interaction-design.org  # el mismo sitio de IxDF (dominio anterior)
   - flexjobs.com
   - dailyremote.com
   - remotefront.com

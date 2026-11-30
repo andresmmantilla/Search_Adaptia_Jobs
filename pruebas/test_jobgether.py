@@ -100,8 +100,8 @@ def test_sin_original_postulacion_interna_agregador_o_login_se_descarta():
                PANDAPE.format(d["id"][-6:]): Respuesta("", 410)}
     crudas, stats = jobgether.buscar(_mundo(a, b, c, d, paginas=paginas), ["asesor"], hoy=HOY, max_fichas=10)
     assert crudas == []
-    assert stats["descartes"]["sin_original"] == 2 and stats["descartes"]["pide_registro"] == 1
-    assert stats["descartes"]["original_caido"] == 1
+    assert stats["descartadas"]["sin_original"] == 2 and stats["descartadas"]["pide_registro"] == 1
+    assert stats["descartadas"]["original_caido"] == 1
 
 
 def test_original_cerrado_o_viejo_y_sin_jobposting():
@@ -110,7 +110,7 @@ def test_original_cerrado_o_viejo_y_sin_jobposting():
                PANDAPE.format(b["id"][-6:]): _original(publicada="2026-09-01"),
                PANDAPE.format(c["id"][-6:]): "<html>sin datos estructurados</html>"}
     crudas, stats = jobgether.buscar(_mundo(a, b, c, paginas=paginas), ["asesor"], hoy=HOY, max_fichas=10)
-    assert stats["descartes"]["original_cerrado"] == 1 and stats["descartes"]["original_viejo"] == 1
+    assert stats["descartadas"]["original_cerrado"] == 1 and stats["descartadas"]["original_viejo"] == 1
     assert len(crudas) == 1 and stats["sin_jobposting"] == 1
     v = crudas[0]
     assert v["ubicacion"] == "" and v["remoto"] is None and v["fecha"] == ""  # no se toma de Jobgether
@@ -127,11 +127,11 @@ def test_cache_y_conocidos_no_reabren_ni_releen():
     assert cache[a["id"]] == [PANDAPE.format(a["id"][-6:]), HOY]
     cli2 = _mundo(a)
     crudas, stats = jobgether.buscar(cli2, ["asesor"], hoy=HOY, cache=cache)
-    assert crudas == [] and stats["descartes"]["ya_abiertas"] == 1 and a["url"] not in cli2.pedidas
+    assert crudas == [] and stats["descartadas"]["ya_abiertas"] == 1 and a["url"] not in cli2.pedidas
     cli3 = _mundo(a)
     crudas, stats = jobgether.buscar(cli3, ["asesor"], hoy=HOY, cache={},
                                      conocidos=frozenset({PANDAPE.format(a["id"][-6:])}))
-    assert crudas == [] and stats["descartes"]["ya_en_bodega"] == 1
+    assert crudas == [] and stats["descartadas"]["ya_en_bodega"] == 1
     assert PANDAPE.format(a["id"][-6:]) not in cli3.pedidas
     viejo = {"z": ["", "2026-09-01"]}
     jobgether.buscar(_mundo(a), ["asesor"], hoy=HOY, cache=viejo)
@@ -144,7 +144,7 @@ def test_bloqueos_seguidos_detienen_sin_averia_y_presupuesto():
          "Desarrollador backend"], start=1)]
     paginas = {a["url"]: Respuesta("", 429) for a in avisos}
     crudas, stats = jobgether.buscar(_mundo(*avisos, paginas=paginas), ["asesor"], hoy=HOY)
-    assert crudas == [] and stats["descartes"]["bloqueos"] == 4  # al cuarto seguido para
+    assert crudas == [] and stats["descartadas"]["bloqueos"] == 4  # al cuarto seguido para
     assert jobgether.buscar(_mundo(*avisos), ["asesor"], hoy=HOY, max_fichas=0)[0] == []
     assert jobgether.buscar(_mundo(*avisos), ["asesor"], hoy=HOY, limite_segundos=0)[0] == []
     crudas, stats = jobgether.buscar(_mundo(*avisos), ["asesor"], hoy=HOY, max_fichas=2)
@@ -191,3 +191,17 @@ def test_la_bodega_la_conecta_con_su_presupuesto(monkeypatch, tmp_path):
     assert k["max_fichas"] == 3 and PANDAPE.format(9) in k["conocidos"] and k["cache"] is estado["jobgether"]
     assert args[1] == cfg["jobgether"]["consultas"]
     assert "Jobgether" in salud
+
+
+def test_caida_pasajera_del_original_se_reintenta_y_la_ficha_sin_parametros():
+    a = dict(_aviso(1), url=OFERTA.format(f"{1:024x}") + "?utm_source=api")
+    pagina = OFERTA.format(f"{1:024x}")
+    cli = _mundo(a, paginas={pagina: _ficha_jobgether(PANDAPE.format("000001")),
+                             PANDAPE.format("000001"): Respuesta("", 503)})
+    cache = {}
+    crudas, stats = jobgether.buscar(cli, ["asesor"], hoy=HOY, cache=cache)
+    assert pagina in cli.pedidas and a["url"] not in cli.pedidas  # robots.txt: /offer/ sin parámetros
+    assert crudas == [] and stats["descartadas"]["original_caido"] == 1 and cache == {}  # no es cierre
+    cache = {"x": ["", None], "y": "roto"}
+    jobgether.buscar(_mundo(_aviso(2)), ["asesor"], hoy=HOY, cache=cache)
+    assert "x" not in cache and "y" not in cache  # un estado raro no tumba la fuente
