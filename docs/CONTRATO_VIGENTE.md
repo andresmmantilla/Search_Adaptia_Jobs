@@ -714,8 +714,10 @@ puede comprobar (v50). Presupuestos en `datos/config.yaml`.
   (v47, v49).
 - **Enfocado de verdad (P-21.10, 30 nov):** lo que se busca sale solo de esas personas. Un cargo sin ninguna de ellas no
   lo busca ninguna fuente, refuerzo ni rescate (`buscar: false`; sigue en el mapa para clasificar y el lote no cambia);
-  lugares, países y títulos en español salen solo de ellas; quien solo acepta español no tiene turnos con títulos en
-  inglés (si todas las de un cargo son así, ese cargo se busca solo en español). Cada combinación suya tiene hasta 3
+  lugares, países y títulos en español salen solo de ellas; en las fuentes con reparto por persona (LinkedIn, Indeed,
+  Computrabajo, Bumeran y hermanos, Elempleo, InfoJobs, Tecnoempleo, Get on Board) quien solo acepta español no tiene
+  turnos con títulos en inglés (Torre, Hireline y Magneto, de LATAM y en español, leen los nombres del cargo como
+  siempre). Vale igual para «Buscar ahora» por cliente (sus perfiles pedidos). Cada combinación suya tiene hasta 3
   vueltas (otros nombres o la página siguiente), con los mismos presupuestos y tope de minutos; el rescate de Apify y
   los posts gastan solo en ellas (mismo ritmo diario). En esa pasada solo ellas reciben algo nuevo (lote, reutilizadas,
   rescate y posts); quien ya cumple sigue recibiendo en las demás pasadas del día y la Comunidad sigue recibiendo lo que

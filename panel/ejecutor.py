@@ -216,8 +216,8 @@ def preparar(version, fecha, aprendidos=None, cortos=(), enfocar=None, huellas=N
     ellos tienen turnos de búsqueda y sus lugares van primero; lo ya buscado hoy no se repite y la búsqueda es corta
     (`MINUTOS_FALTANTES`). El mapa y los cargos son los de siempre: la clasificación y el lote del día no cambian.
     P-21.10: lo que se BUSCA sale solo de ellos. Un cargo sin ninguna persona enfocada queda `buscar: False` (clasifica
-    pero ninguna fuente lo busca); en los demás, lugares, países y títulos en español salen solo de las enfocadas, y si
-    todas solo aceptan español el cargo va `solo_es` (sin títulos en inglés: `cobertura.de_personas`)."""
+    pero ninguna fuente lo busca); en los demás, lugares, países y títulos en español salen solo de las enfocadas, y
+    quien solo acepta español no tiene turnos con títulos en inglés (`cobertura.de_personas`)."""
     cfg = validar_version(version)
     # Con `enfocar`, solo ellos van primero y piden 30 días (no los cortos de la última búsqueda que ya cumplen).
     enfocar = None if enfocar is None else {str(x) for x in enfocar}
@@ -283,10 +283,9 @@ def preparar(version, fecha, aprendidos=None, cortos=(), enfocar=None, huellas=N
             # Contrato v40: países donde se busca (Indeed, Computrabajo): los de sus lugares, no los 30 de «Europa».
             "paises_busqueda": sorted({x for p in buscan for x in paises_de_lugares(lugares_perfil(p, nombres))}),
             "solo_remoto": all(p.modalidades == ["remoto"] for p in perfiles),
-            # P-21.10 («Buscar ahora» enfocado): ninguna fuente busca un cargo sin personas enfocadas, y el de solo
-            # quienes aceptan solo español no se busca con títulos en inglés.
-            **({"buscar": bool(buscan), "solo_es": bool(buscan) and all(set(p.idiomas) == {"es"} for p in buscan)}
-               if enfocar is not None else {})})
+            # P-21.10 («Buscar ahora» enfocado): ninguna fuente busca un cargo sin personas enfocadas (el idioma de
+            # cada una lo aplica el reparto: `cobertura.de_personas`).
+            **({"buscar": bool(buscan)} if enfocar is not None else {})})
         roles.append({"id": rid, "nombre": c.nombre, "familias": [rid], "cupo": c.cupo, "_cargo": raw,
                       "_perfiles": [p.model_dump(mode="json") for p in perfiles], "_hoy": fecha,
                       "_comunidad": [p.model_dump(mode="json") for p in comunidad]})

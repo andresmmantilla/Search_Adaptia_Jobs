@@ -90,7 +90,9 @@ def buscar(cliente, actor, combinaciones, estado, hoy, max_por_busqueda=20, pres
     if control_gasto.bloqueado:
         return [], {"busquedas": 0, "avisos": 0, "credito_agotado": True, "omitida": AVISO_SIN_CREDITO}
     # `ordenar=False`: el rescate ya las trae en orden de urgencia (perfiles con más déficit primero).
-    pendientes = (cobertura.repartir(combinaciones, estado, hoy, prioritarias) if ordenar else list(combinaciones))[:presupuesto]
+    pendientes = cobertura.repartir(combinaciones, estado, hoy, prioritarias) if ordenar else list(combinaciones)
+    # P-21.10: en «Buscar ahora» el reparto repite combinaciones (vueltas); aquí siempre se pediría lo mismo y se pagaría.
+    pendientes = list({id(c): c for c in pendientes}.values())[:presupuesto]
     crudas, ejecuciones, descartes = [], [], {}
     por_familia, por_lugar = {}, {}
     for familia, consultas, lugar, params in pendientes:

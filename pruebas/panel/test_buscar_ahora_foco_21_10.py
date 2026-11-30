@@ -34,9 +34,8 @@ def test_cargos_sin_enfocados_no_se_buscan_y_el_mapa_sigue_igual():
 
 def test_enfocar_solo_espanol_no_busca_en_ingles():
     c, foco, rid = _demo_solo_es()
-    mapa, _, motor = ejecutor.preparar({"configuracion": c}, hoy(), enfocar=foco)
-    designer = next(f for f in mapa if f["id"] == rid)
-    assert designer["solo_es"] and designer["consultas_es"]
+    mapa, _, _ = ejecutor.preparar({"configuracion": c}, hoy(), enfocar=foco)
+    assert next(f for f in mapa if f["id"] == rid)["consultas_es"]
     with ejecutor.activar({"configuracion": c, "revision": 1}, hoy(), enfocar=foco):
         combinaciones = linkedin_publico.combinaciones(bodega.mapa_busqueda(), [])
         turnos = cobertura.repartir(combinaciones, {}, hoy())
@@ -62,8 +61,6 @@ def test_fuera_de_buscar_ahora_quien_solo_habla_espanol_conserva_sus_busquedas_e
 def test_quien_acepta_ingles_si_busca_en_ingles_en_buscar_ahora():
     c, _, rid = _demo_solo_es()
     bilingue = next(p["id"] for p in c["perfiles"] if "cargo:" + p["cargo_id"] == rid and p["idiomas"] != ["es"])
-    mapa, _, _ = ejecutor.preparar({"configuracion": c}, hoy(), enfocar={bilingue})
-    assert not next(f for f in mapa if f["id"] == rid)["solo_es"]
     with ejecutor.activar({"configuracion": c, "revision": 1}, hoy(), enfocar={bilingue}):
         turnos = cobertura.repartir(linkedin_publico.combinaciones(bodega.mapa_busqueda(), []), {}, hoy())
     assert any(not cobertura.es_espanol(t[2]) for t in turnos)
@@ -122,3 +119,30 @@ def test_en_buscar_ahora_el_rescate_solo_completa_a_los_enfocados(cfg, registrar
     informe = repo.ejecucion["resumen"]["buscar_ahora"]["perfiles"][p["id"]]
     assert informe["nuevas"] == 3 and informe["asignadas"] == 3
     assert "perfiles enfocados" in ejecutor.linea_foco(repo.ejecucion["resumen"]["buscar_ahora"])
+
+
+def test_get_on_board_no_repite_el_mismo_nombre_por_las_vueltas(monkeypatch, tmp_path):
+    from buscador.fuentes import (ats, computrabajo, elempleo, getonbrd, indeed, linkedin_apify, remotos,
+                                  sitemaps_empleo)
+    pedidas = []
+    monkeypatch.setattr(getonbrd, "buscar", lambda cliente, consultas: (pedidas.append(list(consultas)) or
+                                                                     ([], {"respondidas": list(consultas)})))
+    monkeypatch.setattr(getonbrd, "catalogo", lambda *a, **k: ([], {}))
+    for modulo in (linkedin_publico, indeed, linkedin_apify, computrabajo, elempleo, sitemaps_empleo):  # sin red
+        monkeypatch.setattr(modulo, "buscar", lambda *a, **k: ([], {}))
+    monkeypatch.setattr(remotos, "buscar", lambda *a, **k: ([], [], {}))
+    monkeypatch.setattr(ats, "buscar", lambda *a, **k: ([], set(), {}))
+    cfg_ = bodega.config()
+    for clave in list(cfg_["presupuestos"]):
+        if clave.endswith("busquedas") or clave.endswith("fichas"):
+            cfg_["presupuestos"][clave] = 0
+    cfg_["presupuestos"].update(getonbrd_busquedas=10, minutos_por_fuente=0)
+    mapa = [{"id": "cargo:x", "consultas": ["A", "B"], "exactos": [], "similares": [], "lugares": []}]
+    cobertura.configurar_faltantes(True)
+    cobertura.configurar_personas([{"familia": "cargo:x", "perfil": "p1", "lugares": ["CO"], "peso": 1}])
+    try:
+        bodega.recoger(cfg_, {}, "2026-11-30", tmp_path, solo_mapa=mapa)
+    finally:
+        cobertura.configurar_faltantes()
+        cobertura.configurar_personas()
+    assert pedidas and len(pedidas[0]) == len(set(pedidas[0]))

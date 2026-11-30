@@ -280,7 +280,9 @@ def recoger(cfg, estado, hoy, trabajo, solo_mapa=None, control_apify=None, previ
             if len(busquedas) >= p["getonbrd_busquedas"]:
                 break
             b = cobertura.siguiente_busqueda(lista, hoy, 1, f"{familia}@{lugar}", vistos, paginada=False)
-            if b is not None:
+            # P-21.10: las vueltas de «Buscar ahora» repiten combinaciones; como lo buscado se anota después, aquí se
+            # quitan las repetidas (antes de buscar, la misma combinación daría el mismo nombre).
+            if b is not None and all(x.clave_terminos != b.clave_terminos for x in busquedas):
                 busquedas.append(b)
         cliente = Cliente(pausa=(0.3, 0.8))
         crudas, stats = getonbrd.buscar(cliente, [b.terminos[0] for b in busquedas])
