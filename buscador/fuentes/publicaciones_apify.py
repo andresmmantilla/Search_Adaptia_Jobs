@@ -201,6 +201,11 @@ def entrada(actor, consultas, por_consulta, hoy):
         from datetime import date, timedelta
         ayer = (date.fromisoformat(hoy) - timedelta(days=1)).isoformat()
         return {"keywords": consultas, "maxPostsPerKeyword": max(10, por_consulta), "publishedAfter": ayer}
+    if "linkedin-profile-posts" in actor:
+        # P-20.3: seguimiento de autores (`consultas` = enlaces de perfil o empresa): sus posts de las últimas 24 h,
+        # sin compartidos, reacciones ni comentarios. El actor no pide cookies ni sesión.
+        return {"targetUrls": consultas, "maxPosts": por_consulta, "postedLimit": "24h", "includeReposts": False,
+                "scrapeReactions": False, "scrapeComments": False}
     return {"searchQueries": consultas, "maxPosts": por_consulta, "postedLimit": "24h", "sortBy": "date",
             "profileScraperMode": "short"}
 
@@ -561,6 +566,11 @@ def costo_posts(n, consultas=0):
     return round(n * USD_POR_POST + consultas * USD_POR_CONSULTA_VACIA + USD_POR_CORRIDA, 3)
 
 
+def posts_pagables(reservado):
+    """P-20.3: los posts que Apify puede cobrar como mucho con lo reservado (ninguna consulta vacía)."""
+    return max(1, int((float(reservado) - USD_POR_CORRIDA) / USD_POR_POST + 1e-9))
+
+
 def posts_que_caben(reservado, maximo, consultas=0):
     """Posts que se pueden pedir con lo reservado, sin pasar de `maximo` (al menos 1: Apify corta en lo reservado)."""
     libre = float(reservado) - USD_POR_CORRIDA - consultas * USD_POR_CONSULTA_VACIA
@@ -664,15 +674,17 @@ def consultas_que_caben(libre, consultas, minimo_por_consulta):
 
 def buscar_posts(cliente, actor, consultas, familias_validas, hoy, maximo=30, token=None, control_gasto=None,
                  max_dias=30, reloj=time.monotonic, empresas_pais=None, completador=None, build=None,
-                 por_consulta=None, minimo_por_consulta=0):
+                 por_consulta=None, minimo_por_consulta=0, al_valer=None):
     """Contrato v11: posts para perfiles con déficit. Devuelve (fichas formales, posts, estadísticas). Un post que enlaza
     a una ficha formal se entrega como esa ficha; sin ficha, queda como post etiquetado (nunca en el cupo ni en
     `ofertas`). `completador` (P-16.6, `buscador.posts_completar.Completador`) busca gratis la ficha formal de cada
     post antes de dejarlo como post. Las estadísticas solo traen conteos.
-    P-20.2: `por_consulta` fija el `maxPosts` de cada consulta (las consultas por región: ≈ 20, su rendimiento); sin él,
-    cada una pide su parte de `maximo`. `minimo_por_consulta`: antes de reservar, se quitan las últimas consultas hasta
-    que lo que queda del ritmo del día pague al menos esos posts por consulta (si no cabe ninguna, no se corre ni se
-    reserva: lo que sobra tras las consultas por región no se gasta en migajas)."""
+    P-20.2: `por_consulta` fija el `maxPosts` de cada consulta (las consultas por región: ≈ 20, su rendimiento; el
+    seguimiento de autores, P-20.3: 5 por autor); sin él, cada una pide su parte de `maximo`. `minimo_por_consulta`:
+    antes de reservar, se quitan las últimas consultas hasta que lo que queda del ritmo del día pague al menos esos
+    posts por consulta (si no cabe ninguna, no se corre ni se reserva: lo que sobra tras las consultas por región no se
+    gasta en migajas). P-20.3: `al_valer(item, cruda, post)` se llama con cada oferta válida (dio una ficha formal o un
+    post entregable; `post` es None si fue ficha) para el registro privado de reclutadores."""
     from buscador import vacante
     inicio = reloj()
     token = token or os.environ.get("APIFY_TOKEN", "")
@@ -695,8 +707,12 @@ def buscar_posts(cliente, actor, consultas, familias_validas, hoy, maximo=30, to
         consultas = consultas[:max(1, consultas_que_caben(cargo, consultas, minimo_por_consulta))]
     maximo = posts_que_caben(cargo, maximo, len(consultas))
     cada_una = min(int(por_consulta), maximo) if por_consulta else max(1, maximo // len(consultas))
+    # P-20.3: con `por_consulta` fijo el dataset puede traer más que `maximo` (p. ej. si pocos autores salen vacíos):
+    # se lee todo lo que Apify pudo cobrar con lo reservado.
     items, ejecucion = ejecutar(cliente, actor, entrada(actor, consultas, cada_una, hoy), token,
-                                cargo, max_items=maximo, build=build, limite_segundos=180, contar=True)
+                                cargo, max_items=posts_pagables(cargo) if por_consulta else maximo, build=build,
+                                limite_segundos=180, contar=True)
+    valer = al_valer or (lambda item, cruda, post=None: None)
     if ejecucion.get("credito_agotado"):
         return [], [], _sin_credito(control_gasto, ejecucion)
     if ejecucion.get("error"):
@@ -725,6 +741,7 @@ def buscar_posts(cliente, actor, consultas, familias_validas, hoy, maximo=30, to
         formal = resolver_oferta(cliente, item, familias_validas, extra=destinos)
         if formal:
             formales.append(formal)
+            valer(item, cruda)
             continue
         if a_tiempo:
             # P-16.6: antes de entregar el post, la ficha formal de la misma vacante (enlazada, en el catálogo o en el
@@ -732,9 +749,11 @@ def buscar_posts(cliente, actor, consultas, familias_validas, hoy, maximo=30, to
             completa = completar.formales(cruda, destinos, familias_validas)
             if completa == []:  # la ficha formal ya está en el catálogo: el post sobra
                 motivos["ficha formal ya en el catálogo"] = motivos.get("ficha formal ya en el catálogo", 0) + 1
+                valer(item, cruda)
                 continue
             if completa:
                 formales.extend(completa)
+                valer(item, cruda)
                 continue
         if cruda["ubicacion_sin_confirmar"] and reloj() - inicio < 200:
             ficha = ubicacion_en_enlaces(" ".join([cruda["descripcion"], *destinos]), cruda["titulo"])
@@ -759,6 +778,7 @@ def buscar_posts(cliente, actor, consultas, familias_validas, hoy, maximo=30, to
             continue
         vistos.add(post["id"])
         posts.append(post)
+        valer(item, cruda, post)
     deducidas = {}
     for p in posts:
         if p.get("ubicacion_deducida"):

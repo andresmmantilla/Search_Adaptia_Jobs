@@ -495,6 +495,36 @@ puede comprobar (v50). Presupuestos en `datos/config.yaml`.
   `usd_eventos` (lo que costarían esos eventos) para compararlos con `usd_reportado`. Solo cifras. Si Apify dice
   que el build fijado no existe (404), se repite una sola vez con el build por defecto, con una línea en el registro y
   `build_respaldo: true` en la medición del día; ningún otro error se reintenta.
+- **Registro privado de reclutadores y seguimiento diario (P-20.3, decisión de Oscar del 29 nov).** Medido en vivo el
+  29 nov: 10 autores de ofertas válidas publicaron 37 ofertas en 7 días por USD 0,11. Tras cada corrida de posts, el
+  autor de cada **oferta válida** (el post dio una ficha formal o un post entregable) se anota en la tabla **privada**
+  `reclutadores` de Supabase (SQL 025, solo `service_role`). Por autor solo se guarda el enlace público del perfil o de
+  la página de empresa (`/in/…` o `/company/…`, sin parámetros), el tipo (persona o empresa), la fecha de alta, la de la
+  última oferta válida, la última vez que se consultó y cifras por día de los últimos 30 días (ofertas válidas y aptas
+  para algún perfil), más las familias, idiomas (es/en) y regiones de esas ofertas. **Nada del texto, ni nombre, ni
+  foto, ni titular**, y nunca en el repositorio, `trabajo/`, `publicado`, reportes ni registros (solo totales). Reglas:
+  **alta** (se sigue) = autor de un post entregable que le sirve a algún perfil (la regla del panel,
+  `afinidad.encaja_asignada`) o de 2 ofertas válidas en 14 días; antes es «candidato». Como mucho
+  `apify.seguimiento.autores_max` (100) seguidos: los de más ofertas aptas y válidas en 30 días primero. **Baja** = 30
+  días sin ofertas válidas (no se sigue); **borrado** = 90 días sin ofertas (un candidato que nunca se siguió, a los 30).
+  Dos pasadas del mismo día no cuentan dos veces el mismo post (se queda la mayor cifra del día). **Seguimiento**: una
+  corrida diaria de `harvestapi/linkedin-profile-posts` (build fijado `apify.seguimiento.build`, hoy `0.0.88`) con
+  `postedLimit: 24h`, sin compartidos, reacciones ni comentarios, `maxPosts` 5 por autor, sin cookies ni sesión; sus
+  posts pasan por el **mismo filtro** que los de la búsqueda (`buscar_posts`), con las familias de quien va corto para
+  los posts (como las consultas por región de la P-20.2) y solo si alguien va bajo el umbral del rescate. Corre **una
+  vez al día**, antes de la búsqueda de posts, pero **solo con lo que sobra del ritmo del día** después de
+  `reserva_busqueda_usd` (0,16: la búsqueda, con sus consultas por región, va primero) y nunca más que `tope_dia_usd`
+  (0,16): con la cuenta gratis (0,16 al día) no queda nada y no corre; con Starter (0,61) toma hasta 0,16 sin tocar
+  nada más. Cada autor cuesta su página (USD 0,001 si sale vacía) más sus posts (0,8 al día medidos): con 0,16 caben
+  ≈ 57 autores al día; primero los que publican ofertas de las familias de quien va corto, después el que lleva más
+  sin consultarse. Como la reserva, la marca «consultado hoy» se guarda en el registro **antes** de llamar a Apify: si
+  no se puede guardar, no se gasta; si se guardó, ninguna otra pasada de hoy vuelve a pagar el seguimiento (así
+  `tope_dia_usd` vale por día). Los topes del mes, del día y de la corrida y `maxTotalChargeUsd` son los de siempre.
+  Sin el registro (sin credenciales, sin el catálogo activo o sin SQL 025) los posts se buscan igual. Medición 8.2 (por corrida en la salud «LinkedIn (Apify) reclutadores» y por día en
+  `trabajo/apify_medicion.json`), solo cifras: autores consultados, posts, ofertas válidas y aptos del seguimiento,
+  autores registrados y seguidos, altas, bajas y borrados. El registro se puede vaciar entero sin romper nada: las
+  búsquedas vuelven a descubrir autores. Entra en las copias cifradas y en el traspaso a otro Supabase con las demás
+  tablas (`respaldo.TABLAS`).
 - `Central.rpc` abre conexión nueva tras 120 s sin uso; una reserva ambigua no se reintenta sola (v51).
 - **Posts** de LinkedIn: solo como último recurso para perfiles bajo el umbral del rescate pagado (hoy 5), etiquetados
   «Post», después de las vacantes formales (al asignarlos, completan hasta min(meta, `cobertura.posts_hasta` = 10),
@@ -787,11 +817,13 @@ puede comprobar (v50). Presupuestos en `datos/config.yaml`.
 ## 17. Supabase y migraciones
 
 - **No se modifica SQL ya registrado:** se añade una migración nueva (también a `ENSAYABLES` y a
-  `pruebas/test_migraciones.py`). Migraciones actuales: 002 a 022 (v2–v48; 022 = tabla privada `estado_trabajo`, 27 nov).
+  `pruebas/test_migraciones.py`). Migraciones actuales: 002 a 025 (v2–v48; 022 = tabla privada `estado_trabajo`, 27 nov;
+  025 = tabla privada `reclutadores`, P-20.3, 29 nov).
 - «Preparar Supabase» sube respaldo cifrado antes de aplicar SQL, registra hashes en `adaptia_migraciones` y activa por
   marca privada; no pedir copiar SQL a mano ni variables manuales. `SUPABASE_DB_URL` y `SUPABASE_BACKUP_KEY` se configuran
   una vez como Secrets; la clave administrativa solo prepara, nunca va a fuentes, navegador ni logs.
-- Los cortes contienen **dieciséis tablas y tres secuencias** (`respaldo.SECUENCIAS`) (v16, v48).
+- Los cortes contienen **las tablas de `respaldo.TABLAS` y tres secuencias** (`respaldo.SECUENCIAS`) (v16, v48);
+  desde SQL 025 también `reclutadores` (P-20.3).
 - Estado operativo: SQL 003 + `ESTADO_SUPABASE_ACTIVO=true`; no asumir que está desplegado; no volver al contador local
   en silencio ni vaciar reservas o colas para resolver errores. Catálogo/horario: SQL 002 + `CAPTURA_HORARIA_ACTIVA=true`
   (v2; `docs/CONTRATO_ESTADO_OPERATIVO.md`).

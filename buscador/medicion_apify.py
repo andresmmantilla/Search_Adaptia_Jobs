@@ -25,11 +25,17 @@ ARCHIVO = "apify_medicion.json"
 # Claves de la salud de la corrida que gastan crédito de Apify (las mismas que usa `bodega.correr`).
 SALUD_FUENTE, SALUD_PUBLICACIONES = linkedin_apify.NOMBRE, "Publicaciones LinkedIn (Apify)"
 SALUD_RESCATE, SALUD_POSTS = linkedin_apify.NOMBRE + " rescate", linkedin_apify.NOMBRE + " posts"
-SALUD_APIFY = (SALUD_FUENTE, SALUD_PUBLICACIONES, SALUD_RESCATE, SALUD_POSTS)
+# P-20.3: seguimiento diario de los autores del registro privado de reclutadores (`buscador.reclutadores`).
+SALUD_RECLUTADORES = linkedin_apify.NOMBRE + " reclutadores"
+SALUD_APIFY = (SALUD_FUENTE, SALUD_PUBLICACIONES, SALUD_RESCATE, SALUD_POSTS, SALUD_RECLUTADORES)
+# P-20.3: cifras del seguimiento por día (se suman las pasadas): autores consultados, posts traídos, ofertas válidas y
+# aptas para algún perfil. Solo cifras; ni enlaces ni nombres de autores.
+DE_RECLUTADORES = {"reclutadores_consultados": "autores_consultados", "reclutadores_posts": "publicaciones",
+                   "reclutadores_ofertas": "ofertas_validas", "reclutadores_aptos": "aptos"}
 # Una vacante cuenta como «de Apify» si todas sus fuentes son de Apify (formales, ofertas desde el feed o posts).
 FUENTES_APIFY = {linkedin_apify.NOMBRE, publicaciones_apify.NOMBRE, publicaciones_apify.NOMBRE_FEED, vacante.FUENTE_POST}
 DE_CORRIDA = ("usd_reservado", "usd_reportado", "avisos", "corridas", "posts_dataset", "consultas_sin_resultados",
-              "usd_eventos")
+              "usd_eventos", *DE_RECLUTADORES)
 DE_ASIGNACION = ("seleccion", "utiles", "perfiles_a_5")
 
 
@@ -57,6 +63,9 @@ def de_corrida(salud):
     total["usd_eventos"] = round(total["usd_eventos"], 6)
     total["posts_dataset"] = int(total["posts_dataset"])
     total["consultas_sin_resultados"] = int(total["consultas_sin_resultados"])
+    seguimiento = (salud or {}).get(SALUD_RECLUTADORES) or {}
+    for k, origen in DE_RECLUTADORES.items():  # P-20.3
+        total[k] = _entero(seguimiento.get(origen))
     por_tipo = _por_tipo([((salud or {}).get(SALUD_POSTS) or {}).get("por_tipo")])
     return dict(total, credito_agotado=agotado, **({"build_respaldo": True} if respaldo else {}),
                 **({"posts_por_tipo": por_tipo} if por_tipo else {}))
@@ -80,6 +89,13 @@ def _por_tipo(partes):
     return total
 
 
+def _entero(valor):
+    try:
+        return int(valor or 0)
+    except (TypeError, ValueError):
+        return 0
+
+
 def leer(trabajo, hoy):
     try:
         datos = json.loads((Path(trabajo) / ARCHIVO).read_text(encoding="utf-8"))
@@ -100,7 +116,8 @@ def anotar_corrida(trabajo, hoy, corrida):
     """Suma el gasto y los avisos de esta corrida al día (varias corridas al día se suman)."""
     datos = leer(trabajo, hoy)
     dia = datos["por_dia"].setdefault(hoy, {})
-    for k in ("usd_reservado", "usd_reportado", "avisos", "posts_dataset", "consultas_sin_resultados", "usd_eventos"):
+    for k in ("usd_reservado", "usd_reportado", "avisos", "posts_dataset", "consultas_sin_resultados", "usd_eventos",
+              *DE_RECLUTADORES):
         dia[k] = round(dia.get(k, 0) + corrida.get(k, 0), 6)
     dia["corridas"] = dia.get("corridas", 0) + 1
     if corrida.get("posts_por_tipo"):  # P-20.2: región frente a cargo
@@ -124,7 +141,7 @@ def anotar_asignacion(trabajo, hoy, conteos):
 def del_mes(datos):
     dias = (datos or {}).get("por_dia") or {}
     total = {k: round(sum(float(d.get(k, 0)) for d in dias.values()), 6) for k in DE_CORRIDA + DE_ASIGNACION}
-    for k in ("avisos", "corridas", "posts_dataset", "consultas_sin_resultados") + DE_ASIGNACION:
+    for k in ("avisos", "corridas", "posts_dataset", "consultas_sin_resultados", *DE_RECLUTADORES) + DE_ASIGNACION:
         total[k] = int(total[k])
     gasto = total["usd_reportado"] or total["usd_reservado"]
     total["usd_por_vacante_util"] = round(gasto / total["utiles"], 4) if total["utiles"] else None

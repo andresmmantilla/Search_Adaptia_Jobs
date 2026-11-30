@@ -11,7 +11,7 @@ from uuid import uuid4
 from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
 from psycopg import sql
 
-TABLAS = ("catalogo_vacantes", "entregas_diarias", "ofertas", "ofertas_enlaces_historicos", "estado_operativo", "apify_reservas", "apify_bloqueos", "panel_configuracion", "panel_versiones", "panel_ejecuciones", "panel_asignaciones", "panel_ajustes", "panel_contactos", "panel_borradores", "panel_revisiones", "panel_reglas_ubicacion", "estado_trabajo", "adaptia_migraciones")
+TABLAS = ("catalogo_vacantes", "entregas_diarias", "ofertas", "ofertas_enlaces_historicos", "estado_operativo", "apify_reservas", "apify_bloqueos", "panel_configuracion", "panel_versiones", "panel_ejecuciones", "panel_asignaciones", "panel_ajustes", "panel_contactos", "panel_borradores", "panel_revisiones", "panel_reglas_ubicacion", "estado_trabajo", "reclutadores", "adaptia_migraciones")
 SECUENCIAS = ("ofertas_id_seq", "estado_operativo_revision_seq", "catalogo_vacantes_numero_seq")  # la tercera: SQL 020
 MAGIA = b"ADAPTIA1\n"
 
