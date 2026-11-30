@@ -922,8 +922,8 @@ def registrar(repo, version, fecha, reporte=None, reglas_info=None, vacantes=Non
                 "explicacion": [*pruebas, evidencia or {"regla": "similitud textual"}, funciones, *extra],
                 "filtros": p.model_dump(mode="json"), "cargo_configuracion": c}
     comunidad, de_reales = [], set()
-    # P-21.11: en «Buscar ahora» (pedido explícito, «Para todos» o un perfil que ya cumple), lo nuevo del lote tampoco
-    # pasa la meta de cada persona enfocada (la de Completar: mínimo 5), contando lo de las pasadas anteriores de hoy.
+    # P-21.11: en toda pasada enfocada de «Buscar ahora» (faltantes, cliente, «Para todos», un perfil), lo nuevo del lote
+    # tampoco pasa la meta de cada persona enfocada (la de Completar: mínimo 5), contando las pasadas anteriores de hoy.
     hoy_de = {} if enfocar is None else {pid: set(v) for pid, v in (ya_hoy or {}).items()}
 
     def lleno(p, vacante_id):

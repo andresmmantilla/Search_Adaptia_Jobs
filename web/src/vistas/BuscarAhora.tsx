@@ -159,7 +159,8 @@ export function BuscarAhora({
     : estado?.ocupado || "";
 
   // P-21.11: el botón de un perfil abre el diálogo con su plan (o dice por qué no se puede ahora).
-  const ultimoPedido = useRef(0);
+  // Empieza en el pedido actual: al abrir otro cliente, un pedido viejo no vuelve a abrir el diálogo (Thermos).
+  const ultimoPedido = useRef(pedirPerfil?.n ?? 0);
   useEffect(() => {
     if (!pedirPerfil || pedirPerfil.n === ultimoPedido.current) return;
     ultimoPedido.current = pedirPerfil.n;
@@ -269,6 +270,7 @@ export function BuscarAhora({
     plan &&
     ["faltantes", "pedido", "perfil"].includes(plan.tipo) &&
     plan.faltan.length > 0;
+  // Un perfil recién creado aún no está en uso: «Aplicar y buscar» lo aplica y el servidor decide con datos frescos.
   const puedeLanzar =
     plan && plan.tipo !== "nada" && (pedido?.tipo !== "perfil" || !!pedido.id);
   return (
@@ -411,16 +413,18 @@ export function BuscarAhora({
             >
               Cancelar
             </button>
-            {sinAplicar && onAplicar && puedeLanzar && (
-              <button
-                type="button"
-                className="button secondary"
-                disabled={enviando}
-                onClick={() => lanzar(true)}
-              >
-                Aplicar y buscar
-              </button>
-            )}
+            {sinAplicar &&
+              onAplicar &&
+              (puedeLanzar || (pedido.tipo === "perfil" && pedido.id)) && (
+                <button
+                  type="button"
+                  className="button secondary"
+                  disabled={enviando}
+                  onClick={() => lanzar(true)}
+                >
+                  Aplicar y buscar
+                </button>
+              )}
             {(pedido.tipo !== "perfil" || pedido.id) && (
               <button
                 type="button"

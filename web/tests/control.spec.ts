@@ -2017,6 +2017,7 @@ test("P-21.11: «Para un perfil…» busca con autocompletar (máx. 8) y lanza s
 test("P-21.11: «Buscar solo para este perfil» en el detalle del cliente", async ({
   page,
 }) => {
+  test.setTimeout(90_000); // puede esperar a que termine la búsqueda de la demo de la prueba anterior (20 s)
   const errores: string[] = [];
   page.on("pageerror", (e) => errores.push(e.message));
   await page.goto("/");
@@ -2024,12 +2025,12 @@ test("P-21.11: «Buscar solo para este perfil» en el detalle del cliente", asyn
   await sinPendientes(page);
   await page
     .getByRole("list", { name: "Clientes y su avance" })
-    .getByRole("button", { name: /^Cliente de ejemplo 03/ })
+    .getByRole("button", { name: /^Cliente de ejemplo 02/ })
     .click();
   const detalle = page.getByRole("dialog");
   await expect(
     detalle.getByRole("button", {
-      name: /^Buscar ahora para Cliente de ejemplo 03$/,
+      name: /^Buscar ahora para Cliente de ejemplo 02$/,
     }),
   ).toBeVisible({ timeout: 40_000 });
   const porPerfil = detalle.getByRole("button", {
@@ -2041,7 +2042,7 @@ test("P-21.11: «Buscar solo para este perfil» en el detalle del cliente", asyn
     .locator("dialog[open]")
     .filter({ hasText: "Busca solo para un perfil" })
     .last();
-  await expect(pedir).toContainText("Cliente de ejemplo 03 ·");
+  await expect(pedir).toContainText("Cliente de ejemplo 02 ·");
   await expect(pedir).toContainText(/de \d+/);
   await expect(pedir).toContainText("Demostración");
   expect(await page.evaluate(revisarContraste)).toEqual([]);
