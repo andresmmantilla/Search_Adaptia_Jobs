@@ -233,10 +233,12 @@ def leer_asignaciones_posts(pedir, posts):
 
 
 def posts_recientes(posts, fecha):
-    """Los posts que mira hoy `panel.ejecutor._posts`: activos, vistos desde hace `DIAS_POSTS` días y entregables."""
-    from panel.afinidad import DIAS_POSTS
-    desde = (date.fromisoformat(fecha) - timedelta(days=DIAS_POSTS)).isoformat()
-    return [v for v in posts if v["_activo"] and v["_observado"] >= desde and not v["_no_entregable"]]
+    """Los posts que puede mirar hoy `panel.ejecutor._posts`: activos, entregables y publicados dentro de la ventana
+    más larga posible (P-21.17: `ANTIGUEDAD_SISTEMA` = 30 días; la de cada persona se mira en `_paso_post`)."""
+    from panel.afinidad import ANTIGUEDAD_SISTEMA, edad_post
+    desde = (date.fromisoformat(fecha) - timedelta(days=ANTIGUEDAD_SISTEMA)).isoformat()
+    return [v for v in posts if v["_activo"] and v["_observado"] >= desde and not v["_no_entregable"]
+            and edad_post(v, fecha) is not None and 0 <= edad_post(v, fecha) <= ANTIGUEDAD_SISTEMA]
 
 
 def embudo_posts(recientes, raw, p, fecha, recibidas_antes, asignadas_hoy, bajo_tope):
@@ -254,6 +256,9 @@ def embudo_posts(recientes, raw, p, fecha, recibidas_antes, asignadas_hoy, bajo_
 
 
 def _paso_post(n, v, raw, p, fecha, recibidas_antes, asignadas_hoy, bajo_tope):
+    from panel.afinidad import edad_post, ventana_post
+    if edad_post(v, fecha) > ventana_post(p):  # P-21.17: fuera de la ventana de esta persona, `_posts` no lo mira
+        return
     if not grado(v.get("titulo") or "", raw, cercanos=True)[0]:
         return
     n["post_cargo"] += 1

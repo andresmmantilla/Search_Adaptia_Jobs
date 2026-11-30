@@ -363,9 +363,47 @@ def rescate_posts(vacantes, entregadas, hoy, cfg_entrega, mapa, buscar_posts, in
 RECUPERACION_POSTS = "posts_recuperacion"
 
 
-def recuperacion_pendiente(estado, opciones):
+class MarcaRecuperacion:
+    """P-21.17: dónde queda que la recuperación ya se hizo. Siempre en `estado` (`trabajo/estado.json`, privado); con
+    Supabase, además en `panel_ajustes` (`guardar`/`leer`), que se escribe en cuanto se reserva: si la corrida termina
+    en avería, su `estado` va al grupo «fallida» que la siguiente no lee, y sin esta copia se volvería a pagar. Un fallo
+    de Supabase deja un aviso y no tumba nada (queda la marca de `estado`)."""
+
+    def __init__(self, estado, leer=None, guardar=None):
+        self.estado, self._guardar = estado, guardar
+        if not estado.get(RECUPERACION_POSTS) and leer:
+            try:
+                valor = leer()
+            except Exception as e:  # noqa: BLE001
+                from buscador import registro
+                registro.aviso("refuerzo:recuperacion", e)
+                valor = None
+            if isinstance(valor, dict) and valor.get("fecha"):
+                estado[RECUPERACION_POSTS] = valor
+
+    @property
+    def valor(self):
+        return self.estado.get(RECUPERACION_POSTS)
+
+    def anotar(self, valor):
+        self.estado[RECUPERACION_POSTS] = valor
+        if self._guardar:
+            try:
+                self._guardar(valor)
+            except Exception as e:  # noqa: BLE001
+                from buscador import registro
+                registro.aviso("refuerzo:recuperacion", e)
+
+    def ritmo_extra(self, hoy):
+        """Lo que la recuperación reservó hoy: las corridas siguientes del mismo día lo suman a su ritmo, para que la
+        reserva aparte no les quite el ritmo del día (0 si fue otro día o no se hizo)."""
+        valor = self.valor or {}
+        return float(valor.get("usd_reservado") or 0) if valor.get("fecha") == hoy else 0.0
+
+
+def recuperacion_pendiente(marca, opciones):
     """La recuperación está configurada (`apify.posts_recuperacion`) y todavía no se hizo."""
-    return float((opciones or {}).get("tope_usd") or 0) > 0 and not (estado or {}).get(RECUPERACION_POSTS)
+    return float((opciones or {}).get("tope_usd") or 0) > 0 and not marca.valor
 
 
 def dias_recuperacion(vacantes, entregadas, hoy, cfg_entrega, iniciales=None, tope=30):
@@ -379,19 +417,23 @@ def dias_recuperacion(vacantes, entregadas, hoy, cfg_entrega, iniciales=None, to
     return max(1, min(int(tope), max(dias))) if dias else 0
 
 
-def recuperar_posts(estado, control, hoy, opciones, correr):
+def recuperar_posts(marca, control, hoy, opciones, correr):
     """`correr(control_aparte)` hace la búsqueda de posts (`rescate_posts` con los `dias` de la recuperación) con el
-    control de la reserva aparte y devuelve (vacantes, estadísticas, posts). La marca queda en `estado` en cuanto se
-    reservó algo (aunque la corrida falle después: no se vuelve a pagar) o Apify dijo que no hay crédito; si no se
-    reservó nada (nadie va bajo, sin consultas o sin cupo en el mes), queda para la próxima corrida."""
+    control de la reserva aparte y devuelve (vacantes, estadísticas, posts). La marca (`MarcaRecuperacion`) se anota en
+    cuanto se reserva algo, antes de llamar a Apify (si la corrida falla después, no se vuelve a pagar), y otra vez al
+    terminar con lo reservado; también si Apify dijo que no hay crédito. Si no se reservó nada (nadie va bajo, sin
+    consultas o sin cupo en el mes), queda para la próxima corrida."""
     from buscador.apify import ReservaAparte
-    aparte = ReservaAparte(control, opciones["tope_usd"])
+
+    def valor(usado):
+        return {"fecha": hoy, "dias": int(opciones["dias"]), "usd_reservado": round(usado, 6)}
+    aparte = ReservaAparte(control, opciones["tope_usd"], al_reservar=lambda usado: marca.anotar(valor(usado)))
     stats = {}
     try:
         with aparte:
             vacantes, stats, posts = correr(aparte)
     finally:
-        if aparte.usado > 0 or (isinstance(stats, dict) and stats.get("credito_agotado")):
-            estado[RECUPERACION_POSTS] = {"fecha": hoy, "dias": int(opciones["dias"]), "usd_reservado": aparte.usado}
+        if aparte.usado > 0 or stats.get("credito_agotado"):
+            marca.anotar(valor(aparte.usado))
     return vacantes, dict(stats, dias=int(opciones["dias"]), tope_usd=float(opciones["tope_usd"]),
-                          hecha=bool(estado.get(RECUPERACION_POSTS))), posts
+                          hecha=bool(marca.valor)), posts

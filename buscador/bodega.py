@@ -177,6 +177,22 @@ def _topes_apify(cfg):
     return a.get("tope_mensual_usd", 5), a.get("tope_por_corrida_usd", 3), a.get("ritmo_diario_usd")
 
 
+def _marca_durable(con_supabase):
+    """P-21.17: (leer, guardar) de la marca de la recuperación de posts en `panel_ajustes` de Supabase, o (None, None)
+    sin Supabase (queda solo la de `trabajo/estado.json`)."""
+    if not con_supabase:
+        return None, None
+    try:
+        from panel.repositorio import RepositorioSupabase
+        repo = RepositorioSupabase()
+    except Exception as e:  # noqa: BLE001 — sin Supabase, la marca queda solo en el estado
+        from buscador import registro
+        registro.aviso("bodega:marca_recuperacion", e)
+        return None, None
+    from buscador.refuerzo import RECUPERACION_POSTS
+    return (lambda: repo.ajuste(RECUPERACION_POSTS)), (lambda valor: repo.guardar_ajuste(RECUPERACION_POSTS, valor))
+
+
 def _presupuesto_local(cfg, trabajo, hoy):
     """Reservas de Apify en trabajo/apify_presupuesto.json, cuando no hay estado central en Supabase."""
     from buscador.apify import Presupuesto
@@ -810,6 +826,10 @@ def _correr(salida, modo, consulta, pais, hoy, prueba):
         if cfg.get("control_dirigido") and os.environ.get("APIFY_TOKEN"):
             from buscador.fuentes import linkedin_apify
             control = control_central or _presupuesto_local(cfg, trabajo, hoy)
+            # P-21.17: la marca de la recuperación única de posts (también en Supabase) y, si se hizo hoy en otra
+            # corrida, lo que reservó aparte vuelve al ritmo del día de esta.
+            marca_recuperacion = refuerzo.MarcaRecuperacion(estado, *_marca_durable(usar_catalogo and not prueba))
+            control.diario += marca_recuperacion.ritmo_extra(hoy)
 
             def buscar_apify(combinaciones):
                 with tramo("Rescate con Apify: buscar", busquedas=len(combinaciones)):
@@ -875,7 +895,7 @@ def _correr(salida, modo, consulta, pais, hoy, prueba):
                 except Exception as e:  # noqa: BLE001
                     salud[medicion_apify.SALUD_POSTS] = {"error": f"{type(e).__name__}: {e}"[:300]}
                 recuperacion = cfg["apify"].get("posts_recuperacion") or {}
-                if refuerzo.recuperacion_pendiente(estado, recuperacion):
+                if refuerzo.recuperacion_pendiente(marca_recuperacion, recuperacion):
                     # P-21.17: una sola vez, los posts publicados en la ventana de quien va bajo su meta (su mayor
                     # «antigüedad máxima de publicación», hasta 30 días), con su reserva aparte (no toca el ritmo del
                     # día). Sus autores entran al registro por la regla normal.
@@ -900,7 +920,7 @@ def _correr(salida, modo, consulta, pais, hoy, prueba):
                             vacantes, entregadas, hoy, entrega.config(), iniciales_hoy, recuperacion.get("tope_dias", 30)))
                         with tramo("Posts de LinkedIn: recuperación", dias=recuperacion["dias"]):
                             vacantes, salud[medicion_apify.SALUD_RECUPERACION], posts_recuperados = refuerzo.recuperar_posts(
-                                estado, control, hoy, recuperacion, correr_recuperacion)
+                                marca_recuperacion, control, hoy, recuperacion, correr_recuperacion)
                         posts_nuevos = reclutadores.unir_posts(posts_nuevos, posts_recuperados)
                     except Exception as e:  # noqa: BLE001 — la recuperación nunca tumba la noche
                         salud[medicion_apify.SALUD_RECUPERACION] = {"error": f"{type(e).__name__}: {e}"[:300]}

@@ -8,8 +8,8 @@ from pathlib import Path
 
 from buscador import bodega, entrega, familias, paises, normalizar
 from buscador import registro
-from panel.afinidad import (AMPLIACIONES, MARCA_VENTANA_POST, MINIMO_POR_PERFIL, edad_post, ventana_post, TOPE_POSTS_SIN_CONFIRMAR, evaluar,
-                            evaluar_ampliada, evaluar_post, post_ubicacion, tope_posts, umbrales_aviso, zonas_del_perfil)
+from panel.afinidad import (AMPLIACIONES, MARCA_VENTANA_POST, MINIMO_POR_PERFIL, TOPE_POSTS_SIN_CONFIRMAR, edad_post,
+                            evaluar, evaluar_ampliada, evaluar_post, ventana_post, post_ubicacion, tope_posts, umbrales_aviso, zonas_del_perfil)
 from panel.acciones import CLAVE_PEDIDA, ENFOQUE_COMPLETO, ENFOQUE_FALTANTES, ENFOQUE_PEDIDO
 from panel import contenido
 from panel.modelos import Configuracion

@@ -265,8 +265,9 @@ def paises_por_empresa(vacantes):
 def entrada(actor, consultas, por_consulta, hoy, dias=None):
     """Cuerpo de la corrida según el actor (cada uno nombra distinto sus campos). `dias` (P-21.17, solo el buscador de
     posts): en vez de las últimas 24 h, los posts desde hace `dias` días (`postedLimitDate`, la fecha exacta que admite
-    el actor; `postedLimit: month` queda de respaldo por si la ignorara). Lo de más de `dias` se descarta igual después
-    (`a_vacante`, `max_dias`)."""
+    el actor; `postedLimit: month` queda de respaldo por si la ignorara), por relevancia: por fecha, los `maxPosts` de
+    cada consulta serían solo los más nuevos (los que la búsqueda diaria ya trajo) y no llegarían a los días de atrás.
+    Lo de más de `dias` se descarta igual después (`a_vacante`, `max_dias`)."""
     if "lofomachines" in actor:
         from datetime import date, timedelta
         ayer = (date.fromisoformat(hoy) - timedelta(days=1)).isoformat()
@@ -280,7 +281,7 @@ def entrada(actor, consultas, por_consulta, hoy, dias=None):
               "profileScraperMode": "short"}
     if dias:
         from datetime import date, timedelta
-        cuerpo.update(postedLimit="month", postedLimitDate=(date.fromisoformat(hoy) - timedelta(days=int(dias))).isoformat())
+        cuerpo.update(postedLimit="month", sortBy="relevance", postedLimitDate=(date.fromisoformat(hoy) - timedelta(days=int(dias))).isoformat())
     return cuerpo
 
 

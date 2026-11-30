@@ -27,6 +27,7 @@ def test_entrada_con_dias_pide_la_fecha_exacta_y_sin_dias_las_24_h():
     assert normal["postedLimit"] == "24h" and "postedLimitDate" not in normal
     larga = pa.entrada("harvestapi/linkedin-post-search", ["q"], 5, "2026-12-01", dias=14)
     assert larga["postedLimitDate"] == "2026-11-17" and larga["postedLimit"] == "month"
+    assert larga["sortBy"] == "relevance"  # por fecha, solo llegarían los más nuevos (ya traídos por la diaria)
 
 
 class ClienteCuerpo(ClientePosts):
@@ -67,35 +68,55 @@ def _opciones(dias=14):
     return {"dias": dias, "tope_usd": 0.5}
 
 
-def test_recuperacion_una_sola_vez():
-    estado, llamadas = {}, []
+def test_recuperacion_una_sola_vez_con_la_marca_en_supabase_antes_de_apify():
+    estado, llamadas, durable = {}, [], []
+    marca = refuerzo.MarcaRecuperacion(estado, leer=lambda: None, guardar=durable.append)
     control = apify.Presupuesto({}, hoy(), mensual=19, diario=0.61)
 
     def correr(aparte):
         llamadas.append(aparte.reservar(0.3))
+        assert durable and durable[-1]["usd_reservado"] == 0.3  # anotada antes de ejecutar en Apify
         return ["v"], {"posts": 3}, ["p"]
-    assert refuerzo.recuperacion_pendiente(estado, _opciones())
-    vacantes, stats, posts = refuerzo.recuperar_posts(estado, control, hoy(), _opciones(), correr)
+    assert refuerzo.recuperacion_pendiente(marca, _opciones())
+    vacantes, stats, posts = refuerzo.recuperar_posts(marca, control, hoy(), _opciones(), correr)
     assert vacantes == ["v"] and posts == ["p"] and stats["hecha"] and stats["dias"] == 14
-    assert estado[refuerzo.RECUPERACION_POSTS] == {"fecha": hoy(), "dias": 14, "usd_reservado": 0.3}
-    assert not refuerzo.recuperacion_pendiente(estado, _opciones())  # la corrida siguiente ya no la hace
+    assert estado[refuerzo.RECUPERACION_POSTS] == durable[-1] == {"fecha": hoy(), "dias": 14, "usd_reservado": 0.3}
+    assert not refuerzo.recuperacion_pendiente(marca, _opciones())  # la corrida siguiente ya no la hace
     assert llamadas == [0.3] and control.diario == pytest.approx(0.91)  # 0,61 del día + lo usado aparte
 
 
+def test_la_marca_de_supabase_vale_aunque_el_estado_de_la_corrida_fallida_se_perdiera():
+    """Una avería guarda `estado` en el grupo «fallida»: la corrida siguiente lo ve vacío, pero la marca de Supabase
+    evita pagar otra vez y le devuelve al ritmo de hoy lo reservado aparte."""
+    guardada = {"fecha": hoy(), "dias": 14, "usd_reservado": 0.5}
+    marca = refuerzo.MarcaRecuperacion({}, leer=lambda: guardada)
+    assert not refuerzo.recuperacion_pendiente(marca, _opciones())
+    assert marca.ritmo_extra(hoy()) == 0.5 and marca.ritmo_extra(_hace(-1)) == 0.0
+
+
+def test_supabase_caido_no_tumba_la_marca():
+    def falla(*_):
+        raise RuntimeError("Supabase")
+    marca = refuerzo.MarcaRecuperacion({}, leer=falla, guardar=falla)
+    assert refuerzo.recuperacion_pendiente(marca, _opciones())
+    marca.anotar({"fecha": hoy()})
+    assert not refuerzo.recuperacion_pendiente(marca, _opciones())  # queda en el estado
+
+
 def test_recuperacion_sin_reserva_queda_pendiente_y_con_error_tras_reservar_no_se_repite():
-    estado = {}
+    marca = refuerzo.MarcaRecuperacion({})
     control = apify.Presupuesto({}, hoy(), mensual=19, diario=0.61)
-    refuerzo.recuperar_posts(estado, control, hoy(), _opciones(), lambda a: ([], {"omitida": "nadie"}, []))
-    assert refuerzo.recuperacion_pendiente(estado, _opciones())  # nadie iba bajo: se intenta en la próxima
+    refuerzo.recuperar_posts(marca, control, hoy(), _opciones(), lambda a: ([], {"omitida": "nadie"}, []))
+    assert refuerzo.recuperacion_pendiente(marca, _opciones())  # nadie iba bajo: se intenta en la próxima
 
     def falla(aparte):
         aparte.reservar(0.1)
         raise RuntimeError("Apify")
     with pytest.raises(RuntimeError):
-        refuerzo.recuperar_posts(estado, control, hoy(), _opciones(), falla)
-    assert not refuerzo.recuperacion_pendiente(estado, _opciones())  # lo reservado no se vuelve a pagar
+        refuerzo.recuperar_posts(marca, control, hoy(), _opciones(), falla)
+    assert not refuerzo.recuperacion_pendiente(marca, _opciones())  # lo reservado no se vuelve a pagar
     assert control.diario == pytest.approx(0.71)
-    assert not refuerzo.recuperacion_pendiente({}, {"tope_usd": 0})  # sin configurar, nunca
+    assert not refuerzo.recuperacion_pendiente(refuerzo.MarcaRecuperacion({}), {"tope_usd": 0})  # sin configurar
 
 
 @pytest.fixture
@@ -168,14 +189,10 @@ def test_post_de_ayer_sigue_llegando_y_los_bordes_de_la_ventana(cfg):
     assert _asignar(configuracion_demo_activa(), 7, 8) == []
 
 
-def test_quien_ya_cumple_no_recibe_posts_aunque_esten_en_su_ventana(cfg):
-    """Con meta 0 su tope es 5 y aquí no hay 5 aptos: para probar «ya cumple», el tope de posts es 0 cupos libres."""
-    original = ejecutor.Completar.objetivo_posts
-    try:
-        ejecutor.Completar.objetivo_posts = lambda self, p: 0
-        assert _asignar(cfg, 14, 3) == []
-    finally:
-        ejecutor.Completar.objetivo_posts = original
+def test_quien_ya_cumple_no_recibe_posts_aunque_esten_en_su_ventana(cfg, monkeypatch):
+    """Quien ya llegó a su tope de posts no recibe un post de su ventana (la ventana no cambia nada para ella)."""
+    monkeypatch.setattr(ejecutor.Completar, "objetivo_posts", lambda self, p: 0)
+    assert _asignar(cfg, 14, 3) == []
 
 
 def configuracion_demo_activa():

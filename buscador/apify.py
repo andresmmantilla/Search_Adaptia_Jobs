@@ -140,18 +140,21 @@ class ReservaAparte:
     que queda de `tope`; al salir, el día y la corrida quedan con lo que traían + lo usado aquí, así lo que se reserva
     después tiene el mismo ritmo de siempre. El tope del mes no cambia: si no cabe, se reserva menos (o nada)."""
 
-    def __init__(self, control, tope):
+    def __init__(self, control, tope, al_reservar=None):
         self.control, self.tope, self.usado = control, max(0.0, float(tope)), 0.0
+        self.al_reservar = al_reservar  # se llama con lo usado tras cada reserva, antes de ejecutar nada en Apify
 
     def __enter__(self):
-        self.control.diario += self.tope
-        self.control.corrida += self.tope
+        with self.control.lock:
+            self.control.diario += self.tope
+            self.control.corrida += self.tope
         return self
 
     def __exit__(self, *_):
         sobra = self.tope - self.usado
-        self.control.diario -= sobra
-        self.control.corrida -= sobra
+        with self.control.lock:
+            self.control.diario -= sobra
+            self.control.corrida -= sobra
         return False
 
     @property
@@ -171,6 +174,8 @@ class ReservaAparte:
             return 0.0
         n = self.control.reservar(min(float(monto), libre))
         self.usado = round(self.usado + n, 6)
+        if n and self.al_reservar:
+            self.al_reservar(self.usado)
         return n
 
     def marcar_agotado(self):
