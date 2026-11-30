@@ -1,4 +1,5 @@
 """Filtros verificables por perfil. No infiere compatibilidad con un CV ni llama a una IA."""
+from collections import Counter
 from functools import lru_cache
 import re
 from datetime import date
@@ -133,7 +134,7 @@ AVISO_RESTRICCION = {"salario menor al aceptado": "Salario menor al que pide",
 def _cifras_posts():
     """P-20.2 (Oscar, 29 nov: subir ya lo que aportan los posts): (`cobertura.posts_hasta`, `cobertura.posts_sin_confirmar`)
     de datos/config.yaml = hasta cuántas vacantes completan los posts a una persona (min(su meta, esta cifra), nunca
-    menos de 5; antes, 5) y cuántos posts con el país o la modalidad perdonados puede recibir al día (antes, 2). Un
+    menos de 5; antes, 5) y cuántos posts que entran solo por lo que no dicen puede recibir al día (antes, 2; P-20.7). Un
     valor que falta o no es un entero positivo vuelve al del contrato."""
     datos = _config_yaml().get("cobertura") or {}
     salida = []
@@ -160,8 +161,12 @@ def post_ubicacion(v):
 # frente a los requerimientos del perfil»). Reemplaza la tolerancia de v28/v49/P-16.2 (antes solo el país y la
 # modalidad de un post deducido o sin confirmar). Lo que el post NO dice es «sin dato»; lo que SÍ dice y contradice el
 # perfil lo descarta; el cargo, el contacto y la fecha no se relajan (`contrato.entregable_post`, `grado`).
-MOTIVO_SIN_DATO = {"país sin elegibilidad confirmada": "país", "oficina sin ciudad confirmada": "ciudad",
-                   "idioma del aviso diferente": "idioma"}  # la ciudad es MOTIVO_CIUDAD_SIN_CONFIRMAR (más abajo)
+MOTIVO_PAIS_SIN_CONFIRMAR = "país sin elegibilidad confirmada"
+MOTIVO_IDIOMA = "idioma del aviso diferente"
+MOTIVO_SIN_CIUDAD = "falta la ciudad en el perfil"
+MOTIVO_OTRO_PAIS = "oficina en otro país"
+MOTIVO_CIUDAD_SIN_CONFIRMAR = "oficina sin ciudad confirmada"
+MOTIVO_SIN_DATO = {MOTIVO_PAIS_SIN_CONFIRMAR: "país", MOTIVO_CIUDAD_SIN_CONFIRMAR: "ciudad", MOTIVO_IDIOMA: "idioma"}
 DATOS_POST = ("país", "modalidad", "ciudad", "idioma", "experiencia", "inglés", "salario", "contrato")
 PREFIJO_SIN_DATO = "Post · sin confirmar: no dice "
 MOTIVO_EXPERIENCIA_MAYOR = "pide más experiencia que la del perfil"
@@ -171,9 +176,8 @@ def modalidad_del_post(v):
     """La modalidad que el post dice ('' si no dice ninguna: la presencial por defecto de la etiqueta no cuenta)."""
     if v.get("modalidad") == "remoto":
         return "remoto"
-    descripcion = v.get("_descripcion") or ""
-    dicha = paises.modalidad_dicha(v.get("titulo") or "", v.get("ubicacion") or "", descripcion)
-    return dicha or ("presencial" if paises.dice_presencial(descripcion) else "")
+    return paises.modalidad_dicha(v.get("titulo") or "", v.get("ubicacion") or "", v.get("_descripcion") or "",
+                                  post=True)
 
 
 def _modos_a_probar(v):
@@ -234,7 +238,7 @@ def evaluar_post(v, perfil, hoy=None):
     """P-20.7: como `evaluar`, pero lo que el post no dice se trata como «sin dato» y lo que dice y contradice el
     perfil descarta. Devuelve además `faltan` (los datos que no dice, en el orden de `DATOS_POST`) y `tolerada`: la
     regla de cualquier vacante lo descartaba y se admite solo por lo que no dice (país, modalidad, ciudad o idioma).
-    Solo esos cuentan para el tope diario de `cobertura.posts_sin_confirmar` (4): la experiencia, el inglés, el
+    Solo esos cuentan para el tope diario de `cobertura.posts_sin_confirmar`: la experiencia, el inglés, el
     salario y el contrato no informados nunca descartaron (§5), así que solo se marcan."""
     p = perfil if isinstance(perfil, Perfil) else Perfil.model_validate(perfil)
     base = evaluar(v, p, hoy)
@@ -248,20 +252,22 @@ def evaluar_post(v, perfil, hoy=None):
             if elegido is None or len(datos) < len(elegido[1]):
                 elegido = (r, datos)
     if elegido is None:  # lo que dice no encaja: los motivos de la regla de siempre
-        return dict(base, tolerada=False, faltan=[])
+        return dict(base, tolerada=False, faltan=[], motivos_base=base["motivos"])
     r, faltan = elegido
     duros = _contradice(r, v, p)
     if duros:
-        return dict(r, compatible=False, motivos=duros, tolerada=False, faltan=[])
-    tolerada = not base["compatible"] and bool(faltan)
-    faltan = [d for d in DATOS_POST if d in {*faltan, *_faltan_del_perfil(v, p)}]
+        return dict(r, compatible=False, motivos=duros, tolerada=False, faltan=[], motivos_base=base["motivos"])
+    faltan_lugar = faltan  # país, modalidad, ciudad, idioma: lo que la regla de cualquier vacante descartaba
+    tolerada = not base["compatible"] and bool(faltan_lugar)
+    faltan = [d for d in DATOS_POST if d in {*faltan_lugar, *_faltan_del_perfil(v, p)}]
     pruebas, avisos = list(r["pruebas"]), list(r["avisos"])
     if tolerada and post_ubicacion(v):
         pruebas.append(ETIQUETA_POST_UBICACION[post_ubicacion(v)])
     if faltan:
         pruebas.append(PREFIJO_SIN_DATO + ", ".join(faltan))
         avisos.append("No dice: " + ", ".join(faltan))
-    return dict(r, compatible=True, motivos=[], pruebas=pruebas, avisos=avisos, tolerada=tolerada, faltan=faltan)
+    return dict(r, compatible=True, motivos=[], pruebas=pruebas, avisos=avisos, tolerada=tolerada, faltan=faltan,
+                motivos_base=base["motivos"])
 
 
 def medir_posts(posts, roles):
@@ -269,7 +275,6 @@ def medir_posts(posts, roles):
     se evalúa con la regla de cualquier vacante (`antes`) y con la de los posts (`despues`). Cuenta cada motivo de
     descarte, los aptos y, de los aptos, cuántos van «sin confirmar» y por qué dato. `roles`: los de
     `entrega.config()` (con `_perfiles`, `_cargo` y `_hoy`); la Comunidad no cuenta."""
-    from collections import Counter
     antes, despues, por_dato = Counter(), Counter(), Counter()
     pares = aptos_antes = aptos = sin_confirmar = 0
     perfiles = {}
@@ -278,11 +283,12 @@ def medir_posts(posts, roles):
             if not rol.get("_perfiles") or not titulo_del_cargo(post, rol.get("_cargo") or {}):
                 continue
             for datos in rol["_perfiles"]:
-                p = perfiles.get(datos.get("id")) or perfiles.setdefault(datos.get("id"), Perfil.model_validate(datos))
+                clave = str(datos.get("id") or id(datos))
+                p = perfiles.get(clave) or perfiles.setdefault(clave, Perfil.model_validate(datos))
                 pares += 1
-                normal, r = evaluar(post, p, rol.get("_hoy")), evaluar_post(post, p, rol.get("_hoy"))
-                aptos_antes += normal["compatible"]
-                antes.update(normal["motivos"])
+                r = evaluar_post(post, p, rol.get("_hoy"))
+                aptos_antes += not r["motivos_base"]
+                antes.update(r["motivos_base"])
                 aptos += r["compatible"]
                 despues.update(r["motivos"])
                 sin_confirmar += bool(r["compatible"] and r["faltan"])
@@ -397,7 +403,7 @@ def evaluar(v, perfil, hoy=None):
     if not fallos:
         pruebas.append(prueba)
     if v.get("idioma") not in p.idiomas:
-        motivos.append("idioma del aviso diferente")
+        motivos.append(MOTIVO_IDIOMA)
     # Contrato v27: solo la ubicación, el idioma y las reglas del sistema (30 días, fecha confirmada) descartan. Lo demás
     # del perfil (años, nivel, inglés, restricciones y su antigüedad) ordena y deja un aviso de lo que no cumple.
     incumple, avisos = [], []
@@ -485,9 +491,6 @@ def lugar(v, p):
     return primeros or ["no admite postular desde su país"], ""
 
 
-MOTIVO_SIN_CIUDAD = "falta la ciudad en el perfil"
-MOTIVO_OTRO_PAIS = "oficina en otro país"
-MOTIVO_CIUDAD_SIN_CONFIRMAR = "oficina sin ciudad confirmada"
 
 
 def _en_fila(v, fila, modo, abiertos, mundial, horario, sin_pais, solo_franja=False):
@@ -497,7 +500,7 @@ def _en_fila(v, fila, modo, abiertos, mundial, horario, sin_pais, solo_franja=Fa
         motivos.append("modalidad diferente")
     paises_fila = set(fila.paises)
     if sin_pais:
-        return motivos + ["país sin elegibilidad confirmada"], ""
+        return motivos + [MOTIVO_PAIS_SIN_CONFIRMAR], ""
     if modo in ("hibrido", "presencial"):
         if motivos:  # la fila no acepta esa modalidad: su ciudad no viene al caso
             return motivos + ([] if abiertos & paises_fila else [MOTIVO_OTRO_PAIS]), ""

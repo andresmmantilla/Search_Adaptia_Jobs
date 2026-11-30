@@ -549,8 +549,8 @@ puede comprobar (v50). Presupuestos en `datos/config.yaml`.
   nunca menos de 5, la Comunidad hasta 5; si no se pudo leer lo de hoy, hasta 5; P-20.2, antes 5); filtro estricto contra basura; nunca van a `ofertas`, al cupo ni a `trabajo/`. Si enlazan una ficha formal
   legible, se entrega esa ficha (v11).
 - Ubicación de posts por pistas (autor, prefijo, moneda, dominio, empresa, ficha enlazada). Un post sin pistas puede
-  completar con «ubicación sin confirmar» (v28). **Un post «remoto» sin región** también queda «ubicación sin confirmar» (antes se descartaba como
-  «elegibilidad regional por confirmar»: 8 de 23 el 28 nov), pero solo si dice remoto sin negarlo y no nombra ningún
+  completar con «ubicación sin confirmar» (v28). **Un post «remoto» sin región** también queda «ubicación sin
+  confirmar» (antes se descartaba como «elegibilidad regional por confirmar»: 8 de 23 el 28 nov), pero solo si dice remoto sin negarlo y no nombra ningún
   país (de cualquier parte, también dicho sin nombrarlo: P-20.1), región, zona horaria, restricción de residencia,
   oficina ni presencialidad: ante cualquier duda, no. Si nombra un país, se evalúa con él como cualquier post. Las pistas de dónde está la empresa no se usan
   para él (no dicen a quién contrata en remoto) y, si la ficha enlazada dice la región, manda eso.

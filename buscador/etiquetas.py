@@ -62,20 +62,16 @@ _MIN_PALABRAS = 3
 _VENTAJA = 1.4
 
 
-def _no_latino(texto):
-    letras = [c for c in texto[:6000] if c.isalpha()]
-    return bool(letras) and sum(ord(c) > 0x24F for c in letras) / len(letras) > 0.5  # mayoría en otro alfabeto
-
-
 def otro_alfabeto(texto):
-    """P-20.7: la mayoría de las letras son de otro alfabeto (ni español ni inglés): el idioma no es «sin dato»."""
-    return _no_latino(texto or "")
+    """La mayoría de las letras son de otro alfabeto (P-20.7: entonces el idioma de un post no es «sin dato»)."""
+    letras = [c for c in (texto or "")[:6000] if c.isalpha()]
+    return bool(letras) and sum(ord(c) > 0x24F for c in letras) / len(letras) > 0.5
 
 
 def idioma(texto):
     """Contrato v15: 'es' o 'en' solo con evidencia positiva y clara; si gana otro idioma, su código; si nada es claro,
     '' (no confirmado). Solo 'es' y 'en' se pueden entregar, así que cualquier otro idioma queda fuera por defecto."""
-    if not texto or _no_latino(texto):
+    if not texto or otro_alfabeto(texto):
         return ""
     limpio = re.sub(r"\S+@\S+|https?://\S+|www\.\S+", " ", texto[:8000])  # «example.com» no es portugués
     palabras = re.findall(r"[a-z]+", normalizar.sin_tildes(limpio).lower()[:6000])

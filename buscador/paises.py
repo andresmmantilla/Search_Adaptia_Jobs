@@ -556,9 +556,10 @@ def modalidad(titulo, ubicacion, descripcion="", remoto=None):
     return dicha or ("presencial" if normalizar.texto(f"{titulo} {ubicacion}").strip() else "sin dato")
 
 
-def modalidad_dicha(titulo, ubicacion, descripcion="", remoto=None):
+def modalidad_dicha(titulo, ubicacion, descripcion="", remoto=None, post=False):
     """P-20.7: solo la modalidad que el aviso dice (remoto, híbrido o presencial), o '' si no dice ninguna. A un post
-    se le perdona la que no dice (`panel.afinidad.evaluar_post`); la presencial por defecto de `modalidad` no cuenta."""
+    se le perdona la que no dice (`panel.afinidad.evaluar_post`); la presencial por defecto de `modalidad` no cuenta.
+    `post=True`: un post es corto, así que «presencial», «onsite» o «in office» en su texto también la dicen."""
     t = normalizar.texto(f"{titulo} {ubicacion}")
     d = normalizar.texto(descripcion)[:30000]
     if _HIBRIDO.search(t):
@@ -573,13 +574,7 @@ def modalidad_dicha(titulo, ubicacion, descripcion="", remoto=None):
         return "remoto"
     if _remoto_en_descripcion(d):
         return "remoto"
-    return ""
-
-
-def dice_presencial(descripcion):
-    """P-20.7: un post es corto: si su texto dice «presencial», «onsite» o «in office» (y no dice remoto ni híbrido,
-    que `modalidad_dicha` mira antes), la modalidad está dicha."""
-    return bool(_PRESENCIAL.search(normalizar.texto(descripcion or "")[:30000]))
+    return "presencial" if post and _PRESENCIAL.search(d) else ""
 
 
 CONFIANZAS = ("alta", "media", "baja")
