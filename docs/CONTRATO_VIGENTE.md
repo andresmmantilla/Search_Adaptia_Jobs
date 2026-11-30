@@ -292,9 +292,10 @@ título al cargo · *Comunidad* = el cliente que es el grupo de WhatsApp.
     selección no registrada, operaciones centrales pendientes o sin catálogo válido → corrida en rojo y aviso `/fail`.
     **Solo una avería hace fallar la corrida**; si hay avería y falta a la vez, manda la avería.
   - La segunda pasada (8:30, su respaldo de las 9:30 o la que pide el Reloj) completa la meta según
-    `trabajo/metricas_entrega.json` (`arranque.falta_completar`), no según el color de la corrida; solo trabaja entre las
-    8:30 y las 12:00 de Bogotá y si hoy terminaron menos de dos búsquedas (P-18.1); un día CORTO solo por enlaces sin comprobar (meta
-    cumplida) no la pide. En el panel un día corto sigue como «parcial» y «Buscar ahora» ofrece completar (v52).
+    `trabajo/metricas_entrega.json` (`arranque.falta_completar`, por cargo) y, si todos los cargos cumplieron, según las
+    personas que siguen bajo su meta en el panel (P-21.16, §14), no según el color de la corrida; solo trabaja entre las
+    8:30 y las 12:00 de Bogotá y si hoy terminaron menos de dos búsquedas (P-18.1); un día CORTO solo por enlaces sin
+    comprobar (meta cumplida) solo la hace si alguna persona sigue bajo su meta. En el panel un día corto sigue como «parcial» y «Buscar ahora» ofrece completar (v52).
   - Las demás partes que fallan (búsqueda, publicación) siguen poniendo la corrida en rojo (v52).
 - Repetir el día solo completa o reintenta el mismo lote; nunca añade otro lote (v2). Un lote ya elegido no se reescribe
   para ocultar cierres o déficit; el déficit se informa (v3, v4).
@@ -617,10 +618,28 @@ puede comprobar (v50). Presupuestos en `datos/config.yaml`.
   nunca menos de 5, la Comunidad hasta 5; si no se pudo leer lo de hoy, hasta 5; P-20.2, antes 5); filtro estricto contra basura; nunca van a `ofertas`, al cupo ni a `trabajo/`. Si enlazan una ficha formal
   legible, se entrega esa ficha (v11). **Todo post asignado sale en el WhatsApp** (P-21.2, Oscar 30 nov): en el
   mensaje van después de las formales y completan hasta lo mismo que al asignarlos (min(meta, `posts_hasta`); antes
-  solo hasta 5); el mensaje solo se corta en su tope (10 o cuántas eligió el operador al copiar). Un post no se
-  re-comprueba como una ficha: el panel toma los vistos desde las 00:00 UTC de hace `DIAS_POSTS` = 2 días (hasta 3
-  días del calendario) y su lectura vale esos 3 días + 1 = **96 h** para compartir (`afinidad.HORAS_COMPARTIR_POST`;
-  antes 24 h, y un post de ayer asignado hoy quedaba «por confirmar»).
+  solo hasta 5); el mensaje solo se corta en su tope (10 o cuántas eligió el operador al copiar). **Ventana de cada
+  persona (P-21.17, Oscar 30 nov: «traer todas las ofertas posibles»; reemplaza la de 2 días de P-21.2):** el panel le
+  asigna a cada persona los posts **publicados** dentro de su «antigüedad máxima de publicación» (`antiguedad_dias`,
+  hasta 30 = `dias_maximos`; `afinidad.ventana_post`), no solo los vistos en los últimos 2 días; quien ya cumple no
+  recibe más (su tope), así que para ella no cambia nada. Un post **no se re-comprueba** como una ficha: la asignación
+  lleva la marca `post_ventana` con esos días y su enlace vale para compartir mientras el post tenga ≤ esos días (un
+  post borrado en LinkedIn dentro de la ventana puede salir igual: riesgo aceptado). Las asignaciones sin la marca
+  (anteriores al cambio) siguen con **96 h** desde su lectura (`afinidad.HORAS_COMPARTIR_POST`). No cambian la regla
+  «sin repetir», el tope de «sin confirmar» (4) ni la deduplicación.
+- **Recuperación única de posts (P-21.17).** Hasta el #235 ningún post se guardaba. La primera corrida con alguien
+  bajo el umbral del rescate pide, **una sola vez** (marca `posts_recuperacion` en el estado privado
+  `trabajo/estado.json` y, con Supabase, `panel_ajustes.posts_recuperacion`), los posts de los términos de quien va
+  bajo (consultas por región y de cargo, como cada día) publicados en su ventana: la mayor `antiguedad_dias` de esas
+  personas, hasta `apify.posts_recuperacion.tope_dias` = 30 (al actor: `postedLimitDate` = hoy − esos días,
+  `postedLimit: month` de respaldo y `sortBy: relevance`, para no traer solo los más nuevos; lo más viejo se descarta).
+  Gasto: una **reserva aparte** de hasta `tope_usd` = **USD 0,50** (`apify.ReservaAparte`) que no toca el ritmo del día
+  (0,61; las corridas siguientes del mismo día suman lo reservado aparte a su ritmo) y sí el tope del mes. La marca se
+  anota en cuanto se reserva, antes de llamar a Apify (si la corrida termina en avería, la de Supabase evita pagar
+  otra vez), o si Apify dijo «sin crédito»; si no se reservó nada, se intenta en la corrida siguiente. En un «Buscar
+  ahora» enfocado solo cuenta a las personas enfocadas: la primera corrida tras activarlo debe ser una de todos o «Solo
+  los que van bajos». Sus autores entran al registro de reclutadores
+  por la regla normal. Cifras en la salud `LinkedIn (Apify) posts recuperación`, sumadas al gasto 8.2.
 - Ubicación de posts por pistas (autor, prefijo, moneda, dominio, empresa, ficha enlazada). Un post sin pistas puede
   completar con «ubicación sin confirmar» (v28). **Un post «remoto» sin región** también queda «ubicación sin
   confirmar» (antes se descartaba como «elegibilidad regional por confirmar»: 8 de 23 el 28 nov), pero solo si dice remoto sin negarlo y no nombra ningún
@@ -802,7 +821,7 @@ puede comprobar (v50). Presupuestos en `datos/config.yaml`.
   (`toca_captura`) o, entre 6:30 a. m. y 7:00 p. m., la búsqueda diaria si hoy no corrió (`toca_diaria`) (v51).
 - **Segunda pasada por el Reloj** (P-18.1, 29 nov; el 28 nov el horario de las 8:30 llegó a las 16:11): entre las
   8:30 a. m. y las 12:00 (más tarde terminaría pasadas las 2 p. m., con los mensajes de la mañana ya enviados), si hoy
-  terminó exactamente 1 búsqueda diaria, `falta_completar`, no hay una Bodega ni una captura en marcha o en cola y hoy
+  terminó exactamente 1 búsqueda diaria, no hay una Bodega ni una captura en marcha o en cola y hoy
   no se intentó ya una segunda (`toca_segunda`: sin contar la primera pasada, una corrida creada desde las 8:30 que
   empezó y fue pedida, o un horario que terminó mal tras 15 min o más; uno que falla antes no llegó a buscar). Como mucho 3 pedidas si GitHub la
   cancela en la cola; en ese relevo no se pide la captura. La pide con `bodega.yml -f pasada=segunda`, y «Decidir»
@@ -814,10 +833,19 @@ puede comprobar (v50). Presupuestos en `datos/config.yaml`.
   esa pasada solo ellos reciben algo nuevo; el lote del día y lo ya entregado no se repiten). Si nadie sigue bajo su
   meta y la entrega de hoy quedó confirmada en Supabase sin pendientes (`arranque.registro_al_dia`; si no, corre
   igual para reintentarlo), «Decidir» no la hace (`panel.ejecutor --faltan-hoy` da `bajo_meta=0`: termina en verde, sin buscar ni avisar, y
-  el Reloj no la vuelve a pedir); si no se puede saber, busca. La primera (6:30), el reintento tras una avería y lo
+  el Reloj no la vuelve a pedir); si no se puede saber, busca, salvo que todos los cargos hayan cumplido (P-21.16). La primera (6:30), el reintento tras una avería y lo
   pedido a mano siguen con su enfoque de siempre. Con `--ref ultima-buena` la segunda también va enfocada (esa
   versión acepta `enfoque` desde v45). Una segunda enfocada no mueve `ultima-buena`. En el panel, lo que
   pide el Reloj (usuario `github-actions[bot]`) ya no sale como «última pedida a mano».
+- **Segunda pasada por persona** (P-21.16, 30 nov): «meta cumplida» del registro de entregas es **por cargo** y no ve
+  a una persona bajo su meta dentro de un cargo que cumple en total. Por eso ya no frena la segunda: el Reloj la pide
+  aunque todos los cargos cumplan (`toca_segunda`, sin `falta_completar`) y «Decidir» la deja correr con
+  `cargos_cumplidos=true` (todos los cargos cumplieron y la entrega quedó confirmada). Entonces
+  busca **solo si alguna persona activa sigue bajo su meta** según `panel.ejecutor --faltan-hoy` (`faltan_hoy`: la
+  misma regla que «Buscar ahora → Solo los que van bajos»; la Comunidad no cuenta); con `bajo_meta=0` o si no se puede
+  saber (`bajo_meta=?`, p. ej. modo heredado sin versión del panel) no busca y termina en verde, como antes, y el
+  Reloj no la vuelve a pedir (cuenta como intento). Si algún cargo quedó corto, todo sigue como en la P-21.15 (sin
+  saberlo, busca). Un `bodega.yml` anterior (`ultima-buena`, sin `--enfoque`) decide por cargo, como antes.
 - **Horarios tardíos sin daño** (P-18.1): la primera (6:30 y respaldos) solo trabaja si hoy no terminó ninguna y entre
   las 6:30 a. m. y las 7:00 p. m.; la segunda y su respaldo, solo entre las 8:30 y las 12:00 y con menos de dos hechas.
   A mano («Buscar ahora», `pasada=manual` o vacía) trabaja siempre. Desde la P-18.2 un horario **no trabaja si hoy ya

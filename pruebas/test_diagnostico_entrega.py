@@ -331,7 +331,9 @@ def test_posts_embudo_por_perfil_y_por_dia():
     pids = [str(p.id) for p in cfg.perfiles]
     apto, otro, viejo = _post(n=1), _post(n=2), _post(n=3)
     otro["datos"] = dict(otro["datos"], titulo="Contador Público")  # otro cargo
-    viejo["observed_at"] = "2026-11-20T12:00:00+00:00"  # fuera de los 2 días que mira el panel
+    viejo["observed_at"] = "2026-11-20T12:00:00+00:00"
+    # P-21.17: fuera de la ventana más larga que mira el panel (publicado hace más de 30 días)
+    viejo["datos"] = dict(viejo["datos"], fecha_publicacion="2026-10-20")
     sin_contacto = _post(n=4)
     sin_contacto["datos"] = dict(sin_contacto["datos"], contacto={})
     pedir = Pedir({"catalogo_vacantes": [{**apto, "datos->>tipo": "post"}, {**otro, "datos->>tipo": "post"},

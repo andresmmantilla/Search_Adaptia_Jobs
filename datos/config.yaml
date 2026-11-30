@@ -128,6 +128,12 @@ apify:
   posts_region_posts: 70       # P-20.2: parte fija del día para las consultas por región (posts); el resto, a las de cargo
   posts_region_por_consulta: 20  # P-20.2: maxPosts de cada consulta por región (traen 8-10 posts al día cada una)
   posts_minimo_por_consulta: 5 # P-20.2: una consulta de cargo solo corre si lo que queda del día paga al menos 5 posts
+  # P-21.17 (Oscar, 30 nov: «traer todas las ofertas posibles, de una vez»): UNA sola vez (marca `posts_recuperacion` en
+  # el estado privado), los posts publicados en la ventana de quien va bajo su meta (la mayor «antigüedad máxima de
+  # publicación» de esas personas, hasta `tope_dias`) para sus términos, con una reserva aparte de hasta `tope_usd` que
+  # no toca el ritmo del día (sí el tope del mes). Las consultas por región piden hasta `region_posts`
+  # (`region_por_consulta` cada una); las de cargo, lo que quede de la reserva.
+  posts_recuperacion: {tope_dias: 30, tope_usd: 0.50, region_posts: 120, region_por_consulta: 20}
   posts_empresas_portal: 10    # P-16.6: empresas nuevas de los posts que se prueban gratis en Greenhouse/Lever/Ashby… por corrida
   build_linkedin: "1.7.18"
   build_publicaciones: "0.0.117"  # P-20.4: build fijado de harvestapi/linkedin-post-search (la ultima el 27 nov; las pruebas del 29 nov corrieron con ella)

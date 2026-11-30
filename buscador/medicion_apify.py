@@ -27,7 +27,9 @@ SALUD_FUENTE, SALUD_PUBLICACIONES = linkedin_apify.NOMBRE, "Publicaciones Linked
 SALUD_RESCATE, SALUD_POSTS = linkedin_apify.NOMBRE + " rescate", linkedin_apify.NOMBRE + " posts"
 # P-20.3: seguimiento diario de los autores del registro privado de reclutadores (`buscador.reclutadores`).
 SALUD_RECLUTADORES = linkedin_apify.NOMBRE + " reclutadores"
-SALUD_APIFY = (SALUD_FUENTE, SALUD_PUBLICACIONES, SALUD_RESCATE, SALUD_POSTS, SALUD_RECLUTADORES)
+# P-21.17: la recuperación única de los posts de la ventana de quien va bajo (hasta 30 días) (su reserva aparte cuenta en el gasto del día).
+SALUD_RECUPERACION = linkedin_apify.NOMBRE + " posts recuperación"
+SALUD_APIFY = (SALUD_FUENTE, SALUD_PUBLICACIONES, SALUD_RESCATE, SALUD_POSTS, SALUD_RECLUTADORES, SALUD_RECUPERACION)
 # P-20.3: cifras del seguimiento por día (se suman las pasadas): autores consultados, posts traídos, ofertas válidas y
 # aptas para algún perfil. Solo cifras; ni enlaces ni nombres de autores.
 DE_RECLUTADORES = {"reclutadores_consultados": "autores_consultados", "reclutadores_posts": "publicaciones",

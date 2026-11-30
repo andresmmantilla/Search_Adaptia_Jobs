@@ -266,7 +266,7 @@ A_LAS_10 = datetime(2026, 11, 27, 15, 0, tzinfo=timezone.utc)
     (dict(HECHA, pasadas=2), [PRIMERA], OCHO_35, False),                      # ya van dos
     (dict(HECHA, pasadas=0), [], OCHO_35, False),                             # ninguna: eso es la primera (toca_diaria)
     (None, [], OCHO_35, False),
-    (dict(HECHA, meta_cumplida=True), [PRIMERA], OCHO_35, False),             # llegó a la meta: no hace falta
+    (dict(HECHA, meta_cumplida=True), [PRIMERA], OCHO_35, True),              # P-21.16: decide la Bodega por persona
     (HECHA, [PRIMERA, _hoy(8, 31, "queued")], OCHO_35, False),                # ya pedida, en cola: no repite
     (HECHA, [PRIMERA, _hoy(8, 31, "in_progress", evento="schedule")], OCHO_35, False),  # el horario llegó a tiempo
     (HECHA, [PRIMERA, _hoy(8, 32)], OCHO_35, False),                          # ya pedida y terminada: no repite
