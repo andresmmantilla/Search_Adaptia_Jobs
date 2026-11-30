@@ -480,8 +480,8 @@ una prueba **con vuelta atrás**: si LinkedIn bloquea más, se devuelve.
 - **Qué es:** desde la P-21.18 «Portales de empresas» también lee los portales de empleo de empresas de LATAM en
   HiringRoom, Gupy y Breezy (Stefanini, BancoEstado, Clarín, Alsea, Topaz…). HiringRoom y Gupy no tienen API: se lee
   la página pública del portal, y si esos sistemas cambian su página puede dejar de entenderse.
-- **Cómo se reconoce:** en la salud de la Bodega (`reportes/salud_bodega.json` → «Portales de empresas» →
-  `por_sistema`) el sistema tiene `fallidos` igual a `tableros` y `avisos` en 0 varias noches seguidas. Si solo
+- **Cómo se reconoce:** en la salud privada de la Bodega (la copia de `salud_bodega.json` del operador, no la pública →
+  «Portales de empresas» → `por_sistema`) el sistema tiene `fallidos` igual a `tableros` y `avisos` en 0 varias noches seguidas. Si solo
   `omitidos` sube, es el tope de tiempo (no es avería).
 - **¿Afecta al cliente?** Poco: son unas 5 vacantes nuevas al día en español entre los tres; las demás fuentes siguen.
   Un portal que no se lee no da nada por cerrado.

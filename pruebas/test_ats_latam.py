@@ -135,6 +135,8 @@ def test_hiringroom_portal_nuevo_trae_la_lista_completa_en_json_ld():
     assert v["fecha"] == "2026-11-28" and v["descripcion"] == "Buscamos diseñador" and not v["_detalle"]
     menos = HR_NUEVO.replace('"numberOfItems":2', '"numberOfItems":5')
     assert ats._tablero_completo(_Cliente({"hiringroom.com": menos}), "hiringroom", "fractal") is None
+    sin_total = HR_NUEVO.replace('"numberOfItems":2,', '')
+    assert ats._tablero_completo(_Cliente({"hiringroom.com": sin_total}), "hiringroom", "fractal") is None
 
 
 def test_gupy_lista_paises_en_espanol_sin_banco_de_talentos():
@@ -205,8 +207,10 @@ def test_tope_html_no_lee_mas_ni_da_por_cerrado(monkeypatch):
 def test_tableros_latam_reconoce_los_portales_nuevos():
     pagina = """<a href="https://alsea.hiringroom.com/jobs/get_vacancy/6af5">x</a>
     <a href="https://topaz.gupy.io/jobs/1">y</a> <a href="https://portal.gupy.io/job-search">z</a>
-    <a href="https://nexu.breezy.hr/p/abc">w</a> <a href="https://www.hiringroom.com">v</a>"""
-    assert tableros_latam.portales(pagina) == {("hiringroom", "alsea"), ("gupy", "topaz"), ("breezy", "nexu")}
+    <a href="https://nexu.breezy.hr/p/abc">w</a> <a href="https://www.hiringroom.com">v</a>
+    <a href="https://jobs.lever.co/portal">u</a>"""
+    assert tableros_latam.portales(pagina) == {("hiringroom", "alsea"), ("gupy", "topaz"), ("breezy", "nexu"),
+                                               ("lever", "portal")}
 
 
 class _Sesion:

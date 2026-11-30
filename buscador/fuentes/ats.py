@@ -15,6 +15,7 @@ empresas que trajeron las demás fuentes (LinkedIn, Indeed, tableros remotos). L
 portal quedan en la lista y se leen todas las noches.
 """
 import csv
+from dataclasses import dataclass
 import html as _html
 import json
 import logging
@@ -30,6 +31,7 @@ from requests import RequestException
 from urllib3.exceptions import HTTPError
 
 from buscador import familias, normalizar
+from buscador.fuentes import jobposting
 
 NOMBRE = "Portales de empresas"
 RUTA = Path(__file__).resolve().parent.parent.parent / "datos" / "empresas_ats.csv"   # lista inicial (en main)
@@ -147,7 +149,6 @@ def leer_xml(sistema, contenido):
     return {"jobs": trabajos}
 
 
-_LDJSON = re.compile(r'<script[^>]*type="application/ld(?:\+|&#x2B;|&#43;)json"[^>]*>(.*?)</script>', re.S | re.I)
 _NEXT_DATA = re.compile(r'<script id="__NEXT_DATA__"[^>]*>(.*?)</script>', re.S)
 _MODO_TEXTO = (("remot", True, " (Remoto)"), ("híbrid", None, " (Híbrido)"), ("hibrid", None, " (Híbrido)"),
                ("presencial", None, " (Presencial)"))
@@ -157,17 +158,6 @@ _PAIS_PT = {"colômbia": "Colombia", "uruguai": "Uruguay", "paraguai": "Paraguay
             "brasil": "Brasil", "panamá": "Panamá", "estados unidos": "Estados Unidos", "república dominicana":
             "República Dominicana", "porto rico": "Puerto Rico", "guatemala": "Guatemala", "venezuela": "Venezuela"}
 _MODO_GUPY = {"remote": (True, " (Remoto)"), "hybrid": (None, " (Híbrido)"), "on-site": (None, " (Presencial)")}
-
-
-def _ld_bloques(pagina):
-    for crudo in _LDJSON.findall(pagina or ""):
-        try:
-            datos = json.loads(crudo.strip())
-        except ValueError:
-            continue
-        for b in datos if isinstance(datos, list) else [datos]:
-            if isinstance(b, dict):
-                yield b
 
 
 def _modo_de(textos):
@@ -198,7 +188,7 @@ def _hr_tarjetas(pagina):
 
 def _hr_portal_nuevo(pagina):
     """Lista del portal nuevo de HiringRoom (JSON-LD `ItemList` de `JobPosting`), o None si la página no lo trae."""
-    lista = next((b for b in _ld_bloques(pagina) if b.get("@type") == "ItemList"), None)
+    lista = next((b for b in jobposting.bloques(pagina) if b.get("@type") == "ItemList"), None)
     if lista is None:
         return None
     trabajos = []
@@ -224,18 +214,23 @@ def _hr_portal_nuevo(pagina):
                          "hasta": str(j.get("validThrough") or "")[:10],
                          "descripcion": j.get("description") or "", "remoto": True if remoto else None})
     total = lista.get("numberOfItems")
-    return {"jobs": trabajos, "total": total if isinstance(total, int) else len(trabajos), "nuevo": True}
+    # Sin `numberOfItems` no se sabe si la lista está completa: se lee, pero no da nada por cerrado.
+    return {"jobs": trabajos, "total": total if isinstance(total, int) else None, "nuevo": True}
+
+
+def _next_props(pagina):
+    """`pageProps` del `__NEXT_DATA__` de una página de Gupy, o None."""
+    m = _NEXT_DATA.search(pagina or "")
+    try:
+        props = json.loads(m.group(1))["props"]["pageProps"] if m else None
+    except (ValueError, KeyError, TypeError):
+        return None
+    return props if isinstance(props, dict) else None
 
 
 def _gupy_lista(pagina):
-    m = _NEXT_DATA.search(pagina or "")
-    if not m:
-        return None
-    try:
-        props = json.loads(m.group(1))["props"]["pageProps"]
-    except (ValueError, KeyError, TypeError):
-        return None
-    if not isinstance(props, dict) or not isinstance(props.get("jobs"), list):
+    props = _next_props(pagina)
+    if props is None or not isinstance(props.get("jobs"), list):
         return None
     trabajos = []
     for j in props["jobs"]:
@@ -579,9 +574,10 @@ def _teamtailor_completo(cliente, slug, datos, plazo):
 def _hiringroom_completo(cliente, slug, datos, plazo):
     """Páginas siguientes del portal clásico (POST de su web, 20 por página). Una lectura parcial (tope de páginas,
     plazo, error o página vacía antes del total) devuelve None: no es evidencia de cierre."""
-    trabajos, total = list(datos["jobs"]), datos.get("total") or 0
+    trabajos, total = list(datos["jobs"]), datos.get("total")
     if datos.get("nuevo"):
-        return datos if len(trabajos) >= total else None
+        return datos if total is not None and len(trabajos) >= total else None
+    total = total or 0
     vistos = {j["id"] for j in trabajos}
     pagina = 1
     while len(trabajos) < total:
@@ -617,25 +613,21 @@ def _completar_html(cliente, sistema, v):
         texto = _descripcion_hiringroom(r.text)
     elif sistema == "gupy":
         # El `__NEXT_DATA__` de la ficha trae siempre el aviso (el JSON-LD solo si la empresa lo publica en Google).
-        m = _NEXT_DATA.search(r.text)
-        try:
-            job = json.loads(m.group(1))["props"]["pageProps"]["job"] if m else None
-        except (ValueError, KeyError, TypeError):
-            job = None
+        job = (_next_props(r.text) or {}).get("job")
         if not isinstance(job, dict):
             return False
         texto = "\n".join(_texto(job.get(k)) for k in ("description", "responsibilities", "prerequisites",
                                                          "relevantExperiences") if job.get(k))
-        publicada = _dia(job.get("publishedAt"))
-        if publicada and not v.get("fecha") and re.fullmatch(r"\d{4}-\d{2}-\d{2}", publicada):
+        publicada = jobposting.fecha(job.get("publishedAt"))
+        if publicada and not v.get("fecha"):
             v["fecha"], v["publicada_en"] = publicada, job.get("publishedAt")
     else:
-        posting = next((b for b in _ld_bloques(r.text) if b.get("@type") == "JobPosting"), None)
+        posting = next((b for b in jobposting.bloques(r.text) if b.get("@type") == "JobPosting"), None)
         if posting is None:
             return False
         texto = _texto(posting.get("description"))
-        publicada = str(posting.get("datePosted") or "")[:10]
-        if publicada and not v.get("fecha") and re.fullmatch(r"\d{4}-\d{2}-\d{2}", publicada):
+        publicada = jobposting.fecha(posting.get("datePosted"))
+        if publicada and not v.get("fecha"):
             v["fecha"] = v["publicada_en"] = publicada
     if texto.strip():
         v["descripcion"] = texto[:30000]
@@ -665,6 +657,16 @@ def _completar(cliente, sistema, slug, v):
     return len(v["descripcion"]) >= 200
 
 
+@dataclass
+class _Grupo:
+    """Tope de tiempo compartido por los tableros de unos sistemas (XML o HTML) en `buscar`."""
+    sistemas: tuple
+    tope: float | None
+    parte: float
+    segundos: float = 0.0
+    omitidos: int = 0
+
+
 def buscar(cliente, filas, max_tableros=None, limite_segundos=None, max_detalles=450, prioritarias=(),
            tope_xml=TOPE_SEGUNDOS_XML, tope_html=TOPE_SEGUNDOS_HTML):
     """Lee todos los tableros conocidos. Devuelve (vacantes crudas, tableros leídos {(sistema, slug)}, estadísticas).
@@ -675,10 +677,10 @@ def buscar(cliente, filas, max_tableros=None, limite_segundos=None, max_detalles
     crudas, fallidos, leidos = [], 0, set()
     inicio = time.monotonic()
     detalles = completadas = 0
-    grupos = {"xml": [XML, tope_xml, PARTE_XML, 0.0, 0], "html": [HTML, tope_html, PARTE_HTML, 0.0, 0]}
+    grupos = {"xml": _Grupo(XML, tope_xml, PARTE_XML), "html": _Grupo(HTML, tope_html, PARTE_HTML)}
     for g in grupos.values():
-        if g[1] is not None and limite_segundos is not None:
-            g[1] = min(g[1], limite_segundos * g[2])
+        if g.tope is not None and limite_segundos is not None:
+            g.tope = min(g.tope, limite_segundos * g.parte)
     filas = sorted(filas, key=lambda f: 0 if f["sistema"] in XML else 1 if f["sistema"] in HTML else 2)
     por_sistema = {}
     for fila in filas:
@@ -692,15 +694,15 @@ def buscar(cliente, filas, max_tableros=None, limite_segundos=None, max_detalles
         if limite_segundos is not None and time.monotonic() - inicio >= limite_segundos:
             break
         salud = por_sistema[fila["sistema"]]
-        grupo = next((g for g in grupos.values() if fila["sistema"] in g[0]), None)
-        if grupo is not None and grupo[1] is not None and grupo[3] >= grupo[1]:
-            grupo[4] += 1   # sin leer: la empresa no entra en `leidos`, así que nada se da por cerrado
+        grupo = next((g for g in grupos.values() if fila["sistema"] in g.sistemas), None)
+        if grupo is not None and grupo.tope is not None and grupo.segundos >= grupo.tope:
+            grupo.omitidos += 1   # sin leer: la empresa no entra en `leidos`, así que nada se da por cerrado
             salud["omitidos"] += 1
             continue
         t0 = time.monotonic()
         try:
             plazos = [x for x in (inicio + limite_segundos if limite_segundos else None,
-                                  t0 + grupo[1] - grupo[3] if grupo is not None and grupo[1] is not None else None)
+                                  t0 + grupo.tope - grupo.segundos if grupo is not None and grupo.tope is not None else None)
                       if x]
             datos = _tablero_completo(cliente, fila["sistema"], fila["slug"], min(plazos) if plazos else None)
             if not respuesta_valida(fila["sistema"], datos):
@@ -719,7 +721,7 @@ def buscar(cliente, filas, max_tableros=None, limite_segundos=None, max_detalles
             salud["fallidos"] += 1
         finally:
             if grupo is not None:
-                grupo[3] += time.monotonic() - t0
+                grupo.segundos += time.monotonic() - t0
     candidatas = [v for v in crudas if v.get("_detalle")]
     candidatas.sort(key=lambda v: (not bool(prioritarias & {f["familia"] for f in familias.clasificar(v["titulo"])}),
                                     v.get("remoto") is not True))
@@ -735,6 +737,6 @@ def buscar(cliente, filas, max_tableros=None, limite_segundos=None, max_detalles
         completadas += bool(_completar(cliente, sistema, slug, v))
     return crudas, leidos, {"tableros": len(filas), "fallidos": fallidos, "avisos": len(crudas),
                             "detalles_consultados": detalles, "descripciones_completadas": completadas,
-                            "segundos_xml": round(grupos["xml"][3]), "xml_omitidos": grupos["xml"][4],
-                            "segundos_html": round(grupos["html"][3]), "html_omitidos": grupos["html"][4],
+                            "segundos_xml": round(grupos["xml"].segundos), "xml_omitidos": grupos["xml"].omitidos,
+                            "segundos_html": round(grupos["html"].segundos), "html_omitidos": grupos["html"].omitidos,
                             "por_sistema": por_sistema}

@@ -37,10 +37,11 @@ _PATRONES = {
     "gupy": re.compile(r"https?://([a-z0-9-]+)\.gupy\.io", re.I),
 }
 # Partes de dirección que no son empresas (rutas del propio sistema).
-_NO_EMPRESA = {"j", "a", "embed", "api", "v1", "jobs", "careers", "www", "app", "static", "oneclick-ui", "sr-jobs",
-               # P-21.18: subdominios propios de Gupy, HiringRoom y Breezy (no son portales de empresas)
-               "portal", "login", "pravoce", "attachments", "suporte-candidatos", "candidatos", "employability-portal",
-               "private-api", "help", "support", "marketing", "blog"}
+_NO_EMPRESA = {"j", "a", "embed", "api", "v1", "jobs", "careers", "www", "app", "static", "oneclick-ui", "sr-jobs"}
+# P-21.18: subdominios propios de Gupy, HiringRoom y Breezy (no son portales de empresas). Solo valen en su sistema.
+_NO_EMPRESA_DE = {"gupy": {"portal", "login", "pravoce", "attachments", "suporte-candidatos", "candidatos",
+                           "employability-portal", "private-api", "help"},
+                  "hiringroom": {"help", "blog"}, "breezy": {"help", "support", "marketing"}}
 _SLUG = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{1,79}$")
 
 
@@ -49,7 +50,7 @@ def portales(pagina):
     salida = set()
     for sistema, patron in _PATRONES.items():
         for slug in patron.findall(pagina or ""):
-            if slug.lower() not in _NO_EMPRESA and _SLUG.match(slug):
+            if slug.lower() not in _NO_EMPRESA | _NO_EMPRESA_DE.get(sistema, set()) and _SLUG.match(slug):
                 salida.add((sistema, slug))
     return salida
 
