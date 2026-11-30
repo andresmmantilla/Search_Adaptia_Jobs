@@ -257,6 +257,23 @@ def titulos_del_cargo(mapa):
             base = normalizar.titulo_base(titulo)
             return any(normalizar.contiene_frase(base, n) for n in nombres[familia])
         return bool(familias.clasificar(titulo))
+
+    def familia_de(titulo):
+        """P-21.21: un cargo del mapa al que pertenece el título según `es_del_cargo` (el que lo clasifica, si está en el
+        mapa), o None. Clasifica el título una sola vez, no una por cargo."""
+        clasificado = base = None
+        for fid in nombres:
+            if fid in fuera_del_mapa:
+                base = normalizar.titulo_base(titulo) if base is None else base
+                if any(normalizar.contiene_frase(base, n) for n in nombres[fid]):
+                    return fid
+            else:
+                if clasificado is None:
+                    clasificado = [c["familia"] for c in familias.clasificar(titulo)]
+                if clasificado:
+                    return next((c for c in clasificado if c in nombres and c not in fuera_del_mapa), fid)
+        return None
+    es_del_cargo.familia_de = familia_de
     return es_del_cargo
 
 

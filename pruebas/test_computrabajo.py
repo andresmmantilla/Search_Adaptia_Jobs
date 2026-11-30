@@ -263,3 +263,53 @@ def test_un_bloqueo_sin_leer_nada_no_cuenta_como_busqueda_hecha():
     estado = {}
     ct.buscar(Cae(), [f], [("CO", "Colombia"), ("MX", "México")], estado, 5, hoy="2026-11-12", max_fichas=0)
     assert "cargo:dev@CO" not in estado and estado["cargo:dev@MX"] == "2026-11-12"  # CO sigue pendiente
+
+
+# ── P-21.21: barrido remoto del día sin palabra clave (`/empleos-en-remoto?pubdate=1`) ──────────────────────────────
+def _tarjeta(n, titulo):
+    aviso = f"{n:032X}"
+    return (f"<article class=\"box_offer\" data-id='{aviso}'><h2><a class=\"js-o-link fc_base\" "
+            f"href=\"/ofertas-de-trabajo/oferta-{aviso}\"> {titulo} </a></h2>"
+            f"<div><span class=\"icon i_home\"></span> Remoto </span></div></article>")
+
+
+class ClienteBarrido(Cliente):
+    """Listado remoto del día de CO: 25 avisos (página 1 llena, página 2 con 5), 1 de cada 5 de un cargo buscado."""
+    def get(self, url, params=None):
+        self.pedidas.append(url)
+        if "/empleos-en-remoto" in url:
+            pagina = 2 if "p=2" in url else 1
+            ids = range(20) if pagina == 1 else range(20, 25)
+            return Respuesta("".join(_tarjeta(i, "Desarrollador Backend" if i % 5 == 0 else "Asesor call center")
+                                     for i in ids))
+        return Respuesta("" if "/trabajo-de-" in url else FICHA)
+
+
+def test_el_barrido_remoto_lee_el_listado_del_dia_y_solo_guarda_lo_de_un_cargo():
+    from buscador.cobertura import titulos_del_cargo
+    f = _familia(paises_objetivo=["CO", "MX"], lugares=[("REMOTO_CO", {}), ("MX", {})])
+    assert titulos_del_cargo([f])("Desarrollador Backend", f["id"]) and not titulos_del_cargo([f])("Asesor call center", f["id"])
+    cliente = ClienteBarrido()
+    crudas, stats = ct.buscar(cliente, [f], [("CO", "Colombia"), ("MX", "México")], {}, 12, hoy="2026-11-12")
+    listado = [u for u in cliente.pedidas if "/empleos-en-remoto" in u]
+    # Solo CO (en MX nadie acepta remoto); páginas hasta la que no se llena; cuentan en el tope de páginas.
+    assert listado == ["https://co.computrabajo.com/empleos-en-remoto?pubdate=1",
+                       "https://co.computrabajo.com/empleos-en-remoto?pubdate=1&p=2"]
+    assert stats["barrido_remoto"] == {"paises": 1, "paginas": 2, "avisos": 25, "del_cargo": 5, "fallidas": 0}
+    assert stats["busquedas"] <= 12 and stats["busquedas_remoto"] >= 2
+    del_barrido = [c for c in crudas if c["titulo"] == "Desarrollador Backend"]
+    # Se lee su ficha (descripción) y la modalidad sale de la tarjeta.
+    assert len(del_barrido) == 5 and all(c["descripcion"] and c["remoto"] is True for c in del_barrido)
+    assert not any(c["titulo"] == "Asesor call center" for c in crudas)
+    assert all("/ofertas-de-trabajo/" not in u or "pubdate" not in u for u in cliente.pedidas)  # lo que prohíbe robots
+
+
+def test_el_barrido_gasta_como_mucho_un_tercio_y_se_apaga_sin_remoto():
+    f = _familia(paises_objetivo=["CO"], lugares=[("REMOTO_CO", {})])
+    cliente = ClienteBarrido()
+    _, stats = ct.buscar(cliente, [f], [("CO", "Colombia")], {}, 3, hoy="2026-11-12")
+    assert stats["barrido_remoto"]["paginas"] == 1 and stats["busquedas"] <= 3
+    sin_remoto = _familia(paises_objetivo=["CO"], lugares=[("CO", {})])
+    cliente = ClienteBarrido()
+    _, stats = ct.buscar(cliente, [sin_remoto], [("CO", "Colombia")], {}, 12, hoy="2026-11-12")
+    assert "barrido_remoto" not in stats and not any("/empleos-en-remoto" in u for u in cliente.pedidas)
