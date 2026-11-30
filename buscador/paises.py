@@ -1231,6 +1231,44 @@ def alcance(titulo, ubicacion, descripcion=""):
             "_residencia": bool(frases)}
 
 
+NOTA_LISTA_ELEGIBLE = "lista explícita de países elegibles"
+_LISTA_ELEGIBLE = re.compile(r"\b(?:(?:paises|countries|locations|ubicaciones)\s+(?:elegibles|habilitad[oa]s|"
+                             r"permitid[oa]s|aceptad[oa]s|admitid[oa]s|eligible|allowed)|"
+                             r"eligible\s+(?:countries|locations))\b")
+_EXCLUYE = re.compile(r"\b(?:except|excepto|excluding|excluyendo|salvo|menos|not|no|sin)\b")
+
+
+def lista_elegible(descripcion):
+    """P-21.14: los países de una lista explícita de países elegibles («Países elegibles: Argentina, Chile y Perú», en
+    la misma línea o en viñetas debajo). Solo si nombra 2 o más; si no, []."""
+    d = datos()
+
+    def nombrados(t):
+        # Solo países cubiertos y por su nombre: una región («eligible Latin American countries»), una exclusión
+        # («all of LATAM except Brazil»), estados de EE. UU. («Georgia», «New Mexico») o ciudades no son una lista.
+        t = t[:300]
+        if _nombra(t, d["toda_latam"]) or _EXCLUYE.search(t):
+            return []
+        for frase in d["fuera_con_propio"]:
+            t = re.sub(r"(?<![a-z0-9])" + re.escape(frase) + r"(?![a-z0-9])", " ", t)
+        return sorted(paises_por_nombre_entero(t) & set(d["codigos"]))
+    lineas = [n for n in (normalizar.texto(x) for x in str(descripcion or "")[:30000].splitlines()) if n]
+    for i, linea in enumerate(lineas):
+        m = _LISTA_ELEGIBLE.search(linea)
+        if not m:
+            continue
+        hallados = nombrados(linea[m.end():])
+        if len(hallados) < 2 and not linea[m.end():].strip():  # viñetas debajo: una por línea, todas países
+            for siguiente in lineas[i + 1:i + 25]:
+                de_linea = nombrados(siguiente)
+                if not de_linea:
+                    break
+                hallados += [c for c in de_linea if c not in hallados]
+        if len(hallados) >= 2:
+            return ordenar(hallados)
+    return []
+
+
 def _elegibles(titulo, ubicacion, descripcion="", remoto=None):
     """Lo que dicen la ubicación, el título y la descripción con la tabla oficial (sin reglas)."""
     d = datos()
@@ -1353,6 +1391,12 @@ def _elegibles(titulo, ubicacion, descripcion="", remoto=None):
         permitidos = set(todos).intersection(*(set(valor) for valor in limites))
         return r([c for c in todos if c in permitidos], "alta",
                  "restricción explícita de residencia" if permitidos else "remoto fuera de LATAM y España")
+    lista = lista_elegible(descripcion) if _nombra(desc, d["toda_latam"]) and not fuera else []
+    if lista and not (set(nombrados) & set(todos)) - set(lista):
+        # P-21.14: «Países elegibles: Argentina, Chile, …» manda sobre «100% remoto desde LATAM» (antes se ampliaba
+        # a toda LATAM y llegaba a quien vive en un país que el aviso no habilita). Solo si el aviso habla de LATAM, no
+        # es de fuera y su ubicación no nombra un país que la lista no tiene (entonces deciden las reglas de abajo).
+        return r(lista, "alta", NOTA_LISTA_ELEGIBLE)
     contratacion = _contratacion_remota(desc)
     alcance_contratacion = interpretar(contratacion) if contratacion else None
     if contratacion and alcance_contratacion is None and paises_en_texto(contratacion) - set(todos):

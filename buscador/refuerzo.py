@@ -1,7 +1,7 @@
 """Búsquedas gratuitas adicionales para roles bajo meta, con límites y sin repetir entregas."""
 from concurrent.futures import ThreadPoolExecutor
 
-from buscador import cobertura, normalizar, paises
+from buscador import cobertura, normalizar, paises, vacante
 from buscador.fuentes import getonbrd, indeed, linkedin_publico, publicaciones_apify
 from buscador.http import Cliente
 
@@ -324,8 +324,9 @@ def rescate_posts(vacantes, entregadas, hoy, cfg_entrega, mapa, buscar_posts, in
             f, p, stats = [], [], {"error": f"{type(e).__name__}: {e}"[:300]}
         # El mismo post (o ficha) traído por las dos corridas cuenta una vez.
         vistos = {x.get("id") for x in posts} | {x.get("id") for x in formales}
+        claves = {vacante.clave_post(x) for x in posts} - {""}  # P-21.14: la misma vacante de dos reclutadoras
         nuevos_f = [x for x in f if x.get("id") not in vistos]
-        nuevos_p = [x for x in p if x.get("id") not in vistos]
+        nuevos_p = [x for x in p if x.get("id") not in vistos and vacante.clave_post(x) not in claves]
         repetidos += len(f) - len(nuevos_f) + len(p) - len(nuevos_p)
         nuevos_p = [x for x in nuevos_p if not contrato.entregable_post(x)]
         formales += nuevos_f

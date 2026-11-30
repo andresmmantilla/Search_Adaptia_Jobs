@@ -117,19 +117,19 @@ def _familia():
     return next(f for f in familias.mapa() if f["id"] == "diseno-producto-ux")
 
 
-def test_quien_vive_en_latam_y_acepta_remoto_busca_su_oficio_con_latam():
+def test_quien_vive_en_latam_y_acepta_remoto_busca_su_oficio_con_latam_o_remoto():
     consultas = refuerzo.consultas_de_perfil(_familia(), {"idiomas": ["es"], "modalidades": ["remoto"],
                                                            "vive_en": "CO"}, "2027-01-01")
-    latam = [q for q in consultas if q.startswith(pa.CONTRATA_REGION_ES) and q.endswith(" latam")]
+    latam = [q for q in consultas if q.startswith(pa.CONTRATA_REGION_ES) and q.endswith(" " + pa.REGION_ES)]
     assert len(latam) == 2 and latam[0] == pa.consulta_oficio_latam(refuerzo.terminos_post(_familia(), "es")[0])
     assert len(consultas) == 3  # mismas consultas que antes: reemplaza, no suma
     mixto = refuerzo.consultas_de_perfil(_familia(), {"idiomas": ["es"], "modalidades": ["remoto", "presencial"],
                                                        "vive_en": "CO"}, "2027-01-01")
-    assert len(mixto) == 3 and sum(q.endswith(" latam") for q in mixto) == 1
+    assert len(mixto) == 3 and sum(q.endswith(" " + pa.REGION_ES) for q in mixto) == 1
     assert "colombia" not in " ".join(consultas).lower()
 
 
 def test_fuera_de_latam_o_sin_remoto_no_cambia():
     for perfil in ({"idiomas": ["es"], "modalidades": ["remoto"], "vive_en": "ES"},
                    {"idiomas": ["es"], "modalidades": ["presencial"], "vive_en": "CO"}):
-        assert not any(q.endswith(" latam") for q in refuerzo.consultas_de_perfil(_familia(), perfil, "2027-01-01"))
+        assert not any(q.endswith(" " + pa.REGION_ES) for q in refuerzo.consultas_de_perfil(_familia(), perfil, "2027-01-01"))
