@@ -300,7 +300,7 @@ export function FichaVacante({
             : v.estado !== "lista"
               ? "No se incluirá en el mensaje"
               : v.tipo === "post"
-                ? "Post leído en las últimas 24 h"
+                ? "Post leído hace menos de 4 días"
                 : "Enlace con comprobación vigente"}
           {v.estado === "lista" && v.tipo !== "post" && (
             <Ayuda etiqueta="comprobación del enlace">

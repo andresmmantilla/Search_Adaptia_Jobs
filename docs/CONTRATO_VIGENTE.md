@@ -307,7 +307,7 @@ título al cargo · *Comunidad* = el cliente que es el grupo de WhatsApp.
   `enlace_directo` (v3, v5).
 - **Vigencia:** para seleccionar vale una comprobación positiva de hace 24 h o menos; un cierre se recuerda 24 h y un
   bloqueo o fallo temporal 30 min antes de volver a comprobar; para compartir (lista, WhatsApp,
-  CSV), comprobada en las últimas **24 h** (v9, v31).
+  CSV), comprobada en las últimas **24 h** (v9, v31); un post de LinkedIn, 96 h desde que se leyó (P-21.2, §posts).
 - HTTP 200 no prueba que la ficha siga vigente; un 403/429, login, captcha o bloqueo **nunca** es cierre. Se rechazan
   404/410, agregadores, cobro por postular, cierres y expiración (v3, v39).
 - La comprobación no inicia sesión, no usa cookies, ni Apify, ni envía formularios (v3, v39).
@@ -547,7 +547,11 @@ puede comprobar (v50). Presupuestos en `datos/config.yaml`.
 - **Posts** de LinkedIn: solo como último recurso para perfiles bajo el umbral del rescate pagado (hoy 5), etiquetados
   «Post», después de las vacantes formales (al asignarlos, completan hasta min(meta, `cobertura.posts_hasta` = 10),
   nunca menos de 5, la Comunidad hasta 5; si no se pudo leer lo de hoy, hasta 5; P-20.2, antes 5); filtro estricto contra basura; nunca van a `ofertas`, al cupo ni a `trabajo/`. Si enlazan una ficha formal
-  legible, se entrega esa ficha (v11).
+  legible, se entrega esa ficha (v11). **Todo post asignado sale en el WhatsApp** (P-21.2, Oscar 30 nov): en el
+  mensaje van después de las formales y completan hasta lo mismo que al asignarlos (min(meta, `posts_hasta`); antes
+  solo hasta 5), sin pasar de cuántas eligió el operador al copiar. Un post no se re-comprueba como una ficha: el
+  panel toma los vistos en los últimos `DIAS_POSTS` = 2 días y su lectura vale **96 h** para compartir (la ventana +
+  1 día, `afinidad.HORAS_COMPARTIR_POST`; antes 24 h, y un post de ayer asignado hoy quedaba «por confirmar»).
 - Ubicación de posts por pistas (autor, prefijo, moneda, dominio, empresa, ficha enlazada). Un post sin pistas puede
   completar con «ubicación sin confirmar» (v28). **Un post «remoto» sin región** también queda «ubicación sin
   confirmar» (antes se descartaba como «elegibilidad regional por confirmar»: 8 de 23 el 28 nov), pero solo si dice remoto sin negarlo y no nombra ningún

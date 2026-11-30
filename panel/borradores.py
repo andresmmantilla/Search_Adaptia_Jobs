@@ -8,6 +8,7 @@ import re
 import secrets
 from urllib.parse import quote
 
+from panel.afinidad import POSTS_HASTA, tope_posts
 from panel.repositorio import hoy
 
 MINIMO = 5
@@ -62,10 +63,15 @@ def es_post(v):
     return v.get("tipo") == "post"
 
 
-def con_posts(vacantes, minimo=MINIMO, maximo=None):
-    """Contrato v11: primero las vacantes formales; los posts van al final y solo completan hasta el mínimo."""
+def con_posts(vacantes, hasta=None, maximo=None):
+    """Contrato v11: primero las vacantes formales; los posts van al final y solo completan hasta `hasta`.
+    P-21.2: `hasta` es por defecto lo más que `ejecutor._posts` completa con posts a una persona
+    (`afinidad.tope_posts` con `POSTS_HASTA`, hoy 10; antes, el mínimo de 5): todo post asignado cabe en el mensaje.
+    Con `maximo` (cuántas eligió el operador al copiar), los posts completan hasta ahí y el total no lo pasa."""
+    if hasta is None:
+        hasta = tope_posts(POSTS_HASTA) if maximo is None else maximo
     formales = [v for v in vacantes if not es_post(v)][:maximo]
-    posts = [v for v in vacantes if es_post(v)][:max(0, minimo - len(formales))]
+    posts = [v for v in vacantes if es_post(v)][:max(0, hasta - len(formales))]
     return formales + posts
 
 

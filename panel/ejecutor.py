@@ -8,8 +8,8 @@ from pathlib import Path
 
 from buscador import bodega, entrega, familias, paises, normalizar
 from buscador import registro
-from panel.afinidad import (AMPLIACIONES, MINIMO_POR_PERFIL, TOPE_POSTS_SIN_CONFIRMAR, evaluar, evaluar_ampliada,
-                            evaluar_post, post_ubicacion, tope_posts, umbrales_aviso, zonas_del_perfil)
+from panel.afinidad import (AMPLIACIONES, DIAS_POSTS, MINIMO_POR_PERFIL, TOPE_POSTS_SIN_CONFIRMAR, evaluar,
+                            evaluar_ampliada, evaluar_post, post_ubicacion, tope_posts, umbrales_aviso, zonas_del_perfil)
 from panel.acciones import CLAVE_PEDIDA, ENFOQUE_COMPLETO, ENFOQUE_FALTANTES, ENFOQUE_PEDIDO
 from panel import contenido
 from panel.modelos import Configuracion
@@ -737,9 +737,6 @@ def _rescatar(repo, cfg, fecha, completar, filas, fila, vacantes, operativos, re
     return añadidas
 
 
-DIAS_POSTS = 2  # un post se comparte el día en que se leyó o el siguiente (su comprobación vale 24 h)
-
-
 def _posts(repo, cfg, fecha, estrictas, filas, fila, operativos, recibidas, completar):
     """Contrato v11 (segunda parte): a cada perfil que sigue corto se le asignan posts de LinkedIn del cargo. Cumplen
     sus filtros (los datos que el post no dice se admiten como «sin dato», igual que una ampliación) y esa persona nunca
@@ -752,6 +749,8 @@ def _posts(repo, cfg, fecha, estrictas, filas, fila, operativos, recibidas, comp
              if estrictas.get(p.id, 0) < tope(p)]
     if not bajos:
         return 0
+    # P-21.2: la ventana va con la vigencia de la lectura del post (`afinidad.HORAS_COMPARTIR_POST`): lo asignado aquí
+    # sale «lista» en el WhatsApp de hoy.
     desde = (datetime.fromisoformat(fecha) - timedelta(days=DIAS_POSTS)).date().isoformat()
     posts = list(paginar(repo.pedir, "catalogo_vacantes", "id", {"status": "eq.active", "datos->>tipo": "eq.post",
                                                                  "observed_at": f"gte.{desde}",
