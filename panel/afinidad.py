@@ -98,10 +98,25 @@ AVISO_RESTRICCION = {"salario menor al aceptado": "Salario menor al que pide",
 
 
 # Contrato v28: a un post con la ubicación deducida o sin confirmar solo se le perdona lo que depende de saber dónde y
-# cómo es (país y modalidad); idioma, fecha y lo demás se exigen igual. Los «sin confirmar», hasta 2 por perfil al día;
+# cómo es (país y modalidad); idioma, fecha y lo demás se exigen igual. Los «sin confirmar», hasta 4 por perfil al día (P-20.2; antes 2);
 # desde v49 el tope cuenta todo post al que se le perdonó la ubicación (también los «deducidos»).
 POST_UBICACION_TOLERADA = {"país sin elegibilidad confirmada", "modalidad diferente"}
-TOPE_POSTS_SIN_CONFIRMAR = 2
+
+
+def _cifras_posts():
+    """P-20.2 (Oscar, 29 nov: subir ya lo que aportan los posts): (`cobertura.posts_hasta`, `cobertura.posts_sin_confirmar`)
+    de datos/config.yaml = hasta cuántas vacantes completan los posts a una persona (min(su meta, esta cifra), nunca
+    menos de 5; antes, 5) y cuántos posts con el país o la modalidad perdonados puede recibir al día (antes, 2). Un
+    valor que falta o no es un entero positivo vuelve al del contrato."""
+    datos = _config_yaml().get("cobertura") or {}
+    salida = []
+    for clave, defecto in (("posts_hasta", 10), ("posts_sin_confirmar", 4)):
+        valor = datos.get(clave, defecto) if isinstance(datos, dict) else defecto
+        salida.append(valor if isinstance(valor, int) and not isinstance(valor, bool) and valor > 0 else defecto)
+    return tuple(salida)
+
+
+POSTS_HASTA, TOPE_POSTS_SIN_CONFIRMAR = _cifras_posts()
 ETIQUETA_POST_UBICACION = {"deducida": "Post · ubicación deducida", "sin_confirmar": "Post · ubicación sin confirmar"}
 
 
@@ -179,6 +194,17 @@ def faltas(resultado):
 # Es el mínimo de la SELECCIÓN (ampliadas, reutilizar, completar, posts asignados, comunidad, turnos): no sale de
 # `config.yaml`. Los avisos usan AVISO_BAJO y el rescate pagado RESCATE_BAJO (P-11.3).
 MINIMO_POR_PERFIL = 5
+
+
+def tope_posts(meta):
+    """P-20.2: hasta cuántas vacantes del día completan los posts a una persona de un cliente real = min(su meta,
+    `POSTS_HASTA`), nunca menos que `MINIMO_POR_PERFIL`. La Comunidad sigue en el mínimo: eso lo decide quien llama
+    (`Completar.objetivo`). Las reglas de cargo, lugar, idioma, contacto y fecha no cambian."""
+    try:
+        meta = int(meta or 0)
+    except (TypeError, ValueError):
+        meta = 0
+    return max(MINIMO_POR_PERFIL, min(meta, POSTS_HASTA))
 # Contrato v27: los datos sin informar ya no descartan y los cargos cercanos entran directamente, así que solo quedan como
 # último recurso la remota abierta a su país (un perfil sin «remoto») y más vacantes de la misma empresa (v11).
 # Los nombres antiguos se conservan en ETIQUETAS_AMPLIACION y `relajado` para leer asignaciones ya guardadas.

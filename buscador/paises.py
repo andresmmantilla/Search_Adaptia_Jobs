@@ -1372,3 +1372,17 @@ def _elegibles(titulo, ubicacion, descripcion="", remoto=None):
     if zona is not None:
         return r(zona, "baja", "por zona horaria")
     return r(todos, "baja", "remoto: confirmar región")
+
+
+@lru_cache(maxsize=1)
+def regiones_busqueda():
+    """Contrato v40: `datos/regiones_busqueda.yaml` con los miembros de LATAM desde paises.yaml (P-20.2: aquí, para
+    que la búsqueda de posts lo lea sin importar el panel)."""
+    ruta = Path(__file__).resolve().parent.parent / "datos" / "regiones_busqueda.yaml"
+    try:
+        crudo = yaml.safe_load(ruta.read_text(encoding="utf-8")) or {}
+    except OSError:
+        return {}
+    for clave, r in crudo.items():
+        r.setdefault("miembros", list(datos()["latam"]) if clave == "latam" else [])
+    return crudo

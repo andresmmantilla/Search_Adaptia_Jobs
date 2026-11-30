@@ -22,6 +22,8 @@ dias_maximos: 30
 cobertura:
   aviso_bajo: 10
   rescate_bajo: 5
+  posts_hasta: 10          # P-20.2: los posts completan a cada persona hasta min(su meta, 10) (antes 5; Comunidad, 5)
+  posts_sin_confirmar: 4   # P-20.2: posts con país o modalidad perdonados por persona al día (antes 2)
 
 # Hora de la bodega nocturna en Bogotá (UTC−5). El horario real está en .github/workflows/bodega.yml (paso 7).
 hora_bodega_bogota: "06:30"
@@ -79,7 +81,22 @@ apify:
   actor_linkedin: "curious_coder/linkedin-jobs-scraper"
   rescate_busquedas: 0         # P-16.2: fichas formales apagadas en modo panel (antes 16 = USD 0,40 al día)
   posts_rescate: 300           # P-16.2: tope por corrida; con la cuenta gratis caben 75 al día (contratos v11 y v28)
-  posts_consultas: 12          # P-16.2: consultas de posts por corrida
+  posts_consultas: 12          # P-16.2: consultas de posts por cargo por corrida
+  # P-20.2 (decisión de Oscar, 29 nov): consultas de posts «por región», iguales para todos, que corren ANTES de las de
+  # cargo y solo si alguien que va corto vive en esa región, acepta remoto y habla ese idioma. Una región (clave de
+  # datos/regiones_busqueda.yaml o un código ISO como ES), nunca un país ni una ciudad de una persona. Medido el 29 nov
+  # (POSTS.md 2): con «latam», 32 entregables de 98 posts en 7 días; sin él, 5 de 50. Van alternando idiomas: si el
+  # tope corta la corrida, las últimas son las que pierden.
+  posts_region:
+    - {idioma: es, region: latam, consulta: '(busca OR buscamos OR vacante OR oportunidad) "100% remoto" latam'}
+    - {idioma: en, region: latam, consulta: '(hiring OR "we are hiring") remote LATAM'}
+    - {idioma: es, region: latam, consulta: '(busca OR buscamos OR vacante OR oportunidad) "100% remota" latam'}
+    - {idioma: en, region: latam, consulta: '(hiring OR "we are hiring") remote "Latin America"'}
+    - {idioma: es, region: latam, consulta: '(busca OR buscamos OR vacante OR oportunidad) remoto latam'}
+    - {idioma: es, region: latam, consulta: '(busca OR buscamos OR vacante OR oportunidad) remota latam USD'}
+  posts_region_posts: 70       # P-20.2: parte fija del día para las consultas por región (posts); el resto, a las de cargo
+  posts_region_por_consulta: 20  # P-20.2: maxPosts de cada consulta por región (traen 8-10 posts al día cada una)
+  posts_minimo_por_consulta: 5 # P-20.2: una consulta de cargo solo corre si lo que queda del día paga al menos 5 posts
   posts_empresas_portal: 10    # P-16.6: empresas nuevas de los posts que se prueban gratis en Greenhouse/Lever/Ashby… por corrida
   build_linkedin: "1.7.18"
   build_publicaciones: "0.0.117"  # P-20.4: build fijado de harvestapi/linkedin-post-search (la ultima el 27 nov; las pruebas del 29 nov corrieron con ella)
