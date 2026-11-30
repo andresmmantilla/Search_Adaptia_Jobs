@@ -117,3 +117,24 @@ def test_los_dos_son_portales_donde_se_postula_y_el_panel_los_muestra():
         assert enlaces.tipo(url) == "portal" and enlaces.sirve(url), url
     assert "Trabajando" in fuentes_en("CL")
     assert all("Tecoloco" in fuentes_en(p) for p in ("SV", "GT", "HN", "NI", "CR", "DO"))
+
+
+def test_el_numero_del_aviso_y_no_una_cifra_del_titulo():
+    assert se._numero("https://hireline.io/mx/empleos/disenador-ux-ui-remoto/115001") == 115001
+    assert se._numero("https://www.magneto365.com/co/empleos/vendedor-2500000-pesos-1121717") == 1121717
+    assert se._numero("https://www.trabajando.cl/trabajo/6155881-conductor-clase-b-700-000-liquidos") == 6155881
+    assert se._numero("https://www.tecoloco.com.sv/1130968/jefe-de-credito-y-cobro.aspx") == 1130968
+    assert se._numero("https://www.trabajando.cl/trabajo/sin-numero") == 0
+
+
+def test_con_fecha_manda_la_fecha_y_el_numero_solo_desempata():
+    # Hireline y Magneto traen fecha: el aviso de número mayor pero más viejo sigue detrás (como antes de la P-21.22).
+    xml = """<urlset>
+<url><loc>https://hireline.io/mx/empleos/disenador-ux/999999</loc><lastmod>2026-11-20</lastmod></url>
+<url><loc>https://hireline.io/mx/empleos/disenador-ux-ui/100001</loc><lastmod>2026-11-29</lastmod></url>
+<url><loc>https://hireline.io/mx/empleos/disenador-ux-senior/100002</loc><lastmod>2026-11-29</lastmod></url>
+</urlset>"""
+    assert [e for e, _ in se.candidatos(se.entradas(xml), MAPA, HOY, "/empleos/")] == [
+        "https://hireline.io/mx/empleos/disenador-ux-senior/100002",
+        "https://hireline.io/mx/empleos/disenador-ux-ui/100001",
+        "https://hireline.io/mx/empleos/disenador-ux/999999"]

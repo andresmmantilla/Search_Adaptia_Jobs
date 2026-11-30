@@ -60,9 +60,16 @@ def titulo_de_enlace(enlace):
 
 
 def _numero(enlace):
-    """El número más largo de la dirección (el id del aviso), o 0: ordena lo nuevo primero si el sitemap no trae fecha."""
-    numeros = _NUMERO.findall(enlace.split("?")[0])
-    return int(max(numeros, key=len)) if numeros else 0
+    """El número del aviso, o 0: ordena lo nuevo primero si el sitemap no trae fecha. Va donde lo ponen los portales:
+    un tramo solo de cifras (`/115001`, `/1130968/…`), al final del último tramo (`…-1121716`) o al principio
+    (`/6154039-…`). Una cifra del título (un salario) no cuenta."""
+    partes = [p for p in enlace.split("?")[0].rstrip("/").split("/") if p][2:]  # solo la ruta (sin «https:» ni dominio)
+    for parte in reversed(partes):
+        if _NUMERO.fullmatch(parte):
+            return int(parte)
+    ultimo = re.sub(r"\.(?:aspx|html?)$", "", partes[-1] if partes else "", flags=re.I)
+    m = re.search(r"-(\d{4,})$", ultimo) or re.match(r"(\d{4,})-", ultimo)
+    return int(m.group(1)) if m else 0
 
 
 def _clave(x):
