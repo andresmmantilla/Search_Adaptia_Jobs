@@ -206,9 +206,12 @@ def test_tableros_latam_reconoce_los_tres_sistemas():
 
 def test_semillas_hispanas_bien_formadas():
     with open(ats.RUTA, encoding="utf-8") as f:
-        filas = [r for r in csv.DictReader(f) if r["sistema"] in ats.XML]
-    assert len(filas) >= 40
+        filas = list(csv.DictReader(f))
+    assert sum(r["sistema"] in ats.XML for r in filas) >= 40
+    claves = [(r["sistema"], r["slug"]) for r in filas]
+    assert len(claves) == len(set(claves))   # P-21.6: sin tableros repetidos
     for r in filas:
         assert r["empresa"] and r["sistema"] in ats.SISTEMAS
         if r["sistema"] in ats._EN_HOST:
             assert ats._EN_HOST[r["sistema"]].fullmatch(r["slug"]), r
+
