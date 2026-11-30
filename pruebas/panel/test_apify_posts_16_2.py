@@ -27,8 +27,9 @@ def test_config_manda_el_credito_a_los_posts_y_alcanza_el_mes():
     assert cfg["rescate_busquedas"] == 0 and cfg["publicaciones_por_dia"] == 0
     # El ritmo del día alcanza un mes de 31 días sin pasar del tope (aunque el ciclo de Apify no empiece el día 1).
     assert 31 * cfg["ritmo_diario_usd"] <= cfg["tope_mensual_usd"]
-    # Con la cuenta gratis caben 75 posts al día; el tope de la configuración no los recorta.
-    assert pa.posts_que_caben(cfg["ritmo_diario_usd"], cfg["posts_rescate"]) == 75
+    # Con el ritmo de Starter (0,61, 30 nov) caben 300 posts al día; con el gratis (0,16), 75. El tope no los recorta.
+    assert pa.posts_que_caben(cfg["ritmo_diario_usd"], cfg["posts_rescate"]) == 300
+    assert pa.posts_que_caben(0.16, cfg["posts_rescate"]) == 75
 
 
 def test_rescate_formal_apagado_no_llama_a_apify():
