@@ -410,11 +410,11 @@ puede comprobar (v50). Presupuestos en `datos/config.yaml`.
   (`apify.rescate_busquedas: 0`; se puede volver a encender): traía las mismas fichas que LinkedIn gratis (el 28 nov,
   147 de 154 ya recibidas y el 84 % no pasaba el lugar). El feed general sin perfil sigue apagado
   (`publicaciones_por_dia=0`). Reservas durables antes de cada ejecución (Supabase, SQL 023). Cifras de
-  `datos/config.yaml`: `tope_mensual_usd` = el crédito del plan (hoy **5**, cuenta gratis; con Starter, 19), nunca se
-  reserva más en el mes, aunque haya reintentos; `ritmo_diario_usd` = lo que se puede reservar por día (hoy **0,16** =
-  5/31: alcanza un mes de 31 días aunque el ciclo de Apify no empiece el día 1; con Starter, 0,61); `posts_rescate` =
+  `datos/config.yaml`: `tope_mensual_usd` = el crédito del plan (desde el 30 nov **19**, ritmo de Starter por decisión de Oscar para medir; cuenta gratis, 5), nunca se
+  reserva más en el mes, aunque haya reintentos; `ritmo_diario_usd` = lo que se puede reservar por día (desde el 30 nov **0,61** =
+  19/31: alcanza un mes de 31 días aunque el ciclo de Apify no empiece el día 1; con la cuenta gratis, 0,16); `posts_rescate` =
   tope de posts por corrida (300): se piden los que caben en lo reservado del día (≈ USD 0,002 por post + 0,01 por
-  corrida: **75 al día** con la cuenta gratis, 300 con Starter), sin tocar la cifra al cambiar de plan;
+  corrida: 75 al día con la cuenta gratis, **300** con Starter), sin tocar la cifra al cambiar de plan;
   `posts_consultas` = consultas por cargo por corrida (12; cada una trae hasta posts ÷ consultas). Solo para perfiles bajo el
   umbral del rescate pagado (`cobertura.rescate_bajo`, hoy 5; sube a 10 al comprar Starter): **primero quien hoy va
   en 0**, después quien vive (o acepta oficina) en un país sin fuente local (la regla de la 8.1; Indeed cuenta como
