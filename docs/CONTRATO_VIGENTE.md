@@ -292,9 +292,10 @@ título al cargo · *Comunidad* = el cliente que es el grupo de WhatsApp.
     selección no registrada, operaciones centrales pendientes o sin catálogo válido → corrida en rojo y aviso `/fail`.
     **Solo una avería hace fallar la corrida**; si hay avería y falta a la vez, manda la avería.
   - La segunda pasada (8:30, su respaldo de las 9:30 o la que pide el Reloj) completa la meta según
-    `trabajo/metricas_entrega.json` (`arranque.falta_completar`), no según el color de la corrida; solo trabaja entre las
-    8:30 y las 12:00 de Bogotá y si hoy terminaron menos de dos búsquedas (P-18.1); un día CORTO solo por enlaces sin comprobar (meta
-    cumplida) no la pide. En el panel un día corto sigue como «parcial» y «Buscar ahora» ofrece completar (v52).
+    `trabajo/metricas_entrega.json` (`arranque.falta_completar`, por cargo) y, si todos los cargos cumplieron, según las
+    personas que siguen bajo su meta en el panel (P-21.16, §14), no según el color de la corrida; solo trabaja entre las
+    8:30 y las 12:00 de Bogotá y si hoy terminaron menos de dos búsquedas (P-18.1); un día CORTO solo por enlaces sin
+    comprobar (meta cumplida) solo la hace si alguna persona sigue bajo su meta. En el panel un día corto sigue como «parcial» y «Buscar ahora» ofrece completar (v52).
   - Las demás partes que fallan (búsqueda, publicación) siguen poniendo la corrida en rojo (v52).
 - Repetir el día solo completa o reintenta el mismo lote; nunca añade otro lote (v2). Un lote ya elegido no se reescribe
   para ocultar cierres o déficit; el déficit se informa (v3, v4).
@@ -814,14 +815,14 @@ puede comprobar (v50). Presupuestos en `datos/config.yaml`.
   esa pasada solo ellos reciben algo nuevo; el lote del día y lo ya entregado no se repiten). Si nadie sigue bajo su
   meta y la entrega de hoy quedó confirmada en Supabase sin pendientes (`arranque.registro_al_dia`; si no, corre
   igual para reintentarlo), «Decidir» no la hace (`panel.ejecutor --faltan-hoy` da `bajo_meta=0`: termina en verde, sin buscar ni avisar, y
-  el Reloj no la vuelve a pedir); si no se puede saber, busca. La primera (6:30), el reintento tras una avería y lo
+  el Reloj no la vuelve a pedir); si no se puede saber, busca, salvo que todos los cargos hayan cumplido (P-21.16). La primera (6:30), el reintento tras una avería y lo
   pedido a mano siguen con su enfoque de siempre. Con `--ref ultima-buena` la segunda también va enfocada (esa
   versión acepta `enfoque` desde v45). Una segunda enfocada no mueve `ultima-buena`. En el panel, lo que
   pide el Reloj (usuario `github-actions[bot]`) ya no sale como «última pedida a mano».
 - **Segunda pasada por persona** (P-21.16, 30 nov): «meta cumplida» del registro de entregas es **por cargo** y no ve
   a una persona bajo su meta dentro de un cargo que cumple en total. Por eso ya no frena la segunda: el Reloj la pide
   aunque todos los cargos cumplan (`toca_segunda`, sin `falta_completar`) y «Decidir» la deja correr con
-  `por_persona=true` (`arranque.solo_por_persona`: todos los cargos cumplieron y la entrega quedó confirmada). Entonces
+  `cargos_cumplidos=true` (todos los cargos cumplieron y la entrega quedó confirmada). Entonces
   busca **solo si alguna persona activa sigue bajo su meta** según `panel.ejecutor --faltan-hoy` (`faltan_hoy`: la
   misma regla que «Buscar ahora → Solo los que van bajos»; la Comunidad no cuenta); con `bajo_meta=0` o si no se puede
   saber (`bajo_meta=?`, p. ej. modo heredado sin versión del panel) no busca y termina en verde, como antes, y el

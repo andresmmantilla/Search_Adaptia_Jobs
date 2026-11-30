@@ -104,24 +104,22 @@ jobs:
           # P-21.15: la segunda pasada (horario de las 8:30/9:30 o pedida por el Reloj) va con enfoque=faltantes
           # (`enfoque_de`) y, si nadie sigue bajo su meta, no trabaja (termina en verde, sin aviso). Si no se puede
           # saber (bajo_meta=?), busca, como siempre.
-          # P-21.16: «meta cumplida» es por cargo. Si todos los cargos cumplieron (por_persona=true), la segunda corre
-          # solo si alguien sigue bajo su meta: con bajo_meta=? no busca (como antes de la P-21.16).
+          # P-21.16: «meta cumplida» es por cargo. Si todos los cargos cumplieron (cargos_cumplidos=true), la segunda
+          # corre solo si alguien sigue bajo su meta; si no se sabe, no busca (ante la duda gana la regla por cargo).
           decision="$RUNNER_TEMP/decision.txt"
           python -m buscador.arranque --trabajo salida/trabajo --horario "$HORARIO" --pasada "$PASADA" \
             --enfoque "$ENFOQUE" --corridas "$corridas" --rama "$GITHUB_REF_NAME" > "$decision"
           if grep -qx 'consultar_meta=true' "$decision"; then
             bajo=$( (python -m panel.ejecutor --faltan-hoy || echo "bajo_meta=?") | tail -n 1 )
             echo "::notice::Segunda pasada enfocada: $bajo"
-            if [ "$bajo" = "bajo_meta=0" ]; then
-              echo "::notice::Nadie sigue bajo su meta: la segunda pasada no hace falta."
-              sed -i 's/^ejecutar=true$/ejecutar=false/' "$decision"
-            elif grep -qx 'por_persona=true' "$decision"; then
-              case "$bajo" in
-                bajo_meta=[1-9]*) ;;
-                *) echo "::notice::Todos los cargos cumplieron y no se sabe si alguien va bajo su meta: la segunda no busca."
-                   sed -i 's/^ejecutar=true$/ejecutar=false/' "$decision" ;;
-              esac
-            fi
+            apagar() { echo "::notice::$1"; sed -i 's/^ejecutar=true$/ejecutar=false/' "$decision"; }
+            case "$bajo" in
+              bajo_meta=[1-9]*) ;;
+              bajo_meta=0) apagar "Nadie sigue bajo su meta: la segunda pasada no hace falta." ;;
+              *) if grep -qx 'cargos_cumplidos=true' "$decision"; then
+                   apagar "Todos los cargos cumplieron y no se sabe si alguien va bajo su meta: la segunda no busca."
+                 fi ;;
+            esac
           fi
           cat "$decision" >> "$GITHUB_OUTPUT"
           cat "$GITHUB_OUTPUT"
