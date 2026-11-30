@@ -246,6 +246,9 @@ Las fuentes y variantes rotan; no se recorren todos los títulos de todos los pa
   (Panamá). Sus avisos son casi todos presenciales o híbridos: le llegan a quien tiene esa ciudad en su perfil.
 - Torre (torre.ai, desde el 28 nov): avisos en español e inglés de cualquier país, muchos remotos abiertos a varios
   países de LATAM. Se postula en Torre.
+- Jobgether (desde el 30 nov): un sitio que junta avisos de otros. Solo se usa para encontrar el aviso original de la
+  empresa (por ejemplo, en Pandapé de Computrabajo); el enlace que llega es siempre el de la empresa, nunca el de
+  Jobgether. Trae sobre todo atención al cliente, ventas y cobranza remotas en español.
 - España: Tecnoempleo (tecnología) e InfoJobs (v50). InfoJobs trae pocos avisos porque su sitio pide captcha a partir
   de la sexta página; si el reporte dice `bloqueada`, ese día no dejó leer. Para que rinda, activa su API oficial:
   [ACTIVAR_INFOJOBS_API.md](ACTIVAR_INFOJOBS_API.md).
