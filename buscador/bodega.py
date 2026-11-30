@@ -849,13 +849,14 @@ def _correr(salida, modo, consulta, pais, hoy, prueba):
                     # P-20.2: las consultas por región toman su parte fija del día (`posts_region_posts`, con
                     # `posts_region_por_consulta` cada una); las de cargo, lo que quede, sin correr por migajas.
                     # P-20.3: el seguimiento de autores usa lo mismo con su actor, build, máximo y posts por autor.
-                    opciones = {"build": cfg["apify"].get("build_publicaciones") or None,
+                    # P-21.17: la recuperación única cambia aquí su control (la reserva aparte), sus días y su máximo.
+                    opciones = {"build": cfg["apify"].get("build_publicaciones") or None, "control_gasto": control,
+                                "max_dias": cfg["dias_maximos"],
                                 **publicaciones_apify.opciones_posts(cfg["apify"], region), **extra}
                     # P-16.6: completar gratis cada post con su ficha formal (enlace, catálogo o portal de la empresa).
                     with posts_completar.de_corrida(vacantes, hoy, trabajo, cfg["apify"]) as completador:
                         return publicaciones_apify.buscar_posts(Cliente(), actor or cfg["apify"].get("actor_publicaciones", ""),
-                                                                consultas, validas, hoy, control_gasto=control,
-                                                                max_dias=cfg["dias_maximos"],
+                                                                consultas, validas, hoy,
                                                                 empresas_pais=empresas_pais, completador=completador,
                                                                 al_valer=autores.observador.anotar, **opciones)
                 fase["motivo"] = "posts de reclutadores"
@@ -873,6 +874,36 @@ def _correr(salida, modo, consulta, pais, hoy, prueba):
                             regiones=cfg["apify"].get("posts_region") or [])
                 except Exception as e:  # noqa: BLE001
                     salud[medicion_apify.SALUD_POSTS] = {"error": f"{type(e).__name__}: {e}"[:300]}
+                recuperacion = cfg["apify"].get("posts_recuperacion") or {}
+                if refuerzo.recuperacion_pendiente(estado, recuperacion):
+                    # P-21.17: una sola vez, los posts publicados en la ventana de quien va bajo su meta (su mayor
+                    # «antigüedad máxima de publicación», hasta 30 días), con su reserva aparte (no toca el ritmo del
+                    # día). Sus autores entran al registro por la regla normal.
+                    iniciales_hoy = lote_previo.get("elegidas", {}) if lote_previo.get("fecha") == hoy else None
+
+                    def correr_recuperacion(aparte):
+                        def buscar_recuperacion(consultas, validas, empresas_pais=None, region=False):
+                            extra = {"control_gasto": aparte, "dias": recuperacion["dias"]}
+                            if region:
+                                extra.update(maximo=recuperacion.get("region_posts", 120),
+                                             por_consulta=recuperacion.get("region_por_consulta", 20))
+                            with tramo("Posts de LinkedIn: recuperación" + (" por región" if region else ""),
+                                       consultas=len(consultas)):
+                                return _buscar_posts(consultas, validas, empresas_pais, region, **extra)
+                        return refuerzo.rescate_posts(
+                            vacantes, entregadas, hoy, entrega.config(), mapa_busqueda(), buscar_recuperacion,
+                            incorporar, iniciales=iniciales_hoy, max_consultas=cfg["apify"].get("posts_consultas", 12),
+                            regiones=cfg["apify"].get("posts_region") or [])
+                    try:
+                        fase["motivo"] = "posts: recuperación"
+                        recuperacion = dict(recuperacion, dias=refuerzo.dias_recuperacion(
+                            vacantes, entregadas, hoy, entrega.config(), iniciales_hoy, recuperacion.get("tope_dias", 30)))
+                        with tramo("Posts de LinkedIn: recuperación", dias=recuperacion["dias"]):
+                            vacantes, salud[medicion_apify.SALUD_RECUPERACION], posts_recuperados = refuerzo.recuperar_posts(
+                                estado, control, hoy, recuperacion, correr_recuperacion)
+                        posts_nuevos = reclutadores.unir_posts(posts_nuevos, posts_recuperados)
+                    except Exception as e:  # noqa: BLE001 — la recuperación nunca tumba la noche
+                        salud[medicion_apify.SALUD_RECUPERACION] = {"error": f"{type(e).__name__}: {e}"[:300]}
                 posts_nuevos = reclutadores.unir_posts(posts_autores, posts_nuevos)
                 medir_posts_sin_dato(salud, posts_nuevos, roles_hoy)
                 # P-20.3: altas, bajas y borrados con las ofertas válidas de esta corrida; nunca lanza.

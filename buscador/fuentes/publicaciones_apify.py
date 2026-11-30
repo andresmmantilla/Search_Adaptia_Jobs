@@ -262,8 +262,11 @@ def paises_por_empresa(vacantes):
     return {e: next(iter(c)) for e, c in vistos.items() if e and len(c) == 1}
 
 
-def entrada(actor, consultas, por_consulta, hoy):
-    """Cuerpo de la corrida según el actor (cada uno nombra distinto sus campos)."""
+def entrada(actor, consultas, por_consulta, hoy, dias=None):
+    """Cuerpo de la corrida según el actor (cada uno nombra distinto sus campos). `dias` (P-21.17, solo el buscador de
+    posts): en vez de las últimas 24 h, los posts desde hace `dias` días (`postedLimitDate`, la fecha exacta que admite
+    el actor; `postedLimit: month` queda de respaldo por si la ignorara). Lo de más de `dias` se descarta igual después
+    (`a_vacante`, `max_dias`)."""
     if "lofomachines" in actor:
         from datetime import date, timedelta
         ayer = (date.fromisoformat(hoy) - timedelta(days=1)).isoformat()
@@ -273,8 +276,12 @@ def entrada(actor, consultas, por_consulta, hoy):
         # sin compartidos, reacciones ni comentarios. El actor no pide cookies ni sesión.
         return {"targetUrls": consultas, "maxPosts": por_consulta, "postedLimit": "24h", "includeReposts": False,
                 "scrapeReactions": False, "scrapeComments": False}
-    return {"searchQueries": consultas, "maxPosts": por_consulta, "postedLimit": "24h", "sortBy": "date",
-            "profileScraperMode": "short"}
+    cuerpo = {"searchQueries": consultas, "maxPosts": por_consulta, "postedLimit": "24h", "sortBy": "date",
+              "profileScraperMode": "short"}
+    if dias:
+        from datetime import date, timedelta
+        cuerpo.update(postedLimit="month", postedLimitDate=(date.fromisoformat(hoy) - timedelta(days=int(dias))).isoformat())
+    return cuerpo
 
 
 def _campo(item, *claves):
@@ -859,7 +866,7 @@ def consultas_que_caben(libre, consultas, minimo_por_consulta):
 
 def buscar_posts(cliente, actor, consultas, familias_validas, hoy, maximo=30, token=None, control_gasto=None,
                  max_dias=30, reloj=time.monotonic, empresas_pais=None, completador=None, build=None,
-                 por_consulta=None, minimo_por_consulta=0, al_valer=None):
+                 por_consulta=None, minimo_por_consulta=0, al_valer=None, dias=None):
     """Contrato v11: posts para perfiles con déficit. Devuelve (fichas formales, posts, estadísticas). Un post que enlaza
     a una ficha formal se entrega como esa ficha; sin ficha, queda como post etiquetado (nunca en el cupo ni en
     `ofertas`). `completador` (P-16.6, `buscador.posts_completar.Completador`) busca gratis la ficha formal de cada
@@ -869,8 +876,11 @@ def buscar_posts(cliente, actor, consultas, familias_validas, hoy, maximo=30, to
     antes de reservar, se quitan las últimas consultas hasta que lo que queda del ritmo del día pague al menos esos
     posts por consulta (si no cabe ninguna, no se corre ni se reserva: lo que sobra tras las consultas por región no se
     gasta en migajas). P-20.3: `al_valer(item, cruda, post)` se llama con cada oferta válida (dio una ficha formal o un
-    post entregable; `post` es None si fue ficha) para el registro privado de reclutadores."""
+    post entregable; `post` es None si fue ficha) para el registro privado de reclutadores.
+    P-21.17: `dias` pide los posts de los últimos `dias` días (la recuperación única) y descarta los más viejos."""
     from buscador import vacante
+    if dias:
+        max_dias = min(int(max_dias), int(dias))
     inicio = reloj()
     token = token or os.environ.get("APIFY_TOKEN", "")
     if not token or not actor:
@@ -894,7 +904,7 @@ def buscar_posts(cliente, actor, consultas, familias_validas, hoy, maximo=30, to
     cada_una = min(int(por_consulta), maximo) if por_consulta else max(1, maximo // len(consultas))
     # P-20.3: con `por_consulta` fijo el dataset puede traer más que `maximo` (p. ej. si pocos autores salen vacíos):
     # se lee todo lo que Apify pudo cobrar con lo reservado.
-    items, ejecucion = ejecutar(cliente, actor, entrada(actor, consultas, cada_una, hoy), token,
+    items, ejecucion = ejecutar(cliente, actor, entrada(actor, consultas, cada_una, hoy, dias), token,
                                 cargo, max_items=posts_pagables(cargo) if por_consulta else maximo, build=build,
                                 limite_segundos=180, contar=True)
     valer = al_valer or (lambda item, cruda, post=None: None)

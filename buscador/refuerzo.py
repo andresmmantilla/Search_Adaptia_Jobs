@@ -353,3 +353,45 @@ def rescate_posts(vacantes, entregadas, hoy, cfg_entrega, mapa, buscar_posts, in
                                                                   "ubicacion_deducida", "ubicacion_sin_confirmar", "completados",
                                                                   "detalle_elegibilidad",
                                                                   *CAMPOS_GASTO)}}, posts
+
+
+# P-21.17 (decisión de Oscar, 30 nov: «traer todas las ofertas posibles, de una vez»): hasta el #235 ningún post se
+# guardaba, así que las ofertas de las semanas anteriores que siguen abiertas nunca llegaron a nadie. Una sola vez
+# (marca en el estado privado `trabajo/estado.json`), los posts publicados en la ventana de quien va bajo su meta (la
+# mayor «antigüedad máxima de publicación» de esas personas, hasta `tope_dias` = 30) para sus términos, con una reserva
+# aparte (`tope_usd`, 0,50) que no toca el ritmo del día.
+RECUPERACION_POSTS = "posts_recuperacion"
+
+
+def recuperacion_pendiente(estado, opciones):
+    """La recuperación está configurada (`apify.posts_recuperacion`) y todavía no se hizo."""
+    return float((opciones or {}).get("tope_usd") or 0) > 0 and not (estado or {}).get(RECUPERACION_POSTS)
+
+
+def dias_recuperacion(vacantes, entregadas, hoy, cfg_entrega, iniciales=None, tope=30):
+    """La ventana de la recuperación: la mayor `antiguedad_dias` (`afinidad.ventana_post`) de quienes van bajo el umbral
+    del rescate (los mismos que hacen gastar en posts), hasta `tope`. 0 si nadie va bajo."""
+    from buscador import entrega
+    from panel.afinidad import ventana_post
+    elegidas, _ = entrega.elegir(vacantes, entregadas, hoy, cfg_entrega, iniciales=iniciales)
+    deficit = _de_enfocados(entrega.deficit_por_perfil(elegidas, cfg_entrega["roles"], hoy))
+    dias = [ventana_post(p) for rol in cfg_entrega["roles"] for p in rol.get("_perfiles") or [] if p.get("id") in deficit]
+    return max(1, min(int(tope), max(dias))) if dias else 0
+
+
+def recuperar_posts(estado, control, hoy, opciones, correr):
+    """`correr(control_aparte)` hace la búsqueda de posts (`rescate_posts` con los `dias` de la recuperación) con el
+    control de la reserva aparte y devuelve (vacantes, estadísticas, posts). La marca queda en `estado` en cuanto se
+    reservó algo (aunque la corrida falle después: no se vuelve a pagar) o Apify dijo que no hay crédito; si no se
+    reservó nada (nadie va bajo, sin consultas o sin cupo en el mes), queda para la próxima corrida."""
+    from buscador.apify import ReservaAparte
+    aparte = ReservaAparte(control, opciones["tope_usd"])
+    stats = {}
+    try:
+        with aparte:
+            vacantes, stats, posts = correr(aparte)
+    finally:
+        if aparte.usado > 0 or (isinstance(stats, dict) and stats.get("credito_agotado")):
+            estado[RECUPERACION_POSTS] = {"fecha": hoy, "dias": int(opciones["dias"]), "usd_reservado": aparte.usado}
+    return vacantes, dict(stats, dias=int(opciones["dias"]), tope_usd=float(opciones["tope_usd"]),
+                          hecha=bool(estado.get(RECUPERACION_POSTS))), posts

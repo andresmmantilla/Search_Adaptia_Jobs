@@ -134,6 +134,49 @@ class Presupuesto(Control):
             return monto
 
 
+class ReservaAparte:
+    """P-21.17: una reserva aparte de `tope` USD, una sola vez, sobre el control de la corrida (local o central), que
+    no toca el ritmo del día. Mientras dura (`with`), el día y la corrida admiten `tope` más y cada reserva se corta en lo
+    que queda de `tope`; al salir, el día y la corrida quedan con lo que traían + lo usado aquí, así lo que se reserva
+    después tiene el mismo ritmo de siempre. El tope del mes no cambia: si no cabe, se reserva menos (o nada)."""
+
+    def __init__(self, control, tope):
+        self.control, self.tope, self.usado = control, max(0.0, float(tope)), 0.0
+
+    def __enter__(self):
+        self.control.diario += self.tope
+        self.control.corrida += self.tope
+        return self
+
+    def __exit__(self, *_):
+        sobra = self.tope - self.usado
+        self.control.diario -= sobra
+        self.control.corrida -= sobra
+        return False
+
+    @property
+    def estado(self):
+        return self.control.estado
+
+    @property
+    def bloqueado(self):
+        return self.control.bloqueado
+
+    def libre_hoy(self):
+        return max(0.0, min(self.control.libre_hoy(), self.tope - self.usado))
+
+    def reservar(self, monto):
+        libre = round(self.tope - self.usado, 6)
+        if libre < 0.002:
+            return 0.0
+        n = self.control.reservar(min(float(monto), libre))
+        self.usado = round(self.usado + n, 6)
+        return n
+
+    def marcar_agotado(self):
+        return self.control.marcar_agotado()
+
+
 def ejecutar(cliente, actor, entrada, token, max_usd, max_items=20, build=None, limite_segundos=180,
              reloj=time.monotonic, esperar=time.sleep, contar=False):
     inicio = reloj()

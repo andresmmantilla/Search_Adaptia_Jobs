@@ -8,7 +8,7 @@ from pathlib import Path
 
 from buscador import bodega, entrega, familias, paises, normalizar
 from buscador import registro
-from panel.afinidad import (AMPLIACIONES, DIAS_POSTS, MINIMO_POR_PERFIL, TOPE_POSTS_SIN_CONFIRMAR, evaluar,
+from panel.afinidad import (AMPLIACIONES, MARCA_VENTANA_POST, MINIMO_POR_PERFIL, edad_post, ventana_post, TOPE_POSTS_SIN_CONFIRMAR, evaluar,
                             evaluar_ampliada, evaluar_post, post_ubicacion, tope_posts, umbrales_aviso, zonas_del_perfil)
 from panel.acciones import CLAVE_PEDIDA, ENFOQUE_COMPLETO, ENFOQUE_FALTANTES, ENFOQUE_PEDIDO
 from panel import contenido
@@ -788,20 +788,24 @@ def _posts(repo, cfg, fecha, estrictas, filas, fila, operativos, recibidas, comp
              if estrictas.get(p.id, 0) < tope(p) and completar.toca(p)]
     if not bajos:
         return 0
-    # P-21.2: la ventana va con la vigencia de la lectura del post (`afinidad.HORAS_COMPARTIR_POST`): lo asignado aquí
-    # sale «lista» en el WhatsApp de hoy.
-    desde = (datetime.fromisoformat(fecha) - timedelta(days=DIAS_POSTS)).date().isoformat()
+    # P-21.17 (antes P-21.2: los vistos en `DIAS_POSTS` días): cada persona recibe los posts publicados dentro de su
+    # «antigüedad máxima de publicación» (`afinidad.ventana_post`, hasta 30 días); la marca `MARCA_VENTANA_POST` deja
+    # su enlace «lista» para compartir mientras el post siga en esa ventana.
+    ventanas = {p.id: ventana_post(p) for _, p in bajos}
+    desde_consulta = (datetime.fromisoformat(fecha) - timedelta(days=max(ventanas.values()))).date().isoformat()
     posts = list(paginar(repo.pedir, "catalogo_vacantes", "id", {"status": "eq.active", "datos->>tipo": "eq.post",
-                                                                 "observed_at": f"gte.{desde}",
+                                                                 "observed_at": f"gte.{desde_consulta}",
                                                                  "select": "id,datos,description_full,observed_at"}))
-    # Los más recientes primero, como antes pedía `order` (antes además se cortaba en 1.000 sin avisar).
-    posts.sort(key=lambda r: r.get("observed_at") or "", reverse=True)
+    # Los más recientes primero, como antes pedía `order` (antes además se cortaba en 1.000 sin avisar). P-21.17: por la
+    # fecha del post y después por cuándo se vio (la recuperación trae hoy posts de días anteriores).
+    posts.sort(key=lambda r: (str((r.get("datos") or {}).get("fecha_publicacion") or "")[:10],
+                              r.get("observed_at") or ""), reverse=True)
     candidatos = []
     for row in posts:
         datos = vacante_mod.reetiquetar(dict(row.get("datos") or {}, _descripcion=row.get("description_full") or ""),
                                         publicada=True)
         if datos.get("tipo") == "post" and not contrato.entregable_post(datos):
-            candidatos.append({"vacante_id": row["id"], "snapshot": datos})
+            candidatos.append({"vacante_id": row["id"], "snapshot": datos, "edad": edad_post(datos, fecha)})
     if not candidatos:
         return 0
     vistas_por_perfil = _vistas(recibidas, filas, bajos)
@@ -810,6 +814,7 @@ def _posts(repo, cfg, fecha, estrictas, filas, fila, operativos, recibidas, comp
     candidatos.sort(key=lambda row: ("", "deducida", "sin_confirmar").index(post_ubicacion(row["snapshot"])))
     for cargo, p in bajos:
         raw = operativos[str(cargo.id)]
+        ventana = ventanas[p.id]
         vistas = vistas_por_perfil.setdefault(str(p.id), set())
         # P-20.7: posts que se admiten solo por lo que no dicen (país, modalidad, ciudad o idioma). P-21.5: el tope es
         # del día: cuentan también los que recibió en las pasadas anteriores de hoy (sin el techo, cada pasada daba 4 más).
@@ -819,11 +824,14 @@ def _posts(repo, cfg, fecha, estrictas, filas, fila, operativos, recibidas, comp
         for row in candidatos:
             if estrictas.get(p.id, 0) >= tope(p):
                 break
+            if row["edad"] is None or not 0 <= row["edad"] <= ventana:  # P-21.17: fuera de su ventana
+                continue
             afinidad, _ = grado(row["snapshot"]["titulo"], raw, cercanos=True)
             if row["vacante_id"] in vistas or not afinidad:
                 continue
             marca = post_ubicacion(row["snapshot"])
             match, extra = evaluar_post(row["snapshot"], p, fecha), [{"tipo": "post"}]
+            extra.append({MARCA_VENTANA_POST: ventana})  # P-21.17: vale para compartir mientras siga en su ventana
             if not match["compatible"] or (match["tolerada"] and toleradas >= TOPE_POSTS_SIN_CONFIRMAR):
                 continue
             if marca:
