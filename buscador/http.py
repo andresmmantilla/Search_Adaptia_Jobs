@@ -26,13 +26,14 @@ class Cliente:
         """Una espera fuera de `get` (P-20.6: el descanso de LinkedIn tras varios 429). En las pruebas, un reloj falso."""
         time.sleep(segundos)
 
-    def get(self, url, params=None, headers=None, reintentar_429=True, pausar=True):
-        """Respuesta (requests.Response) o None si falló la conexión."""
+    def get(self, url, params=None, headers=None, reintentar_429=True, pausar=True, redirigir=True):
+        """Respuesta (requests.Response) o None si falló la conexión. `redirigir=False` (P-21.18): no sigue una
+        redirección (Gupy manda un aviso que ya no existe a `/candidates`, ruta que su robots.txt cierra)."""
         self.ultimo_error = None
         for intento in range(2):
             self.peticiones += 1
             try:
-                r = self.sesion.get(url, params=params, headers=headers, timeout=self.timeout, allow_redirects=True)
+                r = self.sesion.get(url, params=params, headers=headers, timeout=self.timeout, allow_redirects=redirigir)
             except requests.RequestException as e:
                 self.ultimo_error = {"tipo": type(e).__name__}
                 return None
@@ -58,6 +59,16 @@ class Cliente:
             return r.json()
         except ValueError:
             self.ultimo_error = {"http": r.status_code, "tipo": "respuesta no JSON"}
+            return None
+
+    def post_form(self, url, datos, headers=None):
+        """P-21.18: POST de formulario (la paginación pública de HiringRoom). Respuesta o None si falló la conexión."""
+        self.peticiones += 1
+        self.ultimo_error = None
+        try:
+            return self.sesion.post(url, data=datos, headers=headers, timeout=self.timeout)
+        except requests.RequestException as e:
+            self.ultimo_error = {"tipo": type(e).__name__}
             return None
 
     def post_json(self, url, cuerpo, headers=None, timeout=None):
