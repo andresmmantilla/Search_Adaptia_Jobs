@@ -533,7 +533,7 @@ puede comprobar (v50). Presupuestos en `datos/config.yaml`.
   para algún perfil), más las familias, idiomas (es/en) y regiones de esas ofertas. **Nada del texto, ni nombre, ni
   foto, ni titular**, y nunca en el repositorio, `trabajo/`, `publicado`, reportes ni registros (solo totales). Reglas:
   **alta** (se sigue) = autor de un post entregable que le sirve a algún perfil (la regla del panel,
-  `afinidad.encaja_asignada`) o de 2 ofertas válidas en 14 días; antes es «candidato». Como mucho
+  `afinidad.encaja_asignada`) o de 2 ofertas válidas en 14 días; antes es «candidato» (desde la P-21.4 también se consulta, después de los seguidos). Como mucho
   `apify.seguimiento.autores_max` (100) seguidos: los de más ofertas aptas y válidas en 30 días primero. **Baja** = 30
   días sin ofertas válidas (no se sigue); **borrado** = 90 días sin ofertas (un candidato que nunca se siguió, a los 30).
   Dos pasadas del mismo día no cuentan dos veces el mismo post (se queda la mayor cifra del día). **Seguimiento**: una
@@ -545,8 +545,8 @@ puede comprobar (v50). Presupuestos en `datos/config.yaml`.
   31–39 % de las consultas por región y 15–27 % de las de cargo): consulta a **todos los autores vigentes** (los
   seguidos primero, después los candidatos; nunca las bajas), como mucho `apify.seguimiento.autores_por_corrida` (100)
   y `tope_dia_usd` (0,30), tras `reserva_busqueda_usd` (hoy 0). Cada autor cuesta su página (USD 0,001 si sale vacía)
-  más sus posts (0,8 al día medidos), pero a Apify se le piden hasta 5 (`maxPosts`); **se reserva solo para
-  `posts_reserva_por_autor` (2) por autor**, así lo que no usa el seguimiento queda en el día para las consultas por
+  más sus posts (0,8 al día medidos), pero a Apify se le piden hasta 5 (`maxPosts`); **la corrida reserva en total solo
+  `posts_reserva_por_autor` (2) × autores** (un tope total, no un reparto: si algunos publican mucho, Apify corta en lo reservado y pierden los últimos de la lista, los candidatos), así lo que no usa el seguimiento queda en el día para las consultas por
   región (su parte fija) y, lo que sobre, para las de cargo (con 11 autores se reservan ≈ 0,065 de 0,61). Dentro de
   cada grupo, primero los que publican ofertas de las familias de quien va corto, después el que lleva más
   sin consultarse. Como la reserva, la marca «consultado hoy» se guarda en el registro **antes** de llamar a Apify: si

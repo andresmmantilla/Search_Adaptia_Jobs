@@ -1,8 +1,8 @@
 """P-20.3: registro privado de reclutadores y seguimiento diario de sus posts.
 
 Sin red ni Apify de verdad: clientes y sesiones falsos, autores y empresas inventados (enlaces `-ficticio`). Se prueba:
-el enlace canónico del autor, las reglas de alta/baja/borrado y el tope, el cupo del día (P-21.4: los autores van
-primero, hasta 0,30 y solo lo que pueden costar, sin pasar de los topes; una vez al día), la marca «consultado hoy» guardada antes de pagar, el actor de
+el enlace canónico del autor, las reglas de alta/baja/borrado y el tope, el cupo del día (P-21.4: los autores
+van primero, hasta 0,30 y solo lo que pueden costar, sin pasar de los topes; una vez al día), la marca «consultado hoy» guardada antes de pagar, el actor de
 perfiles sin cookies, que sus posts van por el mismo filtro, que nada de los autores llega a las cifras públicas y la
 migración 025 (privada, en el respaldo y en el traspaso)."""
 import json

@@ -8,7 +8,7 @@ búsqueda (`publicaciones_apify.buscar_posts`).
 
 Reglas (`actualizar`), con la fecha de cada corrida:
 - **Alta** (empieza a seguirse): el autor de un post entregable que le sirve a algún perfil (la regla del panel,
-  `bodega._encaja`), o de 2 ofertas válidas en 14 días. Antes queda como «candidato» (no se sigue). Como mucho
+  `bodega._encaja`), o de 2 ofertas válidas en 14 días. Antes queda como «candidato» (P-21.4: se consulta igual, después de los seguidos, si queda cupo). Como mucho
   `autores_max` (100) seguidos: los de más ofertas aptas y válidas en 30 días primero; el resto vuelve a candidato.
 - **Baja**: 30 días sin ofertas válidas → deja de seguirse. **Borrado** (`vencida`): 90 días sin ofertas → se borra la
   fila (un candidato que nunca se siguió, a los 30).
@@ -377,8 +377,9 @@ class Seguimiento:
                 int(self.cfg.get("autores_por_corrida", MAX_AUTORES)))
         elegidos = a_seguir(self.filas, self.hoy, validas)[:n]
         por_autor = int(self.cfg.get("posts_por_autor", 5))
-        # P-21.4: se reserva para `posts_reserva_por_autor` posts por autor (publican 0,8 al día), no para los
-        # `posts_por_autor` que se le piden a Apify: lo que no se reserva queda para las consultas por región y de cargo.
+        # P-21.4: la corrida reserva un TOTAL de `posts_reserva_por_autor` × autores (publican 0,8 al día), no los
+        # `posts_por_autor` que se le piden a Apify por autor (no es un reparto: si uno publica más, usa el margen de
+        # los demás; Apify corta en lo reservado). Lo no reservado queda para las consultas por región y de cargo.
         reserva_por_autor = min(por_autor, int(self.cfg.get("posts_reserva_por_autor", por_autor)))
         # Como la reserva: la marca va antes de llamar a Apify. Si no se puede guardar, no se gasta.
         for f in elegidos:

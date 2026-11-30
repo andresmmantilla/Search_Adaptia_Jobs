@@ -87,6 +87,8 @@ linkedin_ritmo:
 #   31 días y aunque el ciclo de Apify no empiece el día 1 (31 × 0,16 = 4,96). Con Starter: 0,61 (19/31).
 # - posts_rescate: TOPE de posts por corrida. Lo que se pide es lo que cabe en el ritmo del día: (0,16 − 0,01) / 0,002
 #   = 75 posts con la cuenta gratis (69 con 12 consultas: cada una vacía cobra 0,001) (≈ USD 2 por 1.000 posts + 0,01 de margen); con Starter, 300. No hay que tocarlo.
+#   P-21.4: el seguimiento de reclutadores (abajo) reserva primero; las consultas usan lo que quede (con la cuenta gratis
+#   y muchos autores, puede no quedar nada para ellas ese día).
 # - build_publicaciones: build fijado del actor de posts ("" = la que Apify tenga por defecto). Cambiarlo solo tras probar otra.
 # - posts_consultas: consultas por corrida (cargo + idioma del perfil, sin país; «remote» solo en inglés: P-19.6); cada una trae
 #   hasta posts ÷ consultas (75 ÷ 12 = 6).
@@ -138,7 +140,7 @@ apify:
     autores_max: 100             # autores seguidos a la vez (los de más ofertas útiles en 30 días primero)
     autores_por_corrida: 100     # P-21.4: autores consultados al día como mucho (seguidos y candidatos)
     posts_por_autor: 5           # maxPosts por autor y día (lo que se le pide a Apify)
-    posts_reserva_por_autor: 2   # P-21.4: posts por autor que se reservan (publican 0,8 al día; antes se reservaban 5)
+    posts_reserva_por_autor: 2   # P-21.4: la corrida reserva 2 × autores posts en total (publican 0,8 al día; antes se reservaban 5)
     posts_por_autor_dia: 0.8     # medido el 29 nov (56 posts de 10 autores en 7 días): para saber cuántos caben
     tope_dia_usd: 0.30           # P-21.4: nunca más que esto al día para seguir autores (antes 0,16)
     reserva_busqueda_usd: 0      # P-21.4: los autores van primero (antes 0,16 quedaban para la búsqueda)
