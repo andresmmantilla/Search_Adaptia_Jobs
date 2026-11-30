@@ -372,8 +372,48 @@ HORAS_COMPARTIR = 24  # contrato v31
 # P-21.2: `ejecutor._posts` toma los posts vistos desde las 00:00 UTC de hace `DIAS_POSTS` días (hasta 3 días del
 # calendario) y un post no se re-comprueba como una ficha (v11): su lectura vale esos 3 días + 1 (96 h; antes 24 h),
 # así todo post que se puede asignar hoy sigue «lista» hasta el final del día en Bogotá (como mucho ≈ 77 h).
+# Desde la P-21.17 `_posts` usa la ventana de cada persona (abajo): `DIAS_POSTS` queda para el diagnóstico y las 96 h,
+# para las asignaciones de posts sin la marca de ventana (las anteriores al cambio).
 DIAS_POSTS = 2
 HORAS_COMPARTIR_POST = 24 * (DIAS_POSTS + 2)
+# P-21.17 (Oscar, 30 nov: «traer todas las ofertas posibles»; ajuste del orquestador): `_posts` asigna a cada persona
+# los posts publicados dentro de su «antigüedad máxima de publicación» (`antiguedad_dias`, hasta `ANTIGUEDAD_SISTEMA`
+# = 30; `ventana_post`), no solo los vistos en `DIAS_POSTS`. Quien ya cumple no recibe más (su tope), así que para ella
+# no cambia nada. Un post no se re-comprueba: lo asignado lleva la marca `MARCA_VENTANA_POST` con esos días y su enlace
+# vale para compartir mientras el post tenga ≤ esos días (`enlace_utilizable`; sin la marca, lo de antes: 96 h).
+MARCA_VENTANA_POST = "post_ventana"
+
+
+def ventana_post(perfil):
+    """Días de publicación que acepta `_posts` para esta persona: su `antiguedad_dias` (14 si no la tiene), entre 1 y
+    `ANTIGUEDAD_SISTEMA`."""
+    dias = perfil.get("antiguedad_dias") if isinstance(perfil, dict) else getattr(perfil, "antiguedad_dias", None)
+    try:
+        dias = int(dias or 14)
+    except (TypeError, ValueError):
+        dias = 14
+    return max(1, min(dias, ANTIGUEDAD_SISTEMA))
+
+
+def edad_post(datos, hoy):
+    """Días desde que se publicó el post (`fecha_publicacion`) hasta `hoy` (fecha o texto ISO); None si no se sabe."""
+    from datetime import date
+    try:
+        hoy = hoy if isinstance(hoy, date) else date.fromisoformat(str(hoy)[:10])
+        return (hoy - date.fromisoformat(str((datos or {}).get("fecha_publicacion") or "")[:10])).days
+    except ValueError:
+        return None
+
+
+def _ventana_post(row):
+    """Los días de la marca `MARCA_VENTANA_POST` de la asignación (0 si no la tiene)."""
+    for e in row.get("explicacion") or ():
+        if isinstance(e, dict) and e.get(MARCA_VENTANA_POST):
+            try:
+                return int(e[MARCA_VENTANA_POST])
+            except (TypeError, ValueError):
+                return 0
+    return 0
 
 
 def relajado(perfil, nivel):
@@ -746,6 +786,10 @@ def enlace_utilizable(row, ahora=None):
         return ""
     comprobaciones = (datos.get("verificacion") or {}).get("enlaces", [])
     horas = HORAS_COMPARTIR_POST if datos.get("tipo") == "post" else HORAS_COMPARTIR
+    # P-21.17: un post asignado con la ventana de la persona vale mientras tenga ≤ esos días (no se re-comprueba).
+    ventana = _ventana_post(row) if datos.get("tipo") == "post" else 0
+    edad_publicado = edad_post(datos, ahora.date()) if ventana else None
+    vigente_por_edad = edad_publicado is not None and 0 <= edad_publicado <= ventana
     for e in sorted(comprobaciones, key=lambda x: (not enlaces.es_linkedin(x.get("url", "")),
                                                    x.get("url") != datos.get("enlace"))):
         fecha = tiempos.instante(e.get("comprobada_en") or e.get("verificada_en") or e.get("checked_at"))
@@ -754,7 +798,7 @@ def enlace_utilizable(row, ahora=None):
         edad = (ahora - datetime.fromisoformat(fecha.replace("Z", "+00:00"))).total_seconds()
         # Contrato v31: un enlace comprobado en las últimas 24 h se puede compartir (antes 6 h). Un post, mientras
         # `_posts` lo pueda asignar (P-21.2: `HORAS_COMPARTIR_POST`; antes 24 h, v11).
-        if 0 <= edad < horas * 3600:
+        if 0 <= edad < horas * 3600 or (vigente_por_edad and edad >= 0):
             url = contrato.url_limpia(e.get("url", ""))
             originales = {contrato.url_limpia(x) for x in
                           [datos.get("enlace"), datos.get("enlace_directo"), *datos.get("enlaces_alternativos", [])] if x}

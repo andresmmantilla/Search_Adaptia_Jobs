@@ -353,3 +353,87 @@ def rescate_posts(vacantes, entregadas, hoy, cfg_entrega, mapa, buscar_posts, in
                                                                   "ubicacion_deducida", "ubicacion_sin_confirmar", "completados",
                                                                   "detalle_elegibilidad",
                                                                   *CAMPOS_GASTO)}}, posts
+
+
+# P-21.17 (decisión de Oscar, 30 nov: «traer todas las ofertas posibles, de una vez»): hasta el #235 ningún post se
+# guardaba, así que las ofertas de las semanas anteriores que siguen abiertas nunca llegaron a nadie. Una sola vez
+# (marca en el estado privado `trabajo/estado.json`), los posts publicados en la ventana de quien va bajo su meta (la
+# mayor «antigüedad máxima de publicación» de esas personas, hasta `tope_dias` = 30) para sus términos, con una reserva
+# aparte (`tope_usd`, 0,50) que no toca el ritmo del día.
+RECUPERACION_POSTS = "posts_recuperacion"
+
+
+class MarcaRecuperacion:
+    """P-21.17: dónde queda que la recuperación ya se hizo. Siempre en `estado` (`trabajo/estado.json`, privado); con
+    Supabase, además en `panel_ajustes` (`guardar`/`leer`), que se escribe en cuanto se reserva: si la corrida termina
+    en avería, su `estado` va al grupo «fallida» que la siguiente no lee, y sin esta copia se volvería a pagar. Un fallo
+    de Supabase deja un aviso y no tumba nada (queda la marca de `estado`)."""
+
+    def __init__(self, estado, leer=None, guardar=None):
+        self.estado, self._guardar = estado, guardar
+        if not estado.get(RECUPERACION_POSTS) and leer:
+            try:
+                valor = leer()
+            except Exception as e:  # noqa: BLE001
+                from buscador import registro
+                registro.aviso("refuerzo:recuperacion", e)
+                valor = None
+            if isinstance(valor, dict) and valor.get("fecha"):
+                estado[RECUPERACION_POSTS] = valor
+
+    @property
+    def valor(self):
+        return self.estado.get(RECUPERACION_POSTS)
+
+    def anotar(self, valor):
+        self.estado[RECUPERACION_POSTS] = valor
+        if self._guardar:
+            try:
+                self._guardar(valor)
+            except Exception as e:  # noqa: BLE001
+                from buscador import registro
+                registro.aviso("refuerzo:recuperacion", e)
+
+    def ritmo_extra(self, hoy):
+        """Lo que la recuperación reservó hoy: las corridas siguientes del mismo día lo suman a su ritmo, para que la
+        reserva aparte no les quite el ritmo del día (0 si fue otro día o no se hizo)."""
+        valor = self.valor or {}
+        return float(valor.get("usd_reservado") or 0) if valor.get("fecha") == hoy else 0.0
+
+
+def recuperacion_pendiente(marca, opciones):
+    """La recuperación está configurada (`apify.posts_recuperacion`) y todavía no se hizo."""
+    return float((opciones or {}).get("tope_usd") or 0) > 0 and not marca.valor
+
+
+def dias_recuperacion(vacantes, entregadas, hoy, cfg_entrega, iniciales=None, tope=30):
+    """La ventana de la recuperación: la mayor `antiguedad_dias` (`afinidad.ventana_post`) de quienes van bajo el umbral
+    del rescate (los mismos que hacen gastar en posts), hasta `tope`. 0 si nadie va bajo."""
+    from buscador import entrega
+    from panel.afinidad import ventana_post
+    elegidas, _ = entrega.elegir(vacantes, entregadas, hoy, cfg_entrega, iniciales=iniciales)
+    deficit = _de_enfocados(entrega.deficit_por_perfil(elegidas, cfg_entrega["roles"], hoy))
+    dias = [ventana_post(p) for rol in cfg_entrega["roles"] for p in rol.get("_perfiles") or [] if p.get("id") in deficit]
+    return max(1, min(int(tope), max(dias))) if dias else 0
+
+
+def recuperar_posts(marca, control, hoy, opciones, correr):
+    """`correr(control_aparte)` hace la búsqueda de posts (`rescate_posts` con los `dias` de la recuperación) con el
+    control de la reserva aparte y devuelve (vacantes, estadísticas, posts). La marca (`MarcaRecuperacion`) se anota en
+    cuanto se reserva algo, antes de llamar a Apify (si la corrida falla después, no se vuelve a pagar), y otra vez al
+    terminar con lo reservado; también si Apify dijo que no hay crédito. Si no se reservó nada (nadie va bajo, sin
+    consultas o sin cupo en el mes), queda para la próxima corrida."""
+    from buscador.apify import ReservaAparte
+
+    def valor(usado):
+        return {"fecha": hoy, "dias": int(opciones["dias"]), "usd_reservado": round(usado, 6)}
+    aparte = ReservaAparte(control, opciones["tope_usd"], al_reservar=lambda usado: marca.anotar(valor(usado)))
+    stats = {}
+    try:
+        with aparte:
+            vacantes, stats, posts = correr(aparte)
+    finally:
+        if aparte.usado > 0 or stats.get("credito_agotado"):
+            marca.anotar(valor(aparte.usado))
+    return vacantes, dict(stats, dias=int(opciones["dias"]), tope_usd=float(opciones["tope_usd"]),
+                          hecha=bool(marca.valor)), posts

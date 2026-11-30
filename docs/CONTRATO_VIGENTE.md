@@ -618,10 +618,28 @@ puede comprobar (v50). Presupuestos en `datos/config.yaml`.
   nunca menos de 5, la Comunidad hasta 5; si no se pudo leer lo de hoy, hasta 5; P-20.2, antes 5); filtro estricto contra basura; nunca van a `ofertas`, al cupo ni a `trabajo/`. Si enlazan una ficha formal
   legible, se entrega esa ficha (v11). **Todo post asignado sale en el WhatsApp** (P-21.2, Oscar 30 nov): en el
   mensaje van después de las formales y completan hasta lo mismo que al asignarlos (min(meta, `posts_hasta`); antes
-  solo hasta 5); el mensaje solo se corta en su tope (10 o cuántas eligió el operador al copiar). Un post no se
-  re-comprueba como una ficha: el panel toma los vistos desde las 00:00 UTC de hace `DIAS_POSTS` = 2 días (hasta 3
-  días del calendario) y su lectura vale esos 3 días + 1 = **96 h** para compartir (`afinidad.HORAS_COMPARTIR_POST`;
-  antes 24 h, y un post de ayer asignado hoy quedaba «por confirmar»).
+  solo hasta 5); el mensaje solo se corta en su tope (10 o cuántas eligió el operador al copiar). **Ventana de cada
+  persona (P-21.17, Oscar 30 nov: «traer todas las ofertas posibles»; reemplaza la de 2 días de P-21.2):** el panel le
+  asigna a cada persona los posts **publicados** dentro de su «antigüedad máxima de publicación» (`antiguedad_dias`,
+  hasta 30 = `dias_maximos`; `afinidad.ventana_post`), no solo los vistos en los últimos 2 días; quien ya cumple no
+  recibe más (su tope), así que para ella no cambia nada. Un post **no se re-comprueba** como una ficha: la asignación
+  lleva la marca `post_ventana` con esos días y su enlace vale para compartir mientras el post tenga ≤ esos días (un
+  post borrado en LinkedIn dentro de la ventana puede salir igual: riesgo aceptado). Las asignaciones sin la marca
+  (anteriores al cambio) siguen con **96 h** desde su lectura (`afinidad.HORAS_COMPARTIR_POST`). No cambian la regla
+  «sin repetir», el tope de «sin confirmar» (4) ni la deduplicación.
+- **Recuperación única de posts (P-21.17).** Hasta el #235 ningún post se guardaba. La primera corrida con alguien
+  bajo el umbral del rescate pide, **una sola vez** (marca `posts_recuperacion` en el estado privado
+  `trabajo/estado.json` y, con Supabase, `panel_ajustes.posts_recuperacion`), los posts de los términos de quien va
+  bajo (consultas por región y de cargo, como cada día) publicados en su ventana: la mayor `antiguedad_dias` de esas
+  personas, hasta `apify.posts_recuperacion.tope_dias` = 30 (al actor: `postedLimitDate` = hoy − esos días,
+  `postedLimit: month` de respaldo y `sortBy: relevance`, para no traer solo los más nuevos; lo más viejo se descarta).
+  Gasto: una **reserva aparte** de hasta `tope_usd` = **USD 0,50** (`apify.ReservaAparte`) que no toca el ritmo del día
+  (0,61; las corridas siguientes del mismo día suman lo reservado aparte a su ritmo) y sí el tope del mes. La marca se
+  anota en cuanto se reserva, antes de llamar a Apify (si la corrida termina en avería, la de Supabase evita pagar
+  otra vez), o si Apify dijo «sin crédito»; si no se reservó nada, se intenta en la corrida siguiente. En un «Buscar
+  ahora» enfocado solo cuenta a las personas enfocadas: la primera corrida tras activarlo debe ser una de todos o «Solo
+  los que van bajos». Sus autores entran al registro de reclutadores
+  por la regla normal. Cifras en la salud `LinkedIn (Apify) posts recuperación`, sumadas al gasto 8.2.
 - Ubicación de posts por pistas (autor, prefijo, moneda, dominio, empresa, ficha enlazada). Un post sin pistas puede
   completar con «ubicación sin confirmar» (v28). **Un post «remoto» sin región** también queda «ubicación sin
   confirmar» (antes se descartaba como «elegibilidad regional por confirmar»: 8 de 23 el 28 nov), pero solo si dice remoto sin negarlo y no nombra ningún
