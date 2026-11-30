@@ -119,30 +119,29 @@ def buscar(mapa, paises_activos, estado, presupuesto, hoy=None, max_dias=30, por
         combinaciones += [(f["id"], [f"{n} {t}" for t in TERMINOS_CASA for n in f["consultas_es"]], p + ":ES:CASA")
                           for f in mapa if f.get("consultas_es") for p in f.get("paises_es") or []
                           if p in PAISES and cobertura.remoto_solo_espanol(f["id"], p)]
+    # P-21.25: la remota en español de quien solo acepta español y remoto en ese país prueba TODOS los nombres en
+    # español del cargo (antes uno por día); esas y las «:ES:CASA» piden la ventana completa de `max_dias`.
+    # Solo de noche (con repaso) y en la pasada enfocada: la captura horaria sigue como antes.
+    amplia = bool(repaso) or cobertura.modo_faltantes()
+    completas = {(f, lugar) for f, _, lugar in combinaciones if amplia and (lugar.endswith(":ES:CASA")
+                 or lugar.endswith(":ES:REMOTO") and cobertura.remoto_solo_espanol(f, lugar.split(":")[0]))}
     combinaciones = cobertura.repartir(combinaciones, estado, hoy, prioritarias)
-    # P-21.25: combinaciones (cargo, lugar) que piden la ventana completa de `max_dias` aunque no haya repaso.
-    completas, repasadas = set(), set()
 
-    def nombres_de(c):
-        familia, lista, lugar = c
-        if lugar.endswith(":ES:CASA"):
-            completas.add((familia, lugar))
-            return 1
-        # P-21.25: la remota en español de quien solo acepta español y remoto en ese país prueba TODOS los nombres en
-        # español del cargo (antes uno por día) y con la ventana completa. En la pasada enfocada la combinación viene
-        # repetida (una por vuelta): los nombres se reparten una sola vez y las vueltas siguientes leen otra página.
-        if lugar.endswith(":ES:REMOTO") and cobertura.remoto_solo_espanol(familia, lugar.split(":")[0]):
-            completas.add((familia, lugar))
-            if id(c) in repasadas:
-                return 1
-            repasadas.add(id(c))
+    def nombres_de(familia, lista, lugar):
+        if (familia, lugar) in completas and lugar.endswith(":ES:REMOTO"):
             return max(1, len(lista))
         # Con el filtro remoto no se repasa: la búsqueda sin filtro ya trae esos avisos.
         if not repaso or lugar.endswith(":REMOTO"):
             return 1
         return min(len(lista), int(repaso.get("nombres_es" if cobertura.es_espanol(lugar) else "nombres") or 1))
     # Una búsqueda por nombre, cada una con su clave: primero el primer nombre de cada combinación, luego el segundo…
-    turnos = [(k, c) for c in combinaciones for k in range(nombres_de(c))]
+    # En la pasada enfocada cada combinación viene repetida (una por vuelta): sus nombres se reparten en la primera y
+    # las vueltas siguientes piden una búsqueda (otro nombre o la página siguiente), como antes.
+    turnos, repartidas = [], set()
+    for c in combinaciones:
+        clave = (c[0], c[2])
+        turnos += [(k, c) for k in range(1 if clave in repartidas else nombres_de(*c))]
+        repartidas.add(clave)
     turnos.sort(key=lambda t: t[0])  # estable: dentro de cada vuelta, el orden del reparto
     crudas, vistos, hechas, fallidas, seguidas = [], set(), 0, 0, 0
     por_familia, por_pais = {}, {}

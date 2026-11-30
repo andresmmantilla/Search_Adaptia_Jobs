@@ -128,13 +128,15 @@ _REMOTO_DESC = re.compile(r"\b(fully remote|100 remote|100 remoto|100 remota|rem
                           r"teletrabajo (?:100|total|completo)|trabajo 100 desde casa)\b")
 _NO_REMOTO = re.compile(r"\b(?:no|not|sin|nunca|isn t|is not|no es|tampoco)\b[a-z ]{0,18}$")
 # P-21.25: remoto solo algunos días o como posibilidad («1 día desde casa», «2 días de home office», «posibilidad de
-# trabajar desde casa», «home office 2 días por semana», «teletrabajo los viernes»): no es un trabajo remoto.
-_PARCIAL_ANTES = re.compile(r"\b(?:[1-4]|un|uno|una|dos|tres|cuatro|algun|algunos|ciertos|varios)\s+dias?\b(?:\s+[a-z]+){0,3}\s*$"
-                            r"|\b(?:posibilidad|opcion|opciones|equipamiento|equipo|apoyo|vales|bono|ayuda)\s+(?:de|para)"
+# trabajar desde casa», «home office 2 días por semana»): no es un trabajo remoto. Los días van pegados a la frase de
+# remoto: la descripción llega sin puntuación y «100% remoto. 2 días de vacaciones» sigue siendo remoto.
+_DIAS = r"(?:[1-4]|un|uno|una|dos|tres|cuatro|algun|algunos|ciertos|varios)\s+dias?"
+_PARCIAL_ANTES = re.compile(r"\b" + _DIAS + r"(?:\s+(?:a la semana|por semana|semanales?|al mes|de|de trabajo))*\s*$"
+                            r"|\b(?:posibilidad|opcion|opciones|equipamiento|apoyo|vales|bono|ayuda)\s+(?:de|para)"
                             r"(?:\s+(?:trabajo|trabajar|laborar|hacer|la|modalidad))?\s*$")
-_PARCIAL_DESPUES = re.compile(r"^\s*(?:[a-z]+\s+){0,2}(?:[1-4]|un|una|dos|tres|cuatro)\s+(?:dias?|veces)\b"
-                              r"|^\s*(?:[a-z]+\s+){0,1}(?:parcial|parcialmente|ocasional|eventual|los (?:lunes|martes|"
-                              r"miercoles|jueves|viernes|sabados))\b")
+_PARCIAL_DESPUES = re.compile(r"^\s*(?:(?:de|durante|hasta|al menos)\s+)?" + _DIAS
+                              + r"\s+(?:a la semana|por semana|semanales?|al mes|cada semana)\b"
+                              r"|^\s*(?:parcial|parcialmente|ocasional|eventual)\b")
 
 
 def _remoto_en_descripcion(d):

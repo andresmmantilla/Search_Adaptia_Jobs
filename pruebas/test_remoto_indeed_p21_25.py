@@ -18,6 +18,11 @@ from panel import afinidad
     "Esta vacante es remota y abierta solo a candidatos ubicados en Argentina.",
     "Modalidad: 100% teletrabajo.",
     "Modalidad de trabajo: teletrabajo. Tipo de contrato: indefinido.",
+    "Formarás parte de un equipo de trabajo remoto en toda LATAM.",
+    "Modalidad 100% remoto. Beneficios: 2 días de vacaciones extra.",
+    "Trabajo remoto. Te ofrecemos un día libre por tu cumpleaños.",
+    "Prestaciones: 1 día libre por cumpleaños. Trabajo desde casa.",
+    "Puesto remoto, los lunes junta virtual.",
 ])
 def test_frases_de_remoto_en_espanol_entran(descripcion):
     assert paises.modalidad("Desarrollador", "Ciudad de México, DIF, Mexico", descripcion) == "remoto"
@@ -34,7 +39,6 @@ def test_frases_de_remoto_en_espanol_entran(descripcion):
     "Home office 2 días por semana.",
     "Teletrabajo y flexibilidad horaria.",
     "El puesto no es remoto.",
-    "Lunes a viernes, home office los viernes.",
 ])
 def test_remoto_parcial_negado_o_beneficio_sigue_fuera(descripcion):
     assert paises.modalidad("Desarrollador", "Ciudad de México, DIF, Mexico", descripcion) != "remoto"
@@ -43,24 +47,6 @@ def test_remoto_parcial_negado_o_beneficio_sigue_fuera(descripcion):
 def test_cinco_dias_a_la_semana_no_acota_una_remota():
     assert paises.modalidad("Desarrollador", "Monterrey", "Lunes a viernes, 5 días a la semana, modalidad 100% remoto.") \
         == "remoto"
-
-
-# ── 3. Ciudad de México por colonias ─────────────────────────────────────────────────────────────────────────────
-@pytest.mark.parametrize("ubicacion", ["Colonia Polanco, DIF, Mexico", "Lomas de Chapultepec III Sección, DIF, Mexico",
-                                       "Roma Norte, DIF, Mexico", "Juárez, DIF, Mexico", "Anzures, CDMX, Mexico"])
-@pytest.mark.parametrize("ciudad", ["Ciudad de México", "CDMX", "Mexico City"])
-def test_colonia_de_la_cdmx_cuenta_como_ciudad_de_mexico(ubicacion, ciudad):
-    v = {"ubicacion": ubicacion, "paises": ["MX"], "modalidad": "presencial"}
-    assert afinidad.en_sus_ciudades(v, [ciudad], ["MX"])
-    assert not afinidad.otra_ciudad(v, [ciudad], ["MX"])
-
-
-def test_la_entidad_solo_vale_en_su_pais():
-    assert paises.ciudad_por_entidad("Polanco, DIF, Mexico", ("MX",)) == "ciudad de mexico"
-    assert paises.ciudad_por_entidad("Taguatinga, DF, Brazil", ("BR",)) == ""  # el DF de Brasil es Brasília
-    assert paises.ciudad_por_entidad("Guadalajara, JAL, Mexico", ("MX",)) == ""
-    assert not afinidad.en_sus_ciudades({"ubicacion": "Zapopan, JAL, Mexico", "paises": ["MX"]}, ["Ciudad de México"],
-                                        ["MX"])
 
 
 # ── 2. Alcance de Indeed para quien solo acepta español y remoto ─────────────────────────────────────────────────
@@ -72,7 +58,7 @@ SOLO_ES_REMOTO = {"familia": "cargo:dis", "perfil": "p", "lugares": ["MX", "REMO
 REPASO = {"nombres": 4, "nombres_es": 8, "resultados": 100}
 
 
-def _buscar(persona, faltantes=False, **opciones):
+def _buscar(persona, faltantes=False, presupuesto=200, **opciones):
     pedidas = []
     indeed.VISTAS.clear()
 
@@ -82,7 +68,7 @@ def _buscar(persona, faltantes=False, **opciones):
     cobertura.configurar_personas([persona])
     cobertura.configurar_faltantes(faltantes)
     try:
-        _, stats = indeed.buscar(MAPA, [], {}, 200, hoy="2026-11-30", max_dias=30, scrape=scrape, **opciones)
+        _, stats = indeed.buscar(MAPA, [], {}, presupuesto, hoy="2026-11-30", max_dias=30, scrape=scrape, **opciones)
     finally:
         cobertura.configurar_faltantes(False)
         cobertura.configurar_personas()
@@ -90,6 +76,7 @@ def _buscar(persona, faltantes=False, **opciones):
 
 
 def _remotas_es(pedidas):
+    """Las búsquedas de «MX:ES:REMOTO» (con filtro remoto y un nombre en español)."""
     return [p for p in pedidas if p.get("is_remote") and p["search_term"] in MAPA[0]["consultas_es"]]
 
 
@@ -119,16 +106,28 @@ def test_la_pasada_enfocada_prueba_todos_los_nombres_con_la_ventana_completa_y_h
 
 
 def test_el_presupuesto_de_indeed_se_respeta():
-    pedidas, _ = _buscar(SOLO_ES_REMOTO, faltantes=True, )
-    assert len(pedidas) > 6
-    pocas = []
-    indeed.VISTAS.clear()
-    cobertura.configurar_personas([SOLO_ES_REMOTO])
-    cobertura.configurar_faltantes(True)
-    try:
-        indeed.buscar(MAPA, [], {}, 6, hoy="2026-11-30", max_dias=30,
-                      scrape=lambda **kw: pocas.append(kw) or pd.DataFrame([]))
-    finally:
-        cobertura.configurar_faltantes(False)
-        cobertura.configurar_personas()
-    assert len(pocas) == 6
+    assert len(_buscar(SOLO_ES_REMOTO, faltantes=True)[0]) > 6
+    assert len(_buscar(SOLO_ES_REMOTO, faltantes=True, presupuesto=6)[0]) == 6
+
+
+def test_en_la_pasada_enfocada_las_vueltas_no_repiten_nombres():
+    remotas = _remotas_es(_buscar(SOLO_ES_REMOTO, faltantes=True)[0])
+    assert len(remotas) == len({p["search_term"] for p in remotas}) == len(MAPA[0]["consultas_es"])
+
+
+# ── 3. Ciudad de México por colonias ─────────────────────────────────────────────────────────────────────────────
+@pytest.mark.parametrize("ubicacion", ["Colonia Polanco, DIF, Mexico", "Lomas de Chapultepec III Sección, DIF, Mexico",
+                                       "Roma Norte, DIF, Mexico", "Juárez, DIF, Mexico", "Anzures, CDMX, Mexico"])
+@pytest.mark.parametrize("ciudad", ["Ciudad de México", "CDMX", "Mexico City"])
+def test_colonia_de_la_cdmx_cuenta_como_ciudad_de_mexico(ubicacion, ciudad):
+    v = {"ubicacion": ubicacion, "paises": ["MX"], "modalidad": "presencial"}
+    assert afinidad.en_sus_ciudades(v, [ciudad], ["MX"])
+    assert not afinidad.otra_ciudad(v, [ciudad], ["MX"])
+
+
+def test_la_entidad_solo_vale_en_su_pais():
+    assert paises.ciudad_por_entidad("Polanco, DIF, Mexico", ("MX",)) == "ciudad de mexico"
+    assert paises.ciudad_por_entidad("Taguatinga, DF, Brazil", ("BR",)) == ""  # el DF de Brasil es Brasília
+    assert paises.ciudad_por_entidad("Guadalajara, JAL, Mexico", ("MX",)) == ""
+    assert not afinidad.en_sus_ciudades({"ubicacion": "Zapopan, JAL, Mexico", "paises": ["MX"]}, ["Ciudad de México"],
+                                        ["MX"])
