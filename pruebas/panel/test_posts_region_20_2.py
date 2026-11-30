@@ -195,3 +195,81 @@ def test_tope_por_persona_sale_de_la_config():
 def test_cifras_de_posts_invalidas_vuelven_al_contrato(monkeypatch):
     monkeypatch.setattr(afinidad, "_config_yaml", lambda: {"cobertura": {"posts_hasta": "diez", "posts_sin_confirmar": 0}})
     assert afinidad._cifras_posts() == (10, 4)
+
+
+def test_si_falla_la_de_cargo_se_conserva_lo_pagado_en_la_region(cfg, monkeypatch):
+    incorporadas = []
+
+    def buscar_posts(consultas, validas, empresas_pais=None, region=False):
+        if not region:
+            raise RuntimeError("Reserva central no confirmada; no ejecutar Apify.")
+        return [{"id": "ficha"}], [{"id": "post", "tipo": "post"}], {"consultas": len(consultas), "posts": 1,
+                                                                    "fichas_formales": 1, "usd_reservado": 0.156}
+    monkeypatch.setattr(contrato, "entregable_post", lambda post: "")
+    with ejecutor.activar({"configuracion": cfg}, hoy()):
+        _, stats, posts = refuerzo.rescate_posts([], {}, hoy(), entrega.config(), familias.mapa(), buscar_posts,
+                                                 lambda a, b: incorporadas.extend(b) or a + b, regiones=REGIONES)
+    assert [p["id"] for p in posts] == ["post"] and incorporadas == [{"id": "ficha"}]
+    assert "error" not in stats and "Reserva central" in stats["aviso"] and stats["usd_reservado"] == 0.156
+    assert stats["por_tipo"]["cargo"]["consultas"] == 0
+
+
+def test_sin_regiones_un_error_sigue_subiendo_como_antes(cfg):
+    def buscar_posts(consultas, validas, empresas_pais=None):
+        raise RuntimeError("falla")
+    with ejecutor.activar({"configuracion": cfg}, hoy()), pytest.raises(RuntimeError):
+        refuerzo.rescate_posts([], {}, hoy(), entrega.config(), familias.mapa(), buscar_posts, lambda a, b: a + b)
+
+
+def test_el_post_repetido_entre_corridas_no_se_cuenta_dos_veces(cfg, monkeypatch):
+    def buscar_posts(consultas, validas, empresas_pais=None, region=False):
+        return [], [{"id": "mismo", "tipo": "post"}], {"consultas": len(consultas), "posts": 1}
+    monkeypatch.setattr(contrato, "entregable_post", lambda post: "")
+    with ejecutor.activar({"configuracion": cfg}, hoy()):
+        _, stats, posts = refuerzo.rescate_posts([], {}, hoy(), entrega.config(), familias.mapa(), buscar_posts,
+                                                 lambda a, b: a + b, regiones=REGIONES)
+    assert len(posts) == 1 and stats["posts"] == 1
+
+
+def test_si_otra_corrida_reservo_entretanto_se_recortan_las_consultas():
+    class Central(apify.Presupuesto):
+        def libre_hoy(self):
+            return 0.16  # estado viejo: cree que queda todo el día
+
+    control = Central({"mes": "2027-01", "reservas": {_dia(1): 0.12}}, _dia(1), mensual=5, diario=0.16)
+    cliente = ClientePosts([])
+    cuerpos = []
+    cliente.post_json = lambda url, cuerpo, headers=None, timeout=None: (
+        cuerpos.append(cuerpo) or ClientePosts.post_json(cliente, url, cuerpo))
+    pa.buscar_posts(cliente, ACTOR, [f"c{i}" for i in range(12)], VALIDAS, _dia(1), maximo=300, token="t",
+                    control_gasto=control, minimo_por_consulta=5)
+    # Solo se reservaron 0,04: caben 2 consultas con 5 posts cada una, no 12.
+    assert len(cuerpos[0]["searchQueries"]) == 2 and cuerpos[0]["maxPosts"] >= 5
+
+
+def test_opciones_de_la_config_reparten_el_dia_gratis_y_con_starter():
+    cfg = bodega.config()["apify"]
+    region, cargo = pa.opciones_posts(cfg, region=True), pa.opciones_posts(cfg)
+    assert region == {"maximo": 70, "por_consulta": 20, "minimo_por_consulta": 5}
+    assert cargo == {"maximo": cfg["posts_rescate"], "minimo_por_consulta": 5}
+    consultas = [r["consulta"] for r in cfg["posts_region"]]
+    for diario, cargo_corre in ((0.16, False), (0.61, True)):
+        control = apify.Presupuesto({}, _dia(1), mensual=19, corrida=3, diario=diario)
+        cuerpos = []
+
+        class Cliente(ClientePosts):
+            def post_json(self, url, cuerpo, headers=None, timeout=None):
+                cuerpos.append(cuerpo)
+                return super().post_json(url, cuerpo, headers, timeout)
+        pa.buscar_posts(Cliente([]), ACTOR, consultas, VALIDAS, _dia(1), token="t", control_gasto=control, **region)
+        pa.buscar_posts(Cliente([]), ACTOR, [f"c{i}" for i in range(12)], VALIDAS, _dia(1), token="t",
+                        control_gasto=control, **cargo)
+        assert len(cuerpos[0]["searchQueries"]) == 6 and (len(cuerpos) == 2) == cargo_corre
+
+
+def test_una_segunda_pasada_del_dia_no_corre_la_region_por_migajas():
+    control = apify.Presupuesto({"mes": "2027-01", "reservas": {_dia(1): 0.155}}, _dia(1), mensual=5, diario=0.16)
+    cliente = ClientePosts([])
+    _, _, stats = pa.buscar_posts(cliente, ACTOR, ["r1", "r2"], VALIDAS, _dia(1), token="t", control_gasto=control,
+                                  **pa.opciones_posts(bodega.config()["apify"], region=True))
+    assert cliente.cargos == [] and "no queda ritmo" in stats["omitida"]

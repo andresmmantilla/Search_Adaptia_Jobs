@@ -1,7 +1,7 @@
 """Búsquedas gratuitas adicionales para roles bajo meta, con límites y sin repetir entregas."""
 from concurrent.futures import ThreadPoolExecutor
 
-from buscador import cobertura, normalizar
+from buscador import cobertura, normalizar, paises
 from buscador.fuentes import getonbrd, indeed, linkedin_publico, publicaciones_apify
 from buscador.http import Cliente
 
@@ -197,8 +197,7 @@ def consultas_region(regiones, perfiles):
     consulta}]) que hoy tocan: solo las de una región donde vive alguien de `perfiles` (los que van cortos) que acepta
     remoto y habla ese idioma. `region` es una clave de datos/regiones_busqueda.yaml («latam», «europa»…) o un código
     ISO («ES»). Son iguales para todos: la consulta es texto fijo de la configuración, nunca un dato de una persona."""
-    from panel.ejecutor import regiones_busqueda
-    zonas = regiones_busqueda()
+    zonas = paises.regiones_busqueda()
     salida = []
     for r in regiones or []:
         if not isinstance(r, dict):
@@ -272,41 +271,55 @@ def rescate_posts(vacantes, entregadas, hoy, cfg_entrega, mapa, buscar_posts, in
                       for rol in cfg_entrega["roles"] for p in rol.get("_perfiles") or [] if p["id"] in deficit],
                      key=lambda x: x[0])
     por_perfil, validas = [], set()
-    for _, rol, p in pedidos:
+    for _, rol, perfil in pedidos:
         familia = por_id.get(next(iter(rol.get("familias") or []), None))  # en modo panel, un cargo = una familia
         if familia:
             validas.add(familia["id"])
-            por_perfil.append(consultas_de_perfil(familia, p, hoy))
+            por_perfil.append(consultas_de_perfil(familia, perfil, hoy))
     consultas = _intercalar(por_perfil)[:max_consultas]
     region = consultas_region(regiones, [p for _, _, p in pedidos])
     if region:
+        # `_perfiles` son los clientes reales (la Comunidad va aparte y se queda en 5).
         cortos = entrega.deficit_por_perfil(elegidas, cfg_entrega["roles"], hoy,
-                                            umbral=lambda p: max(RESCATE_BAJO, tope_posts(p.get("meta_diaria"))))
+                                            umbral=lambda p: tope_posts(p.get("meta_diaria")))
         validas |= {f for rol in cfg_entrega["roles"] for p in rol.get("_perfiles") or [] if p["id"] in cortos
                     for f in (rol.get("familias") or [])[:1] if f in por_id}
     empresas_pais = publicaciones_apify.paises_por_empresa(vacantes)
-    formales, posts, partes, por_tipo = [], [], [], {}
+    formales, posts, partes, por_tipo, repetidos = [], [], [], {}, 0
     for tipo, lista in (("region", region), ("cargo", consultas)):
         if not lista:
             continue
-        if tipo == "region":
-            f, p, stats = buscar_posts(lista, validas, empresas_pais, region=True)
-        elif partes and (partes[0].get("credito_agotado") or partes[0].get("clave_invalida")):
+        if partes and (partes[0].get("credito_agotado") or partes[0].get("clave_invalida")):
             break  # sin crédito o con la clave rechazada, la de cargo tampoco correría
-        else:
-            f, p, stats = buscar_posts(lista, validas, empresas_pais)
-        vistos = {x.get("id") for x in posts}
-        # El mismo post en las dos corridas cuenta una vez.
-        p = [x for x in p if not contrato.entregable_post(x) and x.get("id") not in vistos]
-        formales += f
-        posts += p
+        try:
+            f, p, stats = buscar_posts(lista, validas, empresas_pais, **({"region": True} if tipo == "region" else {}))
+        except Exception as e:  # noqa: BLE001 — con dos corridas, una que falla no tira lo ya pagado en la otra
+            if not region:
+                raise  # una sola corrida: como antes, el error lo anota quien llama
+            f, p, stats = [], [], {"error": f"{type(e).__name__}: {e}"[:300]}
+        # El mismo post (o ficha) traído por las dos corridas cuenta una vez.
+        vistos = {x.get("id") for x in posts} | {x.get("id") for x in formales}
+        nuevos_f = [x for x in f if x.get("id") not in vistos]
+        nuevos_p = [x for x in p if x.get("id") not in vistos]
+        repetidos += len(f) - len(nuevos_f) + len(p) - len(nuevos_p)
+        nuevos_p = [x for x in nuevos_p if not contrato.entregable_post(x)]
+        formales += nuevos_f
+        posts += nuevos_p
         partes.append(stats)
-        por_tipo[tipo] = {"consultas": 0 if stats.get("omitida") else int(stats.get("consultas") or len(lista)),
-                          "publicaciones": int(stats.get("publicaciones") or 0), "fichas_formales": len(f),
-                          "posts": len(p)}
+        por_tipo[tipo] = {"consultas": 0 if stats.get("omitida") or stats.get("error") else
+                          int(stats.get("consultas") or len(lista)),
+                          "publicaciones": int(stats.get("publicaciones") or 0), "fichas_formales": len(nuevos_f),
+                          "posts": len(nuevos_p)}
     if formales:
         vacantes = incorporar(vacantes, formales)
+    if not partes:
+        partes = [{"omitida": "sin consultas de posts (ningún cargo corto en el mapa)"}]
     stats = _juntar(partes)
+    if repetidos:
+        stats["posts"] = max(0, stats.get("posts", 0) - repetidos)  # los conteos de las corridas, sin repetidos
+    if region and stats.get("error") and any(not s.get("error") and not s.get("omitida") for s in partes):
+        # Una de las dos corridas trajo posts: lo de la otra es un aviso, no una avería de posts.
+        stats["aviso"] = stats.get("aviso") or f"una corrida de posts falló: {stats.pop('error')}"[:300]
     return vacantes, {"perfiles_con_deficit": len(deficit), "perfiles_en_cero": len(en_cero),
                       "consultas": sum(t["consultas"] for t in por_tipo.values()) if region else len(consultas),
                       **({"por_tipo": por_tipo} if region else {}),

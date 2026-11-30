@@ -448,8 +448,9 @@ puede comprobar (v50). Presupuestos en `datos/config.yaml`.
   «remote "Latin America"»; la medida con «open to Colombia Mexico» no se usa porque nombra países). **Presupuesto:**
   corren en su propia corrida con su parte fija del ritmo del día (`posts_region_posts` = 70 posts, `maxPosts`
   `posts_region_por_consulta` = 20 cada una, alternando idiomas); las de cargo van después con lo que queda, por
-  turnos como siempre, y solo las que ese resto paga con al menos `posts_minimo_por_consulta` (5) posts cada una (si no
-  cabe ninguna, no corren ni reservan). Con la cuenta gratis (0,16 al día) las de región usan casi todo el día (0,156)
+  turnos como siempre. En las dos corridas solo van las consultas que lo libre del día paga con al menos
+  `posts_minimo_por_consulta` (5) posts cada una (si no cabe ninguna, no corren ni reservan: una segunda pasada del día
+  no gasta en migajas). Si una de las dos corridas falla, lo que trajo la otra se conserva y el fallo queda como aviso. Con la cuenta gratis (0,16 al día) las de región usan casi todo el día (0,156)
   y las de cargo no corren; con Starter (0,61) el mismo código deja ≈ 0,45 para las de cargo. Con consultas por región,
   las familias del filtro son las de **todos** los que van cortos para los posts (bajo min(meta, 10), aunque ya pasen
   de 5): cada post se asigna después con la regla normal del panel (cargo, lugar, idioma, contacto); quién hace gastar

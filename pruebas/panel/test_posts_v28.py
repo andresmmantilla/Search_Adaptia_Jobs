@@ -144,5 +144,5 @@ def test_registrar_da_posts_sin_confirmar_solo_hasta_su_tope_y_marcados(cfg):
             return []
     ejecutor.registrar(Repo(), {"revision": 1, "configuracion": cfg}, hoy())
     mias = [a for a in asignaciones if a["perfil_id"] == p["id"]]
-    assert len(mias) == 4  # P-20.2: tope diario de «sin confirmar» (antes 2), aunque vaya corta
+    assert len(mias) == afinidad.TOPE_POSTS_SIN_CONFIRMAR == 4  # P-20.2: tope diario de «sin confirmar» (antes 2), aunque vaya corta
     assert all({"post_ubicacion": "sin_confirmar", "pista": ""} in a["explicacion"] for a in mias)

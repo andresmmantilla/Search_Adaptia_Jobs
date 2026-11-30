@@ -95,9 +95,12 @@ class Control:
             return 0.0
         estado = self.estado or {}
         reservas = (estado.get("reservas") or {}) if estado.get("mes") in (None, self.hoy[:7]) else {}
-        usado = sum(float(v or 0) for v in reservas.values())
-        return max(0.0, min(self.mensual - usado, self.corrida - self.reservado,
-                            self.diario - float(reservas.get(self.hoy) or 0)))
+        return max(0.0, self._disponible(reservas))
+
+    def _disponible(self, reservas, monto=float("inf")):
+        """Lo que cabe con estas reservas del mes: el mínimo entre lo que queda del mes, de la corrida y del día."""
+        return min(self.mensual - sum(float(v or 0) for v in reservas.values()), self.corrida - self.reservado,
+                   self.diario - float(reservas.get(self.hoy) or 0), float(monto))
 
 
 class Presupuesto(Control):
@@ -120,8 +123,7 @@ class Presupuesto(Control):
             if self.bloqueado:
                 return 0.0
             reservas = self.estado["reservas"]
-            disponible = min(self.mensual - sum(reservas.values()), self.corrida - self.reservado,
-                             self.diario - reservas.get(self.hoy, 0), float(monto))
+            disponible = self._disponible(reservas, monto)
             monto = int(max(0, disponible) * 1_000_000) / 1_000_000
             if monto < 0.002:
                 return 0.0

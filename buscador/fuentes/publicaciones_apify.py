@@ -639,6 +639,18 @@ def ubicacion_en_enlaces(texto, titulo, maximo=2, obtener=None):
     return None
 
 
+def opciones_posts(cfg_apify, region=False):
+    """P-20.2: cuánto pide cada corrida de posts según `datos/config.yaml` (sección apify). Las consultas por región
+    toman su parte fija del día (`posts_region_posts` = 70, `posts_region_por_consulta` = 20 cada una); las de cargo,
+    hasta `posts_rescate` con lo que quede. Las dos, solo las consultas que paguen `posts_minimo_por_consulta` (5)
+    posts cada una (una segunda pasada del día no corre por migajas)."""
+    minimo = cfg_apify.get("posts_minimo_por_consulta", 5)
+    if region:
+        return {"maximo": cfg_apify.get("posts_region_posts", 70),
+                "por_consulta": cfg_apify.get("posts_region_por_consulta", 20), "minimo_por_consulta": minimo}
+    return {"maximo": cfg_apify.get("posts_rescate", 0), "minimo_por_consulta": minimo}
+
+
 def consultas_que_caben(libre, consultas, minimo_por_consulta):
     """P-20.2: cuántas de `consultas` (las primeras, que son las de quien va más corto) se pueden pagar con `libre` USD
     trayendo al menos `minimo_por_consulta` posts cada una. 0 = no vale la pena correr."""
@@ -679,6 +691,8 @@ def buscar_posts(cliente, actor, consultas, familias_validas, hoy, maximo=30, to
         return [], [], {"omitida": "presupuesto de Apify agotado", **_sin_reserva(control_gasto)}
     # P-16.2: `maximo` es un tope; lo que se pide es lo que cabe en lo reservado (el ritmo del día). Así el mismo
     # `posts_rescate` sirve con la cuenta gratis y con Starter, sin tocarlo. Apify nunca cobra más que `cargo`.
+    if minimo_por_consulta > 0:  # otra corrida pudo reservar entretanto: se recorta con lo que de verdad se reservó
+        consultas = consultas[:max(1, consultas_que_caben(cargo, consultas, minimo_por_consulta))]
     maximo = posts_que_caben(cargo, maximo, len(consultas))
     cada_una = min(int(por_consulta), maximo) if por_consulta else max(1, maximo // len(consultas))
     items, ejecucion = ejecutar(cliente, actor, entrada(actor, consultas, cada_una, hoy), token,

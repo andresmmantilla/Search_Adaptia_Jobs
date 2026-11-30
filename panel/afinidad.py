@@ -198,8 +198,8 @@ MINIMO_POR_PERFIL = 5
 
 def tope_posts(meta):
     """P-20.2: hasta cuántas vacantes del día completan los posts a una persona de un cliente real = min(su meta,
-    `POSTS_HASTA`), nunca menos que `MINIMO_POR_PERFIL` (la Comunidad sigue en el mínimo). Las reglas de cargo, lugar,
-    idioma, contacto y fecha no cambian."""
+    `POSTS_HASTA`), nunca menos que `MINIMO_POR_PERFIL`. La Comunidad sigue en el mínimo: eso lo decide quien llama
+    (`Completar.objetivo`). Las reglas de cargo, lugar, idioma, contacto y fecha no cambian."""
     try:
         meta = int(meta or 0)
     except (TypeError, ValueError):

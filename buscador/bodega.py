@@ -795,10 +795,7 @@ def _correr(salida, modo, consulta, pais, hoy, prueba):
                 def _buscar_posts(consultas, validas, empresas_pais=None, region=False):
                     # P-20.2: las consultas por región toman su parte fija del día (`posts_region_posts`, con
                     # `posts_region_por_consulta` cada una); las de cargo, lo que quede, sin correr por migajas.
-                    opciones = ({"maximo": cfg["apify"].get("posts_region_posts", 70),
-                                 "por_consulta": cfg["apify"].get("posts_region_por_consulta", 20)} if region else
-                                {"maximo": maximo_posts,
-                                 "minimo_por_consulta": cfg["apify"].get("posts_minimo_por_consulta", 5)})
+                    opciones = publicaciones_apify.opciones_posts(cfg["apify"], region)
                     # P-16.6: completar gratis cada post con su ficha formal (enlace, catálogo o portal de la empresa).
                     with posts_completar.de_corrida(vacantes, hoy, trabajo, cfg["apify"]) as completador:
                         return publicaciones_apify.buscar_posts(Cliente(), cfg["apify"].get("actor_publicaciones", ""),
