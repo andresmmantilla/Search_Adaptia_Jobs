@@ -220,6 +220,10 @@ class Pedir:
                 filas = [f for f in filas if str(f.get(campo)) == valor[3:]]
             elif valor.startswith("gt."):
                 filas = [f for f in filas if str(f[campo]) > valor[3:]]
+            elif valor.startswith("gte."):
+                filas = [f for f in filas if str(f.get(campo) or "") >= valor[4:]]
+            elif valor.startswith("like."):
+                filas = [f for f in filas if str(f.get(campo) or "").startswith(valor[5:].rstrip("*"))]
         if orden:
             filas.sort(key=lambda f: str(f[orden]))
         return filas[:int(params.get("limit", len(filas) or 1))] if orden else filas
@@ -307,3 +311,53 @@ def test_main_si_falla_solo_dice_el_tipo(monkeypatch, capsys, tmp_path):
     assert de.main(["--salida", str(tmp_path)]) == 1
     salida = capsys.readouterr().out
     assert "::error::" in salida and "RuntimeError" in salida and "Cliente" not in salida and "sb_secret" not in salida
+
+
+# ── P-21.1: embudo de los posts ─────────────────────────────────────────────────────────────────────────────────────
+TEXTO_POST = ("Estamos buscando Diseñador de Producto para trabajar 100% remoto desde Latam. Requisitos: Figma, "
+              "investigación de usuarios y prototipado. Escríbeme por mensaje directo para postular.")
+
+
+def _post(titulo="Diseñador de Producto", empresa="Acme", n=1, **extra):
+    from buscador import catalogo, vacante
+    v = vacante.crear_post(titulo, empresa, f"https://www.linkedin.com/posts/acme_{n}", "", TEXTO_POST,
+                           "2026-11-28T10:00:00Z", None, {"perfil": "https://www.linkedin.com/in/x"}, FECHA)
+    v.update(ubicacion_deducida="", ubicacion_sin_confirmar=False, **extra)
+    fila_cat = catalogo.fila(v, "2026-11-28T12:00:00+00:00")
+    return {"id": fila_cat["id"], "datos": fila_cat["datos"], "description_full": fila_cat["description_full"],
+            "observed_at": fila_cat["observed_at"], "status": "active"}
+
+
+def test_posts_embudo_por_perfil_y_por_dia():
+    cfg = _cfg(metas=(10, 10, 10, 10, 10))
+    pids = [str(p.id) for p in cfg.perfiles]
+    apto, otro, viejo = _post(n=1), _post(n=2), _post(n=3)
+    otro["datos"] = dict(otro["datos"], titulo="Contador Público")  # otro cargo
+    viejo["observed_at"] = "2026-11-20T12:00:00+00:00"  # fuera de los 2 días que mira el panel
+    sin_contacto = _post(n=4)
+    sin_contacto["datos"] = dict(sin_contacto["datos"], contacto={})
+    pedir = Pedir({"catalogo_vacantes": [{**apto, "datos->>tipo": "post"}, {**otro, "datos->>tipo": "post"},
+                                         {**viejo, "datos->>tipo": "post"}, {**sin_contacto, "datos->>tipo": "post"}],
+                   "panel_asignaciones": [{"id": "a1", "perfil_id": pids[0], "vacante_id": apto["id"],
+                                           "ejecucion_id": "e1"},
+                                          {"id": "a2", "perfil_id": pids[0], "vacante_id": "v1",
+                                           "ejecucion_id": "e1"}]})
+    posts = de.leer_posts(pedir, FECHA)
+    assert len(posts) == 4 and {v["id"] for v in de.posts_recientes(posts, FECHA)} == {apto["id"], otro["id"]}
+    r = de.resumen_posts(posts, de.leer_asignaciones_posts(pedir), [{"id": "e1", "fecha": FECHA}], FECHA)
+    assert r["por_dia"]["2026-11-28"] == {"en_catalogo": 3, "activos": 3, "entregables": 2, "asignaciones": 1,
+                                          "perfiles_con_post": 1}
+    assert r["por_dia"]["2026-11-20"]["en_catalogo"] == 1
+    assert r["no_entregable"] == {"post_contacto": 1} and r["recientes"] == 2
+    datos = _datos(cfg)
+    datos["asignadas_hoy"] = {pids[0]: {"v1", apto["id"]}}
+    salida = de.calcular(**datos, ahora=AHORA, posts=posts)
+    pasos = [f["posts"] for f in salida["perfiles"]]
+    assert sum(x["post_cargo"] for x in pasos) == 3  # los 3 perfiles de Product Designer; el de Contador no cuenta
+    assert sum(x["post_asignado_hoy"] for x in pasos) == 1
+    assert sum(x["post_sin_asignar"] for x in pasos) == 1  # apto para otro perfil corto y no le llegó
+    assert all(isinstance(x["post_bajo_tope"], bool) for x in pasos)
+    salida["posts"], salida["repeticiones"], salida["avisos_internos"] = r, {"disponible": False}, 0
+    de.lista_blanca(salida)
+    md = de.resumen_md(salida)
+    assert "Posts de LinkedIn (P-21.1)" in md and "Acme" not in json.dumps(salida) + md
