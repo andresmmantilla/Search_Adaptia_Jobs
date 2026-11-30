@@ -35,6 +35,116 @@ LUGARES_EXTRA = [("LATAM", {"location": "Latin America"}), ("REMOTO", {"location
                  ("REMOTO_ES", {"location": "Spain", "f_WT": "2"})]
 
 
+# P-20.6 (decisión de Oscar, 30 nov: PRUEBA con vuelta atrás; cambia la D-19 «mismo ritmo»). Un bloqueo duro es una
+# respuesta que no es un freno pasajero: 999, una redirección al inicio de sesión o una página de captcha.
+ESPERA_429_HOY = (45, 75)  # la espera de `http.Cliente` ante un 429: el ritmo de siempre de la Bodega y el refuerzo
+_RUTA_LOGIN = re.compile(r"/(?:authwall|login|uas/login|checkpoint|signup)(?:[/?]|$)", re.I)
+_CAPTCHA = re.compile(r"captcha|security verification|verify (?:you are|you're) human|quick security check", re.I)
+_CONTENIDO = ("urn:li:jobPosting", "show-more-less-html__markup", "top-card-layout")
+DEVUELTO_DURO = "bloqueo duro"
+DEVUELTO_429 = "muchos 429"
+
+
+def bloqueo_duro(r):
+    """True si la respuesta es un bloqueo duro: 999, redirección a login/authwall o captcha (solo en una página sin
+    tarjetas ni ficha, para no confundir un texto cualquiera de la página con un captcha)."""
+    if r is None:
+        return False
+    if r.status_code == 999:
+        return True
+    destino = str(getattr(r, "url", "") or "")
+    if _RUTA_LOGIN.search(destino.split("linkedin.com", 1)[-1]) and "linkedin.com" in destino:
+        return True
+    texto = getattr(r, "text", "") or ""
+    return not any(m in texto for m in _CONTENIDO) and bool(_CAPTCHA.search(texto[:20000]))
+
+
+class Ritmo:
+    """El ritmo de LinkedIn de toda una corrida (Bodega y refuerzo), de `datos/config.yaml` → `linkedin_ritmo`.
+
+    Con `activo: true` usa el de la captura horaria: pausas `pausa` y, ante un 429, `espera_429` (en vez de 45–75 s);
+    tras 4 429 seguidos descansa `descanso` segundos una sola vez por fase y, si vuelve a pasar, corta como siempre.
+    Vuelta atrás sola: con un bloqueo duro, o con 429 en `devolver_si_429` (60 %) de las peticiones o más (desde
+    `devolver_desde` peticiones), vuelve al ritmo de siempre el resto de la corrida y lo anota (`ritmo_devuelto`).
+    Con `activo: false` (o sin la sección) todo es como antes: solo cuenta peticiones y bloqueos."""
+
+    def __init__(self, opciones=None):
+        o = opciones if isinstance(opciones, dict) else {}
+        self.activo = o.get("activo") is True
+        self.pausa = tuple(o.get("pausa") or (0.5, 1.0))
+        self.espera_429 = tuple(o.get("espera_429") or (5, 10))
+        self.descanso = float(o.get("descanso", 150))
+        self.umbral = float(o.get("devolver_si_429", 0.6))
+        self.desde = int(o.get("devolver_desde", 20))
+        self.devuelto, self.motivo = False, ""
+        self.peticiones = self.bloqueos_429 = self.bloqueos_duros = 0  # de toda la corrida
+
+    @property
+    def nuevo(self):
+        return self.activo and not self.devuelto
+
+    def cliente(self, pausa_de_hoy, **k):
+        """Un `Cliente` con el ritmo que toca; recuerda el de siempre para poder volver a él."""
+        from buscador.http import Cliente
+        c = Cliente(pausa=tuple(pausa_de_hoy), **k)
+        c.ritmo_de_hoy = (tuple(pausa_de_hoy), c.espera_429)
+        self._ajustar(c)
+        return c
+
+    def _ajustar(self, cliente):
+        if not hasattr(cliente, "ritmo_de_hoy"):
+            return  # un cliente que no se creó aquí (la captura horaria, las pruebas) conserva su ritmo
+        cliente.pausa, cliente.espera_429 = (self.pausa, self.espera_429) if self.nuevo else cliente.ritmo_de_hoy
+
+    def pedir(self, cliente, url, **k):
+        """`cliente.get` contando peticiones, 429 y bloqueos duros; devuelve (respuesta, si fue un bloqueo duro)."""
+        p0, b0 = getattr(cliente, "peticiones", None), getattr(cliente, "bloqueos", None)
+        r = cliente.get(url, **k)
+        self.peticiones += cliente.peticiones - p0 if isinstance(p0, int) else 1
+        self.bloqueos_429 += (cliente.bloqueos - b0 if isinstance(b0, int)
+                              else int(r is not None and r.status_code == 429))
+        duro = bloqueo_duro(r)
+        self.bloqueos_duros += duro
+        if self.nuevo:
+            if duro:
+                self.devolver(DEVUELTO_DURO, cliente)
+            elif self.peticiones >= self.desde and self.bloqueos_429 >= self.umbral * self.peticiones:
+                self.devolver(DEVUELTO_429, cliente)
+        return r, duro
+
+    def devolver(self, motivo, cliente=None):
+        from buscador import registro
+        self.devuelto, self.motivo = True, motivo
+        if cliente is not None:
+            self._ajustar(cliente)
+        registro.aviso("linkedin:ritmo", RuntimeError(
+            f"el ritmo nuevo de LinkedIn vuelve al de siempre el resto de la corrida ({motivo}: {self.bloqueos_429} "
+            f"429 y {self.bloqueos_duros} bloqueos duros en {self.peticiones} peticiones). Qué hacer: "
+            "docs/SI_ALGO_FALLA.md#linkedin-ritmo"))
+
+    def descansar(self, cliente, fase):
+        """Tras 4 429 seguidos: True si descansó (una sola vez por fase y solo con el ritmo nuevo); False = cortar."""
+        if not self.nuevo or fase.get("descansos"):
+            return False
+        fase["descansos"] = 1
+        getattr(cliente, "dormir", time.sleep)(self.descanso)
+        return True
+
+    def resumen(self):
+        return {"ritmo_nuevo": self.activo, "ritmo_devuelto": self.devuelto, "ritmo_motivo": self.motivo}
+
+
+def con_relectura(stats, cliente):
+    """Las cifras de LinkedIn de toda la fuente (búsqueda, fichas y relectura) con el mismo cliente."""
+    relectura = stats.get("relectura") or {}
+    stats.update(peticiones=getattr(cliente, "peticiones", stats.get("peticiones", 0)),
+                 bloqueos_429=getattr(cliente, "bloqueos", stats.get("bloqueos_429", 0)),
+                 bloqueos_duros=stats.get("bloqueos_duros", 0) + relectura.get("bloqueos_duros", 0),
+                 descansos=stats.get("descansos", 0) + relectura.get("descansos", 0),
+                 segundos_relectura=relectura.get("segundos", 0))
+    return stats
+
+
 def texto_html(fragmento):
     return re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]+>", " ", fragmento or ""))).strip()
 
@@ -110,12 +220,16 @@ def consulta_or(consultas, maximo=4):
 
 def buscar(cliente, mapa, paises_activos, estado, presupuesto, hoy=None, max_fichas=250, max_dias=30,
            reloj=time.monotonic, limite_segundos=None, prioritarias=(), desfase_terminos=0, max_paginas=3,
-           fraccion_busqueda=0.5, reserva=0.0):
+           fraccion_busqueda=0.5, reserva=0.0, ritmo=None):
     """Recorre las combinaciones menos recientes hasta gastar el presupuesto de búsquedas.
     estado: dict {clave_combinacion: fecha ISO de la última revisión}; se actualiza aquí.
+    `ritmo` (P-20.6): el `Ritmo` de la corrida; sin él, el de siempre (solo cuenta).
     Devuelve (vacantes crudas, estadísticas)."""
     hoy = hoy or datetime.now(timezone.utc).date().isoformat()
+    ritmo = ritmo or Ritmo()
     inicio = reloj()
+    p0, b0, duros = getattr(cliente, "peticiones", 0), getattr(cliente, "bloqueos", 0), 0
+    fase_busqueda, fase_fichas = {}, {}
     # Contrato v37: buscar páginas solo hasta la mitad del tiempo; el resto es para leer fichas (sin descripción no se
     # entrega). El 16 nov se revisaron los 55 lugares pero solo se leyeron 40 fichas de 765 avisos.
     limite_busqueda = None if limite_segundos is None else limite_segundos * fraccion_busqueda
@@ -125,9 +239,13 @@ def buscar(cliente, mapa, paises_activos, estado, presupuesto, hoy=None, max_fic
     todas = combinaciones(mapa, paises_activos)
     todas = cobertura.repartir(todas, estado, hoy, prioritarias)
     vistos, avisos = set(), []
-    hechas = fallidas = seguidas = 0
+    hechas = fallidas = seguidas = seguidas_429 = 0
     por_familia, por_lugar = {}, {}
     for familia, consultas, lugar, params in todas:
+        if (seguidas_429 >= 4 and hechas < presupuesto
+                and not (limite_busqueda is not None and reloj() - inicio >= limite_busqueda)
+                and ritmo.descansar(cliente, fase_busqueda)):
+            seguidas = seguidas_429 = 0  # P-20.6: tras 4 429 seguidos, con el ritmo nuevo, un descanso en vez de cortar
         if hechas >= presupuesto or seguidas >= 4 or (limite_busqueda is not None and reloj() - inicio >= limite_busqueda):
             break
         # Contrato v47: en modo faltantes, lo ya buscado hoy no se repite (otros términos o la página siguiente).
@@ -138,8 +256,9 @@ def buscar(cliente, mapa, paises_activos, estado, presupuesto, hoy=None, max_fic
         for pagina in range(b.desde, b.desde + max_paginas):
             if hechas >= presupuesto or (limite_busqueda is not None and reloj() - inicio >= limite_busqueda):
                 break
-            r = cliente.get(BUSQUEDA, params=dict(params, keywords=consulta_or(b.terminos), f_TPR=f"r{b.dias * 86400}",
-                                                  start=str(pagina * 10)))
+            r, duro = ritmo.pedir(cliente, BUSQUEDA, params=dict(params, keywords=consulta_or(b.terminos),
+                                                                 f_TPR=f"r{b.dias * 86400}", start=str(pagina * 10)))
+            duros += duro
             hechas += 1
             por_familia[familia] = por_familia.get(familia, 0) + 1
             por_lugar[lugar] = por_lugar.get(lugar, 0) + 1
@@ -147,8 +266,9 @@ def buscar(cliente, mapa, paises_activos, estado, presupuesto, hoy=None, max_fic
             if r is None or r.status_code != 200:
                 fallidas += 1
                 seguidas += 1
+                seguidas_429 = seguidas_429 + 1 if r is not None and r.status_code == 429 else 0
                 break
-            seguidas = 0
+            seguidas = seguidas_429 = 0
             filas = tarjetas(r.text)
             for f in filas:
                 if f["id"] not in vistos:
@@ -161,6 +281,7 @@ def buscar(cliente, mapa, paises_activos, estado, presupuesto, hoy=None, max_fic
                 break
         if seguidas == 0:
             cobertura.anotar_hecha(estado, b, hoy)
+    segundos_busqueda = reloj() - inicio
     # Descripción completa y estado de los avisos: primero los de las familias prioritarias (la entrega diaria solo usa
     # avisos con descripción) y los remotos (ahí la descripción decide el país)
     # Contrato v36: por turnos entre los lugares buscados (la 1.ª de cada lugar, luego la 2.ª…), para que las búsquedas
@@ -191,8 +312,13 @@ def buscar(cliente, mapa, paises_activos, estado, presupuesto, hoy=None, max_fic
     crudas, con_ficha, cerradas, fichas_del_cargo, fichas_hispanas = [], 0, 0, 0, 0
     for a in avisos:
         descripcion, cerrado, externo, remoto = "", False, "", None
+        if (seguidas >= 4 and con_ficha < max_fichas
+                and not (limite_fichas is not None and reloj() - inicio >= limite_fichas)
+                and ritmo.descansar(cliente, fase_fichas)):
+            seguidas = 0  # P-20.6: con el ritmo nuevo, un descanso por fase en vez de cortar
         if con_ficha < max_fichas and seguidas < 4 and not (limite_fichas is not None and reloj() - inicio >= limite_fichas):
-            r = cliente.get(AVISO + a["id"])
+            r, duro = ritmo.pedir(cliente, AVISO + a["id"])
+            duros += duro
             if r is not None and r.status_code == 200:
                 descripcion, cerrado, externo, remoto = ficha(r.text)
                 _anotar_ficha(a["enlace"], a["titulo"], r.text)
@@ -217,12 +343,17 @@ def buscar(cliente, mapa, paises_activos, estado, presupuesto, hoy=None, max_fic
              "del_cargo": len(del_cargo), "fichas_del_cargo": fichas_del_cargo,
              "remotas_hispanas": len(hispanas), "fichas_hispanas": fichas_hispanas,
              "cerradas": cerradas, "combinaciones_revisadas": sum(1 for c in todas if estado.get(f"{c[0]}@{c[2]}") == hoy),
-             "combinaciones_total": len(todas), "por_familia": por_familia, "por_lugar": por_lugar}
+             "combinaciones_total": len(todas), "por_familia": por_familia, "por_lugar": por_lugar,
+             # P-20.6: lo que se le pidió a LinkedIn y cómo respondió, y cuánto duró cada fase
+             "peticiones": getattr(cliente, "peticiones", 0) - p0, "bloqueos_429": getattr(cliente, "bloqueos", 0) - b0,
+             "bloqueos_duros": duros, "descansos": len(fase_busqueda) + len(fase_fichas),
+             "segundos_busqueda": round(segundos_busqueda, 1),
+             "segundos_fichas": round(reloj() - inicio - segundos_busqueda, 1), **ritmo.resumen()}
     return crudas, stats
 
 
 def completar_descripciones(cliente, previas, max_fichas, hoy=None, max_dias=21, reloj=time.monotonic,
-                            limite_segundos=None, prioritarias=(), estado=None):
+                            limite_segundos=None, prioritarias=(), estado=None, ritmo=None):
     """Relee la ficha pública de avisos de LinkedIn ya guardados que se quedaron sin descripción (LinkedIn limita cuántas
     fichas se leen por búsqueda). Sin descripción no se sabe el idioma y la vacante no se puede entregar.
     Por turnos entre las personas (`cobertura.por_necesidad`, v50); dentro de cada una, cargos prioritarios y recientes.
@@ -231,7 +362,9 @@ def completar_descripciones(cliente, previas, max_fichas, hoy=None, max_dias=21,
     primero hasta mañana. Devuelve (crudas con descripción, estadísticas); al unirlas
     con la copia guardada se conserva la descripción más larga."""
     hoy = hoy or datetime.now(timezone.utc).date().isoformat()
+    ritmo = ritmo or Ritmo()
     inicio = reloj()
+    b0, duros, fase = getattr(cliente, "bloqueos", 0), 0, {}
     desde = (datetime.fromisoformat(hoy) - timedelta(days=max_dias)).date().isoformat()
     def aviso_id(v):
         m = re.search(r"linkedin\.com/jobs/view/(\d+)", v.get("enlace") or "")
@@ -250,9 +383,14 @@ def completar_descripciones(cliente, previas, max_fichas, hoy=None, max_dias=21,
     candidatas.sort(key=lambda v: id(v) not in primero)  # estable: dentro de cada tanda, el orden por necesidad
     crudas, leidas, cerradas, seguidas, peticiones, leidas_primero = [], 0, 0, 0, 0, 0
     for v in candidatas:
+        if (seguidas >= 4 and peticiones < max_fichas
+                and not (limite_segundos is not None and reloj() - inicio >= limite_segundos)
+                and ritmo.descansar(cliente, fase)):
+            seguidas = 0  # P-20.6: con el ritmo nuevo, un descanso por fase en vez de cortar
         if peticiones >= max_fichas or seguidas >= 4 or (limite_segundos is not None and reloj() - inicio >= limite_segundos):
             break
-        r = cliente.get(AVISO + aviso_id(v))
+        r, duro = ritmo.pedir(cliente, AVISO + aviso_id(v))
+        duros += duro
         peticiones += 1
         if r is None or r.status_code != 200:
             bloqueo = r is not None and r.status_code == 429
@@ -278,4 +416,6 @@ def completar_descripciones(cliente, previas, max_fichas, hoy=None, max_dias=21,
                        "fuente": NOMBRE})
     return crudas, {"pendientes": len(candidatas), "peticiones": peticiones, "con_descripcion": leidas,
                     "cerradas": cerradas, "bloqueos_seguidos": seguidas,
-                    "remotas_hispanas": len(primero), "hispanas_con_descripcion": leidas_primero}
+                    "remotas_hispanas": len(primero), "hispanas_con_descripcion": leidas_primero,
+                    "bloqueos_429": getattr(cliente, "bloqueos", 0) - b0, "bloqueos_duros": duros,
+                    "descansos": len(fase), "segundos": round(reloj() - inicio, 1)}

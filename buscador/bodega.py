@@ -162,9 +162,11 @@ def _presupuesto_local(cfg, trabajo, hoy):
                        diario=diario, guardar=lambda datos: _guardar_json(trabajo / "apify_presupuesto.json", datos))
 
 
-def recoger(cfg, estado, hoy, trabajo, solo_mapa=None, control_apify=None, previas=None):
+def recoger(cfg, estado, hoy, trabajo, solo_mapa=None, control_apify=None, previas=None, ritmo=None):
     """Corre las fuentes en paralelo (cada una con su cliente y su parte del estado). Devuelve
-    (crudas, empresas para probar, enlaces de portales leídos, empresas cuyos portales se leyeron, salud)."""
+    (crudas, empresas para probar, enlaces de portales leídos, empresas cuyos portales se leyeron, salud).
+    `ritmo` (P-20.6): el `linkedin_publico.Ritmo` de la corrida (sin él, uno nuevo de `linkedin_ritmo`)."""
+    ritmo = ritmo or linkedin_publico.Ritmo(cfg.get("linkedin_ritmo"))
     p = cfg["presupuestos"]
     mapa = solo_mapa or familias.mapa()
     activos = _paises_activos(cfg)
@@ -195,7 +197,7 @@ def recoger(cfg, estado, hoy, trabajo, solo_mapa=None, control_apify=None, previ
 
     def f_linkedin():
         t0 = time.monotonic()
-        cliente = Cliente(pausa=tuple(p["pausa_linkedin"]))
+        cliente = ritmo.cliente(p["pausa_linkedin"])  # P-20.6: el ritmo nuevo o el de siempre (`linkedin_ritmo`)
         # Contrato v32: la relectura de fichas guardadas sin descripción rinde (sin descripción no se entrega), así que
         # se le reserva una parte del tiempo de LinkedIn en vez de dejarle solo lo que sobre de la búsqueda.
         relee = bool(previas and p.get("linkedin_relectura", 0) and not solo_mapa)
@@ -203,14 +205,14 @@ def recoger(cfg, estado, hoy, trabajo, solo_mapa=None, control_apify=None, previ
                                                 p["linkedin_busquedas"], hoy=hoy, max_fichas=p["linkedin_fichas"],
                                                 max_dias=cfg["dias_maximos"],
                                                 limite_segundos=limite * (0.65 if relee else 1),
-                                                prioritarias=prioritarias)
+                                                prioritarias=prioritarias, ritmo=ritmo)
         if relee:
             extra, stats["relectura"] = linkedin_publico.completar_descripciones(
                 cliente, previas, p["linkedin_relectura"], hoy=hoy, max_dias=cfg["dias_maximos"],
                 limite_segundos=max(0, limite - (time.monotonic() - t0)), prioritarias=prioritarias,
-                estado=estado["linkedin"])
+                estado=estado["linkedin"], ritmo=ritmo)
             crudas = crudas + extra
-        return crudas, stats
+        return crudas, dict(linkedin_publico.con_relectura(stats, cliente), **ritmo.resumen())
 
     def f_indeed():
         # Contrato v50: en la búsqueda de cada noche del panel, Indeed repasa la ventana completa (con su tope de
@@ -605,6 +607,8 @@ def _correr(salida, modo, consulta, pais, hoy, prueba):
     if modo == "inicial":
         estado = {k: v for k, v in estado.items() if k not in ("linkedin", "indeed", "apify")}
     solo = None
+    # P-20.6: un solo ritmo de LinkedIn para toda la corrida (búsqueda y refuerzo): si se devuelve, sigue devuelto.
+    ritmo_linkedin = linkedin_publico.Ritmo(cfg.get("linkedin_ritmo"))
     if modo == "incremental":
         from buscador import incremental
         crudas, enlaces_ats, leidas, salud = incremental.recoger(cfg, estado, hoy, trabajo, previas=previas)
@@ -620,10 +624,12 @@ def _correr(salida, modo, consulta, pais, hoy, prueba):
         estado_busqueda = {}  # una búsqueda profunda no mueve la rotación de la noche
         crudas, enlaces_ats, leidas, salud = recoger(cfg, dict(estado_busqueda, ats_probadas=estado.get("ats_probadas", {}),
                                                                 remotos_cache=estado.get("remotos_cache", {})),
-                                                      hoy, trabajo, solo_mapa=solo, **argumentos_central)
+                                                      hoy, trabajo, solo_mapa=solo, ritmo=ritmo_linkedin,
+                                                      **argumentos_central)
     else:
         etapa(f"Buscar en las fuentes ({modo})")
-        crudas, enlaces_ats, leidas, salud = recoger(cfg, estado, hoy, trabajo, previas=previas, **argumentos_central)
+        crudas, enlaces_ats, leidas, salud = recoger(cfg, estado, hoy, trabajo, previas=previas, ritmo=ritmo_linkedin,
+                                                     **argumentos_central)
     etapa(f"Limpiar {len(crudas)} avisos nuevos y {len(previas)} guardados")
     retiradas = []
     vacantes, sin_familia, descartes = limpiar(previas, crudas, hoy, cfg["dias_maximos"], enlaces_ats, leidas,
@@ -633,7 +639,6 @@ def _correr(salida, modo, consulta, pais, hoy, prueba):
     from buscador import verificar_enlaces
     cache_enlaces = _leer_json(trabajo / "verificacion_enlaces.json", {})
     # Contrato v39: las fichas de LinkedIn leídas en esta búsqueda ya comprueban sus enlaces (abiertas o cerradas).
-    from buscador.fuentes import linkedin_publico
     fichas_incorporadas = verificar_enlaces.incorporar(vacantes, cache_enlaces, linkedin_publico.FICHAS)
     indeed_incorporadas = verificar_enlaces.incorporar(vacantes, cache_enlaces, indeed.VISTAS)  # contrato v41
     # Contrato v50 (decisión de Oscar): lo que la búsqueda de InfoJobs mostró hoy cuenta como comprobado 24 h.
@@ -755,7 +760,7 @@ def _correr(salida, modo, consulta, pais, hoy, prueba):
             fase["motivo"] = f"refuerzo, ronda {ronda}"
             with tramo(f"Refuerzo, ronda {ronda}: buscar en las fuentes") as cifras:
                 crudas, salud_ronda = refuerzo.buscar(mapa, _paises_activos(cfg), estado, hoy, ronda,
-                                                      cfg["refuerzo"], cfg["dias_maximos"])
+                                                      cfg["refuerzo"], cfg["dias_maximos"], ritmo=ritmo_linkedin)
                 cifras["avisos"] = len(crudas)
             return crudas, salud_ronda
         vacantes, refuerzos = refuerzo.completar(
@@ -943,6 +948,8 @@ def _correr(salida, modo, consulta, pais, hoy, prueba):
                 entrada["motivo_no_encaja"] = motivo_no_encaja(original, rol, roles_actuales)
             entradas.append(entrada)
         seleccion_actual["roles"][rol["id"]] = {"nombre": rol["nombre"], "meta": entrega.meta_de(rol, config_entrega), "vacantes": entradas}
+    if isinstance(salud.get("LinkedIn"), dict) and modo != "incremental":
+        salud["LinkedIn"].update(ritmo_linkedin.resumen())  # P-20.6: también si se devolvió durante el refuerzo
     apify_medido = None
     if not prueba and not consulta and modo != "incremental":
         apify_medido = _medir_apify(trabajo, hoy, salud, cfg["apify"])

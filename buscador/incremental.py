@@ -40,7 +40,7 @@ def recoger(cfg, estado, hoy, trabajo, previas=None):
                 limite_segundos=max(0, limite - (time.monotonic() - t0)), prioritarias=prioritarias,
                 estado=estado["linkedin"])
             crudas = crudas + extra
-        return crudas, stats
+        return crudas, linkedin_publico.con_relectura(stats, cliente)  # P-20.6: peticiones, 429 y segundos
 
     def fuente_indeed():
         return indeed.buscar(mapa, cfg["paises_activos"], estado["indeed"], opciones.get("indeed_busquedas", 6),

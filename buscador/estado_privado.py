@@ -126,7 +126,8 @@ def seleccion_publica(seleccion):
 # qué términos se buscó (lugares con ciudad e idioma, términos de los cargos, países consultados, ejecuciones de Apify
 # con su id): con pocos clientes dejan deducir dónde vive y qué busca una persona. Quedan solo en la copia privada.
 # Lista blanca: un texto o un desglose nuevo no se publica hasta clasificarlo aquí (las cifras pasan).
-TEXTOS_FUENTE = frozenset({"error", "omitida", "aviso", "modo"})   # mensajes fijos del código; `error`, solo su tipo
+# `ritmo_motivo` (P-20.6): uno de los dos motivos fijos de `linkedin_publico` (DEVUELTO_DURO, DEVUELTO_429) o vacío.
+TEXTOS_FUENTE = frozenset({"error", "omitida", "aviso", "modo", "ritmo_motivo"})   # mensajes fijos del código; `error`, solo su tipo
 DESGLOSES_FUENTE = frozenset({"relectura", "descartadas"})   # contadores con claves fijas del código (estados, motivos)
 
 

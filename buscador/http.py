@@ -21,6 +21,11 @@ class Cliente:
         self.bloqueos = 0
         self.ultimo_error = None
 
+    @staticmethod
+    def dormir(segundos):
+        """Una espera fuera de `get` (P-20.6: el descanso de LinkedIn tras varios 429). En las pruebas, un reloj falso."""
+        time.sleep(segundos)
+
     def get(self, url, params=None, headers=None, reintentar_429=True, pausar=True):
         """Respuesta (requests.Response) o None si falló la conexión."""
         self.ultimo_error = None
