@@ -183,9 +183,11 @@ def consultas_de_perfil(familia, perfil, hoy):
         rotado = cobertura.rotar(terminos[fijos:], hoy, 1)
         if idioma == "es" and latam:
             # P-21.8: quien vive en LATAM y acepta remoto busca sus dos términos fijos con «latam» (oficio + región)
-            # en lugar de sin modalidad; el que rota sigue sin modalidad (y, si acepta oficina, también el primero).
-            sueltos = terminos[:1] * sin_modalidad + rotado
-            por_idioma.append([publicaciones_apify.consulta_oficio_latam(t) for t in terminos[:fijos]] +
+            # en lugar de sin modalidad; el que rota sigue sin modalidad. Si acepta además oficina, el segundo término
+            # va sin modalidad en lugar de con «latam». Mismo número de consultas que antes.
+            con_region = terminos[:1] if sin_modalidad else terminos[:fijos]
+            sueltos = terminos[1:fijos] * sin_modalidad + rotado
+            por_idioma.append([publicaciones_apify.consulta_oficio_latam(t) for t in con_region] +
                               [publicaciones_apify.consulta_post(t, idioma) for t in sueltos])
             continue
         elegidos = terminos[:fijos] + rotado

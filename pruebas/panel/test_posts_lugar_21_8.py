@@ -41,7 +41,7 @@ def test_como_ya_no_deja_el_post_en_italia_ni_tapa_latam():
     # Caso real anonimizado (n.º 6 de Oscar): «… como Product Owner …» + «Oportunidad en Latam».
     v, motivo = _vacante("Nueva vacante en Latam para Product Designer.\nTrabajarás como Product Owner de tu flujo.\n"
                          "Aplica aquí: https://example.com/empleo")
-    assert motivo == "" and v["ubicacion"] == paises_region() and v["ubicacion_region"]
+    assert motivo == "" and v["ubicacion"] == pa.REGION_LATAM and v["ubicacion_region"]
     # Sin región ni país, remoto: «sin confirmar» (antes, «Italia»).
     v, motivo = _vacante("Buscamos Product Designer 100% remoto. Herramientas como Figma. Envía tu CV por DM.")
     assert motivo == "" and v["ubicacion"] == "" and v["ubicacion_sin_confirmar"]
@@ -52,14 +52,15 @@ def test_sigue_fuera_un_pais_de_fuera_nombrado():
     assert motivo == "" and "Germany" in v["ubicacion"] and not v["ubicacion_sin_confirmar"]
 
 
-def test_las_frases_de_residencia_de_una_ficha_tambien_leen_texto_libre():
-    # La descripción de una ficha pasa por el mismo lector: «como» en la frase no es Italia.
-    a = paises.alcance("Product Designer", "Remote", "Candidates must be based in Latin America, como Colombia.")
-    assert "IT" not in a["paises_mundo"]
+def test_en_una_ficha_la_frase_de_residencia_sigue_leyendo_la_region():
+    # «must be based in Montana»: el contexto ya dice que es un lugar; las fichas no cambian.
+    a = paises.alcance("Product Designer", "Remote", "Remote role. You must be based in Montana.")
+    assert a["paises_mundo"] == ["US"]
 
 
-def paises_region():
-    return pa.REGION_LATAM
+def test_latam_negado_no_es_la_region():
+    v, motivo = _vacante("Buscamos Product Designer 100% remoto. Solo USA, no candidatos from LATAM. Envía tu CV por DM.")
+    assert motivo == "" and not v["ubicacion_region"]
 
 
 # 2. Un post con varias vacantes: el lugar del bloque del cargo ─────────────────────────────────────────────────────
@@ -83,6 +84,18 @@ def test_un_post_de_una_sola_vacante_sigue_leyendose_entero():
     assert pa.lugar_del_bloque(texto, 0) == ""
     v, _ = _vacante(texto)
     assert v["ubicacion"] == "Colombia, México"
+
+
+def test_una_linea_que_nombra_otro_oficio_no_parte_el_post():
+    texto = ("Buscamos Product Designer\nModalidad: 100% remoto\nVas a reportar al Design Manager:\n"
+             "El equipo está en Colombia y México.\nEnvía tu CV por DM.")
+    v, _ = _vacante(texto)
+    assert v["ubicacion"] == "Colombia, México"
+
+
+def test_si_el_bloque_del_cargo_no_dice_lugar_cuenta_el_post_entero():
+    texto = VARIAS.replace("📍 Ubicación: LatAm – 100% Remoto\n\n💼", "\n💼")
+    assert pa.lugar_del_bloque(texto, pa._cargo_y_posicion(texto, VALIDAS)[1]) == ""
 
 
 # 3. Mapa y voseo ───────────────────────────────────────────────────────────────────────────────────────────────────
@@ -110,6 +123,9 @@ def test_quien_vive_en_latam_y_acepta_remoto_busca_su_oficio_con_latam():
     latam = [q for q in consultas if q.startswith(pa.CONTRATA_REGION_ES) and q.endswith(" latam")]
     assert len(latam) == 2 and latam[0] == pa.consulta_oficio_latam(refuerzo.terminos_post(_familia(), "es")[0])
     assert len(consultas) == 3  # mismas consultas que antes: reemplaza, no suma
+    mixto = refuerzo.consultas_de_perfil(_familia(), {"idiomas": ["es"], "modalidades": ["remoto", "presencial"],
+                                                       "vive_en": "CO"}, "2027-01-01")
+    assert len(mixto) == 3 and sum(q.endswith(" latam") for q in mixto) == 1
     assert "colombia" not in " ".join(consultas).lower()
 
 

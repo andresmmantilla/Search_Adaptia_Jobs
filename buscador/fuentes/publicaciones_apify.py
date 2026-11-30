@@ -210,11 +210,13 @@ _DE_LA_EMPRESA_LATAM = re.compile(r"\b(?:lider|lideres|presencia|clientes|operac
                                   r"markets?|companies|expanding|expand|growing|growth|largest|biggest|launching)\b"
                                   r"[a-z ]{0,12}$")
 REGION_LATAM = "Latinoamérica"
+_NIEGA = re.compile(r"\b(?:no|not|sin|except|excepto|excluding|excluyendo|fuera de)\b")
 
 
 def region_latam(t):
     """P-20.1: True si el post (texto normalizado) dice que la vacante es para LATAM como región."""
     return any(not _DE_LA_EMPRESA_LATAM.search(t[max(0, m.start() - 30):m.start()])
+               and not _NIEGA.search(t[max(0, m.start() - 25):m.start()])  # P-21.8: «no candidatos from LATAM»
                for m in _REGION_LATAM.finditer(t))
 
 
@@ -444,10 +446,13 @@ _EXPLORA = re.compile(r"\bhiring (?:\w+ ){0,3}(explore) (?:\w+ ){0,3}(?:opportun
 # 📍 Ciudad de México, presencial») tiene un lugar por vacante. La cabecera de cada una es una línea corta que nombra
 # un oficio. Medido el 30 nov: el filtro juntaba los lugares de todas y la de UX quedaba «no admite postular desde su
 # país» para quien vive en Colombia.
-_CABECERA = re.compile(r"^.{0,30}\b(?:designer|developer|engineer|manager|specialist|analyst|coordinator|associate|"
+# La cabecera empieza con el cargo: hasta 2 palabras antes del oficio (no una frase: «vas a reportar al Design
+# Manager:» no es cabecera) y hasta 4 después.
+_CABECERA = re.compile(r"^(?!(?:el|la|al|a|en|con|de|un|una|the|to|with|vas|you|report)\b)(?:[\w/&.+#-]+ ){0,2}"
+                       r"(?:designer|developer|engineer|manager|specialist|analyst|coordinator|associate|"
                        r"assistant|representative|lead|scientist|writer|recruiter|tester|consultant|"
                        r"disenador|desarrollador|ingenier[oa]|analista|especialista|coordinador|gerente|asistente|"
-                       r"ejecutiv[oa]|lider|consultor|reclutador|programador)\b.{0,30}$")
+                       r"ejecutiv[oa]|lider|consultor|reclutador|programador)(?![\w])(?: [\w/&.+#-]+){0,4}$")
 
 
 def _tiene_lugar(t):
@@ -519,11 +524,11 @@ def a_vacante(item, familias_validas, hoy=None, max_dias=30, empresas_pais=None)
     empresa = empresa_de(item) or empresa_en_texto(texto)
     if not empresa:
         return None, "sin empresa"
-    tl = lugar_del_bloque(texto, donde) or t  # P-21.8: en un post con varias vacantes, el lugar de la del cargo
-    nombrados = paises._paises_nombrados(tl)
-    remoto = bool(paises._REMOTO.search(tl) or paises._REMOTO_DESC.search(tl))
+    t_lugar = lugar_del_bloque(texto, donde) or t  # P-21.8: en un post con varias vacantes, el lugar de la del cargo
+    nombrados = paises._paises_nombrados(t_lugar)
+    remoto = bool(paises._REMOTO.search(t_lugar) or paises._REMOTO_DESC.search(t_lugar))
     deducida, sin_confirmar, region = "", False, ""
-    if not nombrados and region_latam(tl):
+    if not nombrados and region_latam(t_lugar):
         # P-20.1: «remoto Latam», «para todo Latam». P-21.8: antes que la tabla mundial, para que una palabra suelta
         # que también es región de otro país no tape «en Latam».
         region = REGION_LATAM
@@ -531,13 +536,13 @@ def a_vacante(item, familias_validas, hoy=None, max_dias=30, empresas_pais=None)
         # Contrato v28 y P-16.2: un país de fuera nombrado («New York», «remote (USA)») es una ubicación, no una duda;
         # P-20.1: también India o EE. UU. dichos sin el país («12 LPA», «Pune», «W2», «US remote»). P-21.8: como
         # texto libre («como», «marcas», «montaña»… no son Italia ni EE. UU. si no nombra el país).
-        nombrados = sorted(paises.paises_en_texto(tl, libre=True)) or pais_por_senales(tl, texto, remoto)
+        nombrados = sorted(paises.paises_en_texto(t_lugar, libre=True)) or pais_por_senales(t_lugar, texto, remoto)
     if not region and not nombrados and not remoto:
         # Contrato v28: si no nombra ninguno, se buscan pistas antes de rendirse.
         nombrados, deducida = pistas_ubicacion(texto, item, empresa, empresas_pais)
         sin_confirmar = not nombrados
     elif not region and not nombrados:
-        sin_confirmar = remoto_sin_region(tl, texto)
+        sin_confirmar = remoto_sin_region(t_lugar, texto)
     oferta_adjunta = oferta_adjunta_de(item)
     if not ACCION.search(t) and not re.search(r"https?://", texto) and not oferta_adjunta:
         return None, "no pide postular ni escribir"
