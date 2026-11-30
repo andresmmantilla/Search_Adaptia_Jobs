@@ -151,18 +151,18 @@ def _con_personas(idiomas, faltantes):
     cobertura.configurar_faltantes(faltantes)
 
 
-def test_torre_hireline_y_magneto_en_espanol_si_las_enfocadas_solo_aceptan_espanol():
+def test_torre_hireline_y_magneto_suman_el_espanol_sin_quitar_el_ingles():
+    # Orquestador (30 nov): en LATAM muchos avisos en español usan títulos en inglés: se añaden, no se reemplazan.
     try:
         _con_personas([["es"], ["es"]], True)
-        assert cobertura.titulos_sitemap(FAMILIA) == ["Diseñador de producto", "Diseñador UX"]
+        assert cobertura.titulos_sitemap(FAMILIA) == ["Product Designer", "UX Designer", "Diseñador de producto",
+                                                      "Diseñador UX"]
         for patron in (torre._patron(FAMILIA), sitemaps_empleo._patron(FAMILIA)):
-            assert patron.search("disenador ux") and not patron.search("product designer")
-        _con_personas([["es"], ["es", "en"]], True)  # una acepta inglés: todos los nombres, como siempre
-        assert "Product Designer" in cobertura.titulos_sitemap(FAMILIA)
+            assert patron.search("disenador ux") and patron.search("product designer")
+        _con_personas([["es"], ["es", "en"]], True)  # una acepta inglés: los de siempre
+        assert cobertura.titulos_sitemap(FAMILIA) == ["Product Designer", "UX Designer", "Diseñador de producto"]
         _con_personas([["es"]], False)  # la búsqueda diaria no cambia
         assert cobertura.titulos_sitemap(FAMILIA) == ["Product Designer", "UX Designer", "Diseñador de producto"]
-        _con_personas([["es"]], True)  # sin títulos en español, todos
-        assert "Product Designer" in cobertura.titulos_sitemap({**FAMILIA, "consultas_es": [], "similares_es": []})
     finally:
         cobertura.configurar_personas()
         cobertura.configurar_faltantes()

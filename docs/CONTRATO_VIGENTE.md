@@ -749,10 +749,13 @@ puede comprobar (v50). Presupuestos en `datos/config.yaml`.
 - **Enfocado de verdad (P-21.10, 30 nov):** lo que se busca sale solo de esas personas. Un cargo sin ninguna de ellas no
   lo busca ninguna fuente, refuerzo ni rescate (`buscar: false`; sigue en el mapa para clasificar y el lote no cambia);
   lugares, países y títulos en español salen solo de ellas; en las fuentes con reparto por persona (LinkedIn, Indeed,
-  Computrabajo, Bumeran y hermanos, Elempleo, InfoJobs, Tecnoempleo, Get on Board) quien solo acepta español no tiene
-  turnos con títulos en inglés. Torre, Hireline y Magneto (sitemaps) reconocen el cargo con todos sus nombres; en
-  este modo, si todas las personas enfocadas del cargo solo aceptan español, solo con sus títulos en español (los del
-  cargo y los hermanos del mapa; sin títulos en español, todos) (P-21.11, `cobertura.titulos_sitemap`). Vale igual para «Buscar ahora» por cliente (sus perfiles pedidos). Cada combinación suya tiene hasta 3
+  Computrabajo, Bumeran y hermanos, Elempleo, InfoJobs, Tecnoempleo, Get on Board) quien solo acepta español tiene
+  sus turnos en español y también los de títulos en inglés, pero estos **solo en sus lugares** (sus países, ciudades
+  y regiones como LATAM; nunca «GLOBAL» ni el remoto mundial): en LATAM muchos avisos en español usan títulos en
+  inglés y el idioma lo decide el texto del aviso (P-21.11, decisión del orquestador del 30 nov; corrige la P-21.10).
+  Torre, Hireline y Magneto (sitemaps) reconocen el cargo con todos sus nombres; en este modo, si todas las personas
+  enfocadas del cargo solo aceptan español, se **añaden** los hermanos en español del mapa sin quitar los títulos en
+  inglés (`cobertura.titulos_sitemap`). Vale igual para «Buscar ahora» por cliente (sus perfiles pedidos). Cada combinación suya tiene hasta 3
   vueltas (otros nombres o la página siguiente), con los mismos presupuestos y tope de minutos; el rescate de Apify y
   los posts gastan solo en ellas (mismo ritmo diario). En esa pasada solo ellas reciben algo nuevo (lote, reutilizadas,
   rescate y posts); quien ya cumple sigue recibiendo en las demás pasadas del día y la Comunidad sigue recibiendo lo que
