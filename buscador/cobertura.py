@@ -281,6 +281,21 @@ def _claves_lugar(lugar):
     return claves
 
 
+def titulos_sitemap(familia):
+    """Los títulos con que Torre, Hireline y Magneto reconocen el cargo en sus direcciones: todos (inglés y español).
+    P-21.11: en «Buscar ahora» (modo faltantes), si todas las personas enfocadas del cargo solo aceptan avisos en
+    español, solo sus títulos en español (los del cargo y los hermanos del mapa): lo que trajeran los nombres en inglés
+    se lo llevarían otros. Sin títulos en español, todos, como siempre."""
+    todos = [*consultas(familia), *(familia.get("consultas_es") or [])]
+    if not _FALTANTES:
+        return todos
+    personas = [p for p in _PERSONAS if p.get("familia") == familia.get("id")]
+    espanol = [*(familia.get("consultas_es") or []), *(familia.get("similares_es") or [])]
+    if espanol and personas and all(set(p.get("idiomas") or ("es", "en")) == {"es"} for p in personas):
+        return espanol
+    return todos
+
+
 def _en_espanol(combinacion, titulos_es):
     """La combinación busca con nombres en español: su lugar lo dice («CO:ES») o todos sus nombres son los en español
     del cargo (Elempleo e InfoJobs usan «CO»/«ES» cuando el cargo solo tiene nombres en español)."""

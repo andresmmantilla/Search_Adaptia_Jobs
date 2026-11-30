@@ -864,9 +864,10 @@ def crear_app(demo=False, repositorio=None, origen=None, operadores=None, accion
         return resultado
 
     @app.get("/api/busqueda")
-    def busqueda(cliente_id: UUID | None = None):
+    def busqueda(cliente_id: UUID | None = None, perfil_id: UUID | None = None):
         """«Buscar ahora»: si el panel puede lanzar la búsqueda y si hay una en cola o corriendo. Con `cliente_id`
-        (contrato v49), el plan de ese cliente."""
+        (contrato v49), el plan de ese cliente; con `perfil_id` (P-21.11), el de ese perfil. Sin ninguno, además las
+        opciones «Para todos» y «Solo los que van bajos» (`opciones`, P-21.11)."""
         if not app.state.acciones:
             return {"disponible": False}
         try:
@@ -874,7 +875,13 @@ def crear_app(demo=False, repositorio=None, origen=None, operadores=None, accion
         except ErrorRepositorio as e:  # el botón queda visible y dice por qué no se puede (el mensaje no lleva la llave)
             registro.aviso("api:busqueda", RuntimeError(e.mensaje))
             estado = {"en_curso": None, "ocupado": e.mensaje, "ultima_pedida": None}
-        return {"disponible": True, **estado, "plan": _plan(str(cliente_id) if cliente_id else "")}
+        if perfil_id:
+            return {"disponible": True, **estado, "plan": _plan_de("perfil", str(perfil_id))}
+        plan = _plan(str(cliente_id) if cliente_id else "")
+        if cliente_id:
+            return {"disponible": True, **estado, "plan": plan}
+        todos = {k: v for k, v in _plan_de("todos", "").items() if k != "perfiles"}  # los ids no van al navegador
+        return {"disponible": True, **estado, "plan": plan, "opciones": {"todos": todos, "bajos": plan}}
 
     def _plan(cliente=""):
         """Contrato v45: qué hará «Buscar ahora» (copia de 60 s; cualquier escritura la renueva). Contrato v49: con un
@@ -889,20 +896,50 @@ def crear_app(demo=False, repositorio=None, origen=None, operadores=None, accion
             registro.aviso("api:plan", e)
             return dict(servicio.PLAN_COMPLETO)
 
+    def _plan_de(tipo, perfil):
+        """P-21.11: el plan de «Para todos» o de un perfil (copia de 60 s, como `_plan`)."""
+        def calcular():
+            filas = _copia("ejecuciones", "", 30, repo.ejecuciones)
+            if tipo == "todos":
+                return servicio.plan_todos(repo, ejecuciones=filas)
+            return servicio.plan_perfil(repo, perfil, ejecuciones=filas)
+        try:
+            return _copia("plan-" + tipo, perfil, 60, calcular)
+        except ErrorRepositorio as e:
+            return {"tipo": "nada", "faltan": [], "motivo": e.mensaje}
+        except Exception as e:  # noqa: BLE001 — sin el plan, la completa de siempre
+            registro.aviso("api:plan", e)
+            return dict(servicio.PLAN_COMPLETO)
+
+    @app.get("/api/busqueda/perfiles")
+    def busqueda_perfiles(q: str = ""):
+        """P-21.11: el autocompletar de «Para un perfil»: hasta 8 perfiles activos en uso por nombre o cargo."""
+        return servicio.buscar_perfiles(repo, q[:80])
+
     @app.post("/api/busqueda")
     def buscar_ahora(body: PedirBusqueda | None = None):
         if not app.state.acciones:
             raise ErrorRepositorio("Falta la llave de GitHub en el alojamiento del panel (GITHUB_ACCIONES_TOKEN).", 409)
         # Contrato v45: el servidor decide (no el navegador) qué búsqueda lanzar, con datos frescos.
-        cliente = str(body.cliente_id) if body and body.cliente_id else None
-        # Sin cliente nunca falla (sin datos, la completa); con cliente, 409 si no está en la configuración en uso.
-        plan = servicio.plan_busqueda(repo, cliente_id=cliente)
+        body = body or PedirBusqueda()
+        cliente = str(body.cliente_id) if body.cliente_id else None
+        if body.perfil_id:  # P-21.11: «Para un perfil» (pedido explícito: corre aunque ya cumpla su meta)
+            plan = servicio.plan_perfil(repo, str(body.perfil_id))
+        elif body.opcion == "todos":  # P-21.11: hoy sin lote, la completa; si ya corrió, todos sin repetir
+            plan = servicio.plan_todos(repo)
+        else:
+            # Sin cliente nunca falla (sin datos, la completa); con cliente, 409 si no está en la configuración en uso.
+            plan = servicio.plan_busqueda(repo, cliente_id=cliente)
+            if body.opcion == "bajos" and plan["tipo"] != "faltantes":
+                raise ErrorRepositorio(
+                    "Hoy todavía no corre la búsqueda del día: usa «Para todos»." if plan["tipo"] == "completa"
+                    else plan["motivo"], 409)
         if plan["tipo"] == "nada":
             raise ErrorRepositorio(plan["motivo"], 409)
-        if cliente:
+        if plan.get("perfiles"):
             # Contrato v49: los perfiles quedan en el servidor (panel_ajustes); el flujo solo recibe «pedido». Se guarda
             # antes de lanzar para que la búsqueda ya los encuentre. Si hoy aún no hay lote, la búsqueda es la completa
-            # con ellos primero.
+            # con ellos primero (por cliente o por perfil).
             anterior = repo.ajuste(CLAVE_PEDIDA, {}) or {}
             repo.guardar_ajuste(CLAVE_PEDIDA, {"fecha": hoy(), "perfiles": plan["perfiles"]})
             try:

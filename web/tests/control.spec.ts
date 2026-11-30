@@ -1697,6 +1697,10 @@ test("18 nov: «Buscar ahora» lanza la búsqueda desde el Resumen y se bloquea 
   await page.goto("/");
   await page.getByRole("heading", { level: 1, name: "Resumen" }).waitFor();
   await page.getByRole("button", { name: "Buscar ahora" }).click();
+  // P-21.11: el botón abre un menú con tres opciones; «Solo los que van bajos (N)» es la de v45.
+  await page
+    .getByRole("menuitem", { name: /^Solo los que van bajos \(\d+\)/ })
+    .click();
   const dialog = page.getByRole("dialog");
   // v45: un solo botón que decide. En la demo la búsqueda de hoy ya corrió y hay perfiles que no llegan a su meta
   // (cuáles depende de lo que aplicaron las pruebas anteriores: desde v49 lo aplicado queda en uso en la demo).
@@ -1705,7 +1709,10 @@ test("18 nov: «Buscar ahora» lanza la búsqueda desde el Resumen y se bloquea 
     dialog.getByRole("list", { name: "Quiénes no llegan a su meta" }),
   ).toContainText(/ · .+\d+ de \d+/);
   await expect(dialog).toContainText("Demostración");
-  await dialog.getByRole("button", { name: "Buscar ahora" }).click();
+  // Si otra prueba dejó cambios sin aplicar, el botón dice «Buscar sin aplicar».
+  await dialog
+    .getByRole("button", { name: /^Buscar (ahora|sin aplicar)$/ })
+    .click();
   await expect(dialog).toBeHidden();
   await expect(page.getByText("Búsqueda pedida")).toBeVisible();
   const enCurso = page.getByRole("button", { name: /^(En cola|Buscando)/ });
@@ -1907,6 +1914,140 @@ test("contrato v49: «Buscar ahora» desde el detalle de un cliente busca solo p
   await expect(
     detalle.getByRole("button", { name: /^(En cola|Buscando)/ }),
   ).toHaveAttribute("aria-disabled", "true");
+  expect(errores).toEqual([]);
+});
+
+// ── P-21.11 (30 nov, decisión de Oscar): «Buscar ahora» con tres opciones explícitas y el botón de cada perfil ──────
+async function botonBuscarLibre(page: Page) {
+  // Si otra prueba dejó una búsqueda de la demostración corriendo (20 s), el botón espera a que termine.
+  const boton = page.getByRole("button", { name: /^Buscar ahora$/ });
+  await expect(boton).toBeVisible({ timeout: 40_000 });
+  return boton;
+}
+
+test("P-21.11: el menú de «Buscar ahora» se usa con teclado y ofrece las tres opciones", async ({
+  page,
+}) => {
+  const errores: string[] = [];
+  page.on("pageerror", (e) => errores.push(e.message));
+  await page.goto("/");
+  await page.getByRole("heading", { level: 1, name: "Resumen" }).waitFor();
+  const boton = await botonBuscarLibre(page);
+  await expect(boton).toHaveAttribute("aria-haspopup", "menu");
+  await boton.focus();
+  await page.keyboard.press("Enter");
+  const menu = page.getByRole("menu", { name: "Para quién buscar ahora" });
+  await expect(menu).toBeVisible();
+  await expect(boton).toHaveAttribute("aria-expanded", "true");
+  const items = menu.getByRole("menuitem");
+  await expect(items).toHaveCount(3);
+  await expect(items.nth(0)).toBeFocused();
+  await expect(items.nth(0)).toContainText("Para todos");
+  await expect(items.nth(1)).toContainText(/Solo los que van bajos \(\d+\)/);
+  await expect(items.nth(2)).toContainText("Para un perfil…");
+  await page.keyboard.press("ArrowDown");
+  await expect(items.nth(1)).toBeFocused();
+  await page.keyboard.press("End");
+  await expect(items.nth(2)).toBeFocused();
+  await page.keyboard.press("ArrowDown"); // vuelve al primero
+  await expect(items.nth(0)).toBeFocused();
+  expect(await page.evaluate(revisarContraste)).toEqual([]);
+  await page.keyboard.press("Escape");
+  await expect(menu).toBeHidden();
+  await expect(boton).toBeFocused();
+  // «Para todos»: en la demo la búsqueda de hoy ya corrió, así que repasa sin repetir (no la completa otra vez).
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("Enter");
+  const dialog = page
+    .locator("dialog[open]")
+    .filter({ hasText: "Buscar ahora para todos" });
+  await expect(dialog).toContainText("sin repetir");
+  await expect(dialog).toContainText("45 minutos");
+  await dialog.getByRole("button", { name: "Cancelar" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(boton).toBeFocused();
+  expect(errores).toEqual([]);
+});
+
+test("P-21.11: «Para un perfil…» busca con autocompletar (máx. 8) y lanza solo para ese perfil", async ({
+  page,
+}) => {
+  const errores: string[] = [];
+  page.on("pageerror", (e) => errores.push(e.message));
+  await page.goto("/");
+  await page.getByRole("heading", { level: 1, name: "Resumen" }).waitFor();
+  await (await botonBuscarLibre(page)).click();
+  await page.getByRole("menuitem", { name: /Para un perfil/ }).click();
+  const dialog = page
+    .locator("dialog[open]")
+    .filter({ hasText: "Buscar ahora para un perfil" });
+  const campo = dialog.getByRole("combobox", {
+    name: "Nombre de la persona o cargo",
+  });
+  await expect(campo).toBeFocused();
+  await expect(dialog.getByRole("option")).toHaveCount(0); // sin texto, ninguna lista
+  await campo.fill("cliente");
+  const opciones = dialog.getByRole("listbox").getByRole("option");
+  await expect(opciones.first()).toBeVisible();
+  expect(await opciones.count()).toBeLessThanOrEqual(8);
+  await campo.fill("ejemplo 02");
+  await expect(opciones.first()).toContainText("Cliente de ejemplo 02");
+  await expect(campo).toHaveAttribute("aria-expanded", "true");
+  await expect(opciones.first()).toHaveAttribute("aria-selected", "true");
+  expect(await page.evaluate(revisarContraste)).toEqual([]);
+  await page.keyboard.press("Enter");
+  await expect(dialog).toContainText("Cliente de ejemplo 02 ·");
+  await expect(dialog).toContainText(/de \d+/);
+  await expect(dialog).toContainText("15 a 20 minutos");
+  await dialog
+    .getByRole("button", {
+      name: /^Buscar (para este perfil|sin aplicar)$/,
+    })
+    .click();
+  await expect(dialog).toBeHidden();
+  await expect(
+    page.getByText(/Búsqueda pedida para Cliente de ejemplo 02 · /),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: /^(En cola|Buscando)/ }),
+  ).toHaveAttribute("aria-disabled", "true");
+  expect(errores).toEqual([]);
+});
+
+test("P-21.11: «Buscar solo para este perfil» en el detalle del cliente", async ({
+  page,
+}) => {
+  const errores: string[] = [];
+  page.on("pageerror", (e) => errores.push(e.message));
+  await page.goto("/");
+  await page.getByRole("heading", { level: 1, name: "Resumen" }).waitFor();
+  await sinPendientes(page);
+  await page
+    .getByRole("list", { name: "Clientes y su avance" })
+    .getByRole("button", { name: /^Cliente de ejemplo 03/ })
+    .click();
+  const detalle = page.getByRole("dialog");
+  await expect(
+    detalle.getByRole("button", {
+      name: /^Buscar ahora para Cliente de ejemplo 03$/,
+    }),
+  ).toBeVisible({ timeout: 40_000 });
+  const porPerfil = detalle.getByRole("button", {
+    name: /^Buscar solo para este perfil: /,
+  });
+  await expect(porPerfil.first()).toBeVisible();
+  await porPerfil.first().click();
+  const pedir = page
+    .locator("dialog[open]")
+    .filter({ hasText: "Busca solo para un perfil" })
+    .last();
+  await expect(pedir).toContainText("Cliente de ejemplo 03 ·");
+  await expect(pedir).toContainText(/de \d+/);
+  await expect(pedir).toContainText("Demostración");
+  expect(await page.evaluate(revisarContraste)).toEqual([]);
+  await pedir.getByRole("button", { name: "Cancelar" }).click();
+  await expect(pedir).toBeHidden();
+  await expect(porPerfil.first()).toBeFocused();
   expect(errores).toEqual([]);
 });
 
