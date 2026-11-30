@@ -107,8 +107,7 @@ jobs:
           decision="$RUNNER_TEMP/decision.txt"
           python -m buscador.arranque --trabajo salida/trabajo --horario "$HORARIO" --pasada "$PASADA" \
             --enfoque "$ENFOQUE" --corridas "$corridas" --rama "$GITHUB_REF_NAME" > "$decision"
-          if grep -qx 'ejecutar=true' "$decision" && grep -qx 'segunda=true' "$decision" \
-             && grep -qx 'enfoque=faltantes' "$decision"; then
+          if grep -qx 'consultar_meta=true' "$decision"; then
             bajo=$( (python -m panel.ejecutor --faltan-hoy || echo "bajo_meta=?") | tail -n 1 )
             echo "::notice::Segunda pasada enfocada: $bajo"
             if [ "$bajo" = "bajo_meta=0" ]; then

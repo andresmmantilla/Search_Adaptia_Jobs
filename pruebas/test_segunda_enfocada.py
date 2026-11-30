@@ -48,6 +48,7 @@ def _salidas(texto):
     ("30 11 * * *", "", "", "completo"),         # la primera sigue completa
     ("15 12 * * *", "", "", "completo"),
     ("", "segunda", "faltantes", "faltantes"),   # la segunda que pide el Reloj
+    ("", "segunda", "completo", "faltantes"),    # siempre enfocada, aunque llegue el valor por defecto
     ("", "reintento", "completo", "completo"),   # el reintento tras una avería, como siempre
     ("", "manual", "completo", "completo"),      # «Buscar ahora» completa
     ("", "manual", "pedido", "pedido"),          # lo pedido manda
@@ -76,7 +77,7 @@ def test_el_reloj_pide_la_segunda_con_faltantes_y_lo_demas_completo(tmp_path, ca
     # Lo que bodega.yml decide al recibirla: trabaja, enfocada, y es la segunda.
     arranque.main(["--trabajo", str(tmp_path), "--horario", "", "--pasada", "segunda", "--enfoque", "faltantes"],
                   ahora=OCHO_35)
-    assert _salidas(capsys.readouterr().out) == {"ejecutar": "true", "enfoque": "faltantes", "segunda": "true"}
+    assert _salidas(capsys.readouterr().out) == {"ejecutar": "true", "enfoque": "faltantes", "consultar_meta": "true"}
     # Sin la segunda (la primera de las 7:00), el enfoque sale completo.
     (tmp_path / "metricas_entrega.json").write_text("{}", encoding="utf-8")
     (tmp_path / "diarias.json").write_text("[]", encoding="utf-8")
@@ -88,6 +89,35 @@ def test_el_reloj_pide_la_segunda_con_faltantes_y_lo_demas_completo(tmp_path, ca
     assert (salidas["diaria"], salidas["segunda"], salidas["enfoque"]) == ("true", "false", "completo")
 
 
+def test_consultar_meta_solo_en_una_segunda_que_trabaja(tmp_path, capsys):
+    (tmp_path / "metricas_entrega.json").write_text(json.dumps({"2026-11-27": HECHA}), encoding="utf-8")
+    for argv, esperado in ((["--horario", "", "--pasada", "segunda", "--enfoque", "completo"], "true"),
+                           (["--horario", "", "--pasada", "manual", "--enfoque", "faltantes"], "false"),
+                           (["--horario", "30 11 * * *", "--enfoque", ""], "false")):  # la primera ya no toca
+        arranque.main(["--trabajo", str(tmp_path), *argv], ahora=OCHO_35)
+        assert _salidas(capsys.readouterr().out)["consultar_meta"] == esperado
+    (tmp_path / "metricas_entrega.json").write_text(json.dumps({"2026-11-27": dict(HECHA, meta_cumplida=True)}),
+                                                    encoding="utf-8")
+    arranque.main(["--trabajo", str(tmp_path), "--horario", "", "--pasada", "segunda", "--enfoque", ""], ahora=OCHO_35)
+    assert _salidas(capsys.readouterr().out) == {"ejecutar": "false", "enfoque": "faltantes", "consultar_meta": "false"}
+
+
+def test_con_pendientes_en_supabase_la_segunda_corre_aunque_nadie_vaya_bajo(tmp_path, capsys):
+    # La segunda también reintenta lo pendiente en Supabase: solo se salta si el registro de hoy quedó confirmado.
+    for dia in (dict(HECHA, pendientes_supabase=3), dict(HECHA, registro_confirmado=False)):
+        (tmp_path / "metricas_entrega.json").write_text(json.dumps({"2026-11-27": dia}), encoding="utf-8")
+        arranque.main(["--trabajo", str(tmp_path), "--horario", "", "--pasada", "segunda", "--enfoque", ""],
+                      ahora=OCHO_35)
+        assert _salidas(capsys.readouterr().out) == {"ejecutar": "true", "enfoque": "faltantes",
+                                                     "consultar_meta": "false"}
+
+
+def test_los_nombres_del_enfoque_son_los_del_panel():
+    from panel import acciones
+    assert arranque.ENFOQUE_SEGUNDA == acciones.ENFOQUE_FALTANTES
+    assert arranque.ENFOQUE_COMPLETO == acciones.ENFOQUE_COMPLETO
+
+
 def test_sin_enfoque_la_salida_del_horario_no_cambia(tmp_path, capsys):
     # Un bodega.yml anterior (la versión buena) llama sin --enfoque: solo lee ejecutar=…
     arranque.main(["--trabajo", str(tmp_path), "--horario", "", "--pasada", "manual"], ahora=OCHO_35)
@@ -95,7 +125,7 @@ def test_sin_enfoque_la_salida_del_horario_no_cambia(tmp_path, capsys):
 
 
 # ── reloj.yml: lo que pide de verdad (con un `gh` falso) ─────────────────────────────────────────────────────────────
-def _pedir_diaria(tmp_path, falla_enfoque=False, falla_todo=False, **env):
+def _pedir_diaria(tmp_path, falla_todo=False, **env):
     """Corre el paso «Pedir la búsqueda diaria» con un `gh` falso que anota sus argumentos."""
     binario = tmp_path / "bin"
     binario.mkdir(exist_ok=True)
@@ -104,7 +134,6 @@ def _pedir_diaria(tmp_path, falla_enfoque=False, falla_todo=False, **env):
         "#!/usr/bin/env bash\n"
         f'echo "$*" >> "{anotado.as_posix()}"\n'
         + ('exit 1\n' if falla_todo else '')
-        + ('case "$*" in *enfoque*) exit 1;; esac\n' if falla_enfoque else '')
         + "exit 0\n", encoding="utf-8", newline="\n")
     (binario / "gh").chmod(0o755)
     salida = tmp_path / "salida.txt"
@@ -115,7 +144,7 @@ def _pedir_diaria(tmp_path, falla_enfoque=False, falla_todo=False, **env):
     entorno = {**os.environ, "RAMA": "main", "GITHUB_OUTPUT": salida.as_posix(), **variables,
                "PATH": f"{binario}{os.pathsep}{os.environ['PATH']}"}
     r = subprocess.run([BASH, "-eo", "pipefail", script.as_posix()], env=entorno, capture_output=True, text=True,
-                       check=False)
+                       encoding="utf-8", check=False)
     pedidos = anotado.read_text(encoding="utf-8").splitlines() if anotado.exists() else []
     return r, pedidos, salida.read_text(encoding="utf-8")
 
@@ -138,17 +167,12 @@ def test_reloj_primera_y_reintento_quedan_como_estaban(tmp_path):
 
 
 @pytest.mark.skipif(not BASH, reason="sin bash")
-def test_reloj_si_la_version_anterior_no_acepta_el_enfoque_la_pide_completa(tmp_path):
-    r, pedidos, salida = _pedir_diaria(tmp_path, falla_enfoque=True, SEGUNDA="true", ANTERIOR="true",
-                                       ENFOQUE="faltantes")
-    assert r.returncode == 0 and "fallo=true" not in salida
-    assert pedidos[-1] == "workflow run bodega.yml --ref ultima-buena -f modo=diario -f prueba=false -f pasada=segunda"
-    # Con la rama principal no hay vuelta atrás: si no se puede pedir, se avisa como siempre.
-    (tmp_path / "y").mkdir()
-    r, pedidos, salida = _pedir_diaria(tmp_path / "y", falla_enfoque=True, SEGUNDA="true", ENFOQUE="faltantes")
-    assert r.returncode == 0 and "fallo=true" in salida and len(pedidos) == 1
+def test_reloj_segunda_con_la_version_anterior_tambien_enfocada_y_avisa_si_no_puede(tmp_path):
+    _, pedidos, _ = _pedir_diaria(tmp_path, SEGUNDA="true", ANTERIOR="true", ENFOQUE="faltantes")
+    assert pedidos == ["workflow run bodega.yml --ref ultima-buena -f modo=diario -f prueba=false -f pasada=segunda "
+                       "-f enfoque=faltantes"]
     (tmp_path / "z").mkdir()
-    r, _, salida = _pedir_diaria(tmp_path / "z", falla_todo=True)
+    r, _, salida = _pedir_diaria(tmp_path / "z", falla_todo=True, SEGUNDA="true", ENFOQUE="faltantes")
     assert r.returncode == 0 and "fallo=true" in salida and "::warning::" in r.stdout
 
 
@@ -175,18 +199,18 @@ def _decidir(tmp_path, decision, bajo, falla_bajo=False):
                salida.as_posix(), "RUNNER_TEMP": tmp_path.as_posix(), "GITHUB_REF_NAME": "main",
                "PATH": f"{binario}{os.pathsep}{os.environ['PATH']}"}
     r = subprocess.run([BASH, "-eo", "pipefail", script.as_posix()], env=entorno, capture_output=True, text=True,
-                       check=False)
+                       encoding="utf-8", check=False)
     assert r.returncode == 0, r.stderr
     return _salidas(salida.read_text(encoding="utf-8")), llamadas.read_text(encoding="utf-8")
 
 
-SEGUNDA_SI = ["ejecutar=true", "enfoque=faltantes", "segunda=true"]
+SEGUNDA_SI = ["ejecutar=true", "enfoque=faltantes", "consultar_meta=true"]
 
 
 @pytest.mark.skipif(not BASH, reason="sin bash")
 def test_segunda_sin_nadie_bajo_su_meta_no_busca(tmp_path):
     salidas, _ = _decidir(tmp_path, SEGUNDA_SI, "bajo_meta=0")
-    assert salidas == {"ejecutar": "false", "enfoque": "faltantes", "segunda": "true"}
+    assert salidas == {"ejecutar": "false", "enfoque": "faltantes", "consultar_meta": "true"}
 
 
 @pytest.mark.skipif(not BASH, reason="sin bash")
@@ -198,9 +222,9 @@ def test_segunda_con_alguien_bajo_o_sin_saberlo_busca(tmp_path, bajo, falla):
 
 @pytest.mark.skipif(not BASH, reason="sin bash")
 @pytest.mark.parametrize("decision", [
-    ["ejecutar=true", "enfoque=completo", "segunda=false"],     # la primera o lo pedido a mano: no consulta
-    ["ejecutar=true", "enfoque=faltantes", "segunda=false"],    # «Buscar ahora» con faltantes: como siempre
-    ["ejecutar=false", "enfoque=faltantes", "segunda=true"],    # una segunda que ya no toca: no consulta
+    ["ejecutar=true", "enfoque=completo", "consultar_meta=false"],    # la primera o lo pedido a mano
+    ["ejecutar=true", "enfoque=faltantes", "consultar_meta=false"],   # «Buscar ahora» con faltantes: como siempre
+    ["ejecutar=false", "enfoque=faltantes", "consultar_meta=false"],  # una segunda que ya no toca
 ])
 def test_lo_demas_no_consulta_supabase(tmp_path, decision):
     salidas, llamadas = _decidir(tmp_path, decision, "bajo_meta=0")

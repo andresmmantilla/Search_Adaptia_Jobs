@@ -139,17 +139,17 @@ jobs:
           # `pasada=segunda`: la Bodega vuelve a decidir con la regla de la segunda (completa el mismo lote del día).
           # P-18.2: tras una búsqueda en rojo, el reintento va con `pasada=reintento` y, si es seguro volver atrás,
           # la Bodega entera (flujo y código) corre con la última versión buena: `--ref ultima-buena`.
-          # P-21.15: la segunda va con `enfoque=faltantes` (solo para quienes siguen bajo su meta; si nadie lo está, la
-          # Bodega no busca). La primera y el reintento, sin `enfoque`: la completa de siempre.
+          # P-21.15: la segunda va además con `enfoque=faltantes` (solo para quienes siguen bajo su meta; si nadie lo
+          # está, la Bodega no busca). Así también la versión buena (`ultima-buena`, que acepta `enfoque` desde v45:
+          # solo la mueve una búsqueda completa de la rama principal) la hace enfocada. La primera y el reintento,
+          # sin `enfoque`, como siempre (completa).
           pasada=manual
-          enfoque=()
-          if [ "$SEGUNDA" = "true" ]; then pasada=segunda; enfoque=(-f enfoque="$ENFOQUE"); fi
-          if [ "$REINTENTO" = "true" ]; then pasada=reintento; enfoque=(); fi
+          extra=""
+          if [ "$SEGUNDA" = "true" ]; then pasada=segunda; extra="enfoque=$ENFOQUE"; fi
+          if [ "$REINTENTO" = "true" ]; then pasada=reintento; extra=""; fi
           ref="$RAMA"
           if [ "$ANTERIOR" = "true" ]; then ref=ultima-buena; fi
-          pedir() { gh workflow run bodega.yml --ref "$ref" -f modo=diario -f prueba=false -f pasada="$pasada" "$@"; }
-          # Si la versión anterior no aceptara el `enfoque`, se pide como antes (completa) en vez de no pedirla.
-          if ! pedir "${enfoque[@]}" && ! { [ "$ANTERIOR" = "true" ] && [ ${#enfoque[@]} -gt 0 ] && pedir; }; then
+          if ! gh workflow run bodega.yml --ref "$ref" -f modo=diario -f prueba=false -f pasada="$pasada" ${extra:+-f "$extra"}; then
             echo "::warning::No se pudo pedir la búsqueda diaria (¿el flujo «Bodega nocturna» está desactivado?)."
             echo "fallo=true" >> "$GITHUB_OUTPUT"
           fi

@@ -145,17 +145,27 @@ def pasada_de(horario, pasada=""):
     raise ValueError(f"Pasada desconocida en buscador/arranque.py: {pasada!r}")
 
 
+SEGUNDAS = frozenset({"segunda", "segunda-respaldo"})
+
+
+def registro_al_dia(dia):
+    """P-21.15: ¿la entrega de hoy quedó confirmada en Supabase, sin pendientes? Solo entonces una segunda pasada en la
+    que nadie sigue bajo su meta puede no trabajar: si no, corre igual, porque también reintenta lo pendiente."""
+    return (isinstance(dia, dict) and bool(dia.get("registro_confirmado"))
+            and not dia.get("pendientes_supabase"))
+
+
 def es_segunda(horario, pasada=""):
-    return pasada_de(horario, pasada).startswith("segunda")
+    return pasada_de(horario, pasada) in SEGUNDAS
 
 
 def enfoque_de(horario, pasada="", pedido=""):
-    """P-21.15: el enfoque con que corre esta Bodega. Lo pedido (el input `enfoque`, que solo existe al pedirla a mano
-    o desde el Reloj) manda; en un horario (sin inputs) la segunda pasada va enfocada en quienes siguen bajo su meta y
-    las demás, completas."""
-    if pedido:
-        return pedido
-    return ENFOQUE_SEGUNDA if es_segunda(horario, pasada) else ENFOQUE_COMPLETO
+    """P-21.15: el enfoque con que corre esta Bodega. La segunda pasada (horario de las 8:30/9:30 o `pasada=segunda`)
+    va SIEMPRE enfocada en quienes siguen bajo su meta, aunque llegue `enfoque=completo` (el valor por defecto del
+    input). Las demás, con lo pedido (`completo` en un horario, sin inputs)."""
+    if es_segunda(horario, pasada):
+        return ENFOQUE_SEGUNDA
+    return pedido or ENFOQUE_COMPLETO
 
 
 def hace_falta_pasada(dia, horario, pasada="", ahora=None, corridas=None, rama=""):
@@ -750,7 +760,7 @@ def _reloj(carpeta, yo, rama, dia, ahora):
                           ("falta_temporizador", falta)):
         print(f"{nombre}={_si(valor)}")
     # P-21.15: la segunda pasada se pide enfocada en quienes siguen bajo su meta; el reintento, como siempre (completo).
-    print(f"enfoque={ENFOQUE_SEGUNDA if segunda else ENFOQUE_COMPLETO}")
+    print(f"enfoque={ENFOQUE_SEGUNDA if segunda else ENFOQUE_COMPLETO}")  # lo que pide «Pedir la búsqueda diaria»
 
 
 def main(argv=None, ahora=None, habilitar=None):
@@ -779,7 +789,8 @@ def main(argv=None, ahora=None, habilitar=None):
     ap.add_argument("--marcar", default="", help="Con --repo-vivo: datos/caducidades.yaml, para poner la marca")
     ap.add_argument("--rama", default="", help="Rama principal (con --vigia, --avisos y el reloj; vacía = no lanza)")
     ap.add_argument("--enfoque", default=None, help="P-21.15, con --horario: el input `enfoque` de bodega.yml (vacío "
-                    "en un horario). Imprime además enfoque=… (`enfoque_de`) y segunda=true/false")
+                    "en un horario). Imprime además enfoque=… (`enfoque_de`) y consultar_meta=true/false (una segunda que trabaja: "
+                    "bodega.yml mira si alguien sigue bajo su meta)")
     ap.add_argument("--corridas", default="", help="Con --horario: JSON de gh run list de bodega.yml (P-18.2: un "
                     "horario no trabaja si hoy ya terminó una en rojo; sin el archivo, como antes)")
     ap.add_argument("--yo", default="", help="Con --reloj: el número de esta corrida (GITHUB_RUN_ID)")
@@ -836,10 +847,11 @@ def main(argv=None, ahora=None, habilitar=None):
         print(f"lanzar={_si(lanzar)}")
         return
     corridas = _leer_json(args.corridas) if args.corridas else None
-    print(f"ejecutar={_si(hace_falta_pasada(dia, args.horario, args.pasada, ahora, corridas, args.rama))}")
+    ejecutar = hace_falta_pasada(dia, args.horario, args.pasada, ahora, corridas, args.rama)
+    print(f"ejecutar={_si(ejecutar)}")
     if args.enfoque is not None:  # P-21.15
         print(f"enfoque={enfoque_de(args.horario, args.pasada, args.enfoque)}")
-        print(f"segunda={_si(es_segunda(args.horario, args.pasada))}")
+        print(f"consultar_meta={_si(ejecutar and es_segunda(args.horario, args.pasada) and registro_al_dia(dia))}")
 
 
 if __name__ == "__main__":

@@ -207,7 +207,7 @@ def test_el_flujo_del_reloj_espera_en_su_entorno_y_solo_puede_pedir_flujos():
     assert orden.index("Pedir el siguiente relevo") < orden.index("Pedir la búsqueda diaria")  # primero la cadena
     diaria = pasos["Pedir la búsqueda diaria"]["run"]
     assert "bodega.yml" in diaria and "prueba=false" in diaria
-    assert "enfoque=()" in diaria  # P-21.15: la primera y el reintento, la completa de siempre
+    assert '${extra:+-f "$extra"}' in diaria  # P-21.15: solo la segunda lleva `enfoque`
     captura = pasos["Pedir la captura horaria"]
     # A mano su valor por defecto es de prueba; `reloj=true` hace que cuente como la programada.
     assert "incremental.yml" in captura["run"] and "prueba=false" in captura["run"] and "reloj=true" in captura["run"]
