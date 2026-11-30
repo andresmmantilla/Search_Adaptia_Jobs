@@ -91,6 +91,8 @@ A_FUTURO = re.compile(r"\b(banco de (?:talento|talentos|candidatos|hojas de vida
 # es el texto de LinkedIn al compartir una oferta («Apply now» ya contaba).
 ACCION = re.compile(r"\b(apply|aplica|aplicar|postula|postulate|postularse|postular|solicita|solicitar|envia|enviame|"
                     r"envianos|send|dm|"
+                    # P-21.8: voseo («Mandá tu CV», «Escribime»; sin tildes al normalizar)
+                    r"manda|mandame|mandanos|escribi|escribime|escribinos|contactanos|"
                     r"mensaje|message|escribe|escribeme|escribenos|contacta|contactame|contact me|reach out|inbox|"
                     r"comenta|comment|interesad[oa]s?|interested|link|enlace|correo|email|e-mail|whatsapp)\b")
 CORREO = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
@@ -193,7 +195,7 @@ def remoto_sin_region(t, texto=""):
     está la empresa no dicen a quién contrata en remoto, así que para él no se deduce nada. Ante cualquier duda, no."""
     afirmado = any(not paises._NO_REMOTO.search(t[max(0, m.start() - 25):m.start()]) for m in paises._REMOTO.finditer(t))
     return (afirmado and not _OFICINA.search(t) and not _REGION.search(t) and not paises._RESTRINGE.search(t)
-            and not paises.paises_en_texto(t) and not pais_por_senales(t, texto, remoto=True)
+            and not paises.paises_en_texto(t, libre=True) and not pais_por_senales(t, texto, remoto=True)
             and not _SENAL_INDIA.search(t))
 
 
@@ -438,6 +440,45 @@ _EXPLORA = re.compile(r"\bhiring (?:\w+ ){0,3}(explore) (?:\w+ ){0,3}(?:opportun
                       r"vacancies)\b")
 
 
+# P-21.8: un post con varias vacantes («🎨 UX/UI Designer: … 📍 LatAm 100% remoto» / «🏢 Coordinador/a de Bodega: …
+# 📍 Ciudad de México, presencial») tiene un lugar por vacante. La cabecera de cada una es una línea corta que nombra
+# un oficio. Medido el 30 nov: el filtro juntaba los lugares de todas y la de UX quedaba «no admite postular desde su
+# país» para quien vive en Colombia.
+_CABECERA = re.compile(r"^.{0,30}\b(?:designer|developer|engineer|manager|specialist|analyst|coordinator|associate|"
+                       r"assistant|representative|lead|scientist|writer|recruiter|tester|consultant|"
+                       r"disenador|desarrollador|ingenier[oa]|analista|especialista|coordinador|gerente|asistente|"
+                       r"ejecutiv[oa]|lider|consultor|reclutador|programador)\b.{0,30}$")
+
+
+def _tiene_lugar(t):
+    """¿El texto normalizado dice dónde o cómo se trabaja (país, región, remoto u oficina)?"""
+    return bool(paises._paises_nombrados(t) or paises.paises_en_texto(t, libre=True) or region_latam(t)
+                or paises._REMOTO.search(t) or _OFICINA.search(t))
+
+
+def lugar_del_bloque(texto, donde):
+    """P-21.8: en un post con dos vacantes o más, cada una con su lugar, el texto normalizado del bloque de la vacante
+    cuyo cargo empieza en `donde` (posición en `texto_por_lineas`); '' si el post no es así (se usa el post entero).
+    Un bloque va de una cabecera (línea corta con un oficio) a la siguiente. Solo si al menos dos bloques dicen su lugar
+    y el del cargo también: ante la duda, el post entero."""
+    if donde < 0:
+        return ""
+    t = texto_por_lineas(texto)
+    inicios, pos = [], 0
+    for linea in t.split("\n"):
+        if _CABECERA.match(linea) and not _tiene_lugar(linea):
+            inicios.append(pos)
+        pos += len(linea) + 1
+    if len(inicios) < 2:
+        return ""
+    cortes = [*inicios, len(t) + 1]
+    bloques = [t[a:b - 1] for a, b in zip(cortes, cortes[1:])]
+    propio = next((b for a, b in zip(inicios, bloques) if a <= donde < a + len(b) + 1), "")
+    if not propio or not _tiene_lugar(propio) or sum(1 for b in bloques if _tiene_lugar(b)) < 2:
+        return ""
+    return propio
+
+
 def contacto_de(item, texto):
     """Cómo escribirle a quien publicó: su perfil de LinkedIn (persona o empresa) y un correo si el post lo da."""
     perfil = str(_campo(item, "author.linkedinUrl", "author.url", "authorProfileUrl", "author.profileUrl")).split("?")[0]
@@ -478,21 +519,25 @@ def a_vacante(item, familias_validas, hoy=None, max_dias=30, empresas_pais=None)
     empresa = empresa_de(item) or empresa_en_texto(texto)
     if not empresa:
         return None, "sin empresa"
-    nombrados = paises._paises_nombrados(t)
-    remoto = bool(paises._REMOTO.search(t) or paises._REMOTO_DESC.search(t))
+    tl = lugar_del_bloque(texto, donde) or t  # P-21.8: en un post con varias vacantes, el lugar de la del cargo
+    nombrados = paises._paises_nombrados(tl)
+    remoto = bool(paises._REMOTO.search(tl) or paises._REMOTO_DESC.search(tl))
     deducida, sin_confirmar, region = "", False, ""
-    if not nombrados:
+    if not nombrados and region_latam(tl):
+        # P-20.1: «remoto Latam», «para todo Latam». P-21.8: antes que la tabla mundial, para que una palabra suelta
+        # que también es región de otro país no tape «en Latam».
+        region = REGION_LATAM
+    elif not nombrados:
         # Contrato v28 y P-16.2: un país de fuera nombrado («New York», «remote (USA)») es una ubicación, no una duda;
-        # P-20.1: también India o EE. UU. dichos sin el país («12 LPA», «Pune», «W2», «US remote»).
-        nombrados = sorted(paises.paises_en_texto(t)) or pais_por_senales(t, texto, remoto)
-    if not nombrados and region_latam(t):
-        region = REGION_LATAM  # P-20.1: «remoto Latam», «para todo Latam»
-    elif not nombrados and not remoto:
+        # P-20.1: también India o EE. UU. dichos sin el país («12 LPA», «Pune», «W2», «US remote»). P-21.8: como
+        # texto libre («como», «marcas», «montaña»… no son Italia ni EE. UU. si no nombra el país).
+        nombrados = sorted(paises.paises_en_texto(tl, libre=True)) or pais_por_senales(tl, texto, remoto)
+    if not region and not nombrados and not remoto:
         # Contrato v28: si no nombra ninguno, se buscan pistas antes de rendirse.
         nombrados, deducida = pistas_ubicacion(texto, item, empresa, empresas_pais)
         sin_confirmar = not nombrados
-    elif not nombrados:
-        sin_confirmar = remoto_sin_region(t, texto)
+    elif not region and not nombrados:
+        sin_confirmar = remoto_sin_region(tl, texto)
     oferta_adjunta = oferta_adjunta_de(item)
     if not ACCION.search(t) and not re.search(r"https?://", texto) and not oferta_adjunta:
         return None, "no pide postular ni escribir"
@@ -687,6 +732,17 @@ def consulta_post(termino, idioma="en", remoto=False):
     if remoto is True:
         remoto = next(iter(REMOTO_POST.get(idioma, ())), False)
     return f"{salida} {remoto}" if remoto else salida
+
+
+# P-21.8: oficio + región para quien vive en LATAM y acepta remoto (medido el 30 nov: «"UX designer" latam» trajo 3
+# ofertas útiles de 5 posts en una semana; la consulta del cargo sin modalidad, 1 de cada 17). Texto fijo + el término
+# del cargo: nada de la persona.
+CONTRATA_REGION_ES = "(vacante OR buscamos OR busca OR oportunidad)"
+
+
+def consulta_oficio_latam(termino):
+    """`(vacante OR buscamos OR busca OR oportunidad) "<término>" latam`."""
+    return f'{CONTRATA_REGION_ES} "{termino}" latam'
 
 
 # Lectura acotada compartida con la ficha del panel (contrato v29): mismos límites que en el contrato v28.

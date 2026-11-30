@@ -510,6 +510,20 @@ puede comprobar (v50). Presupuestos en `datos/config.yaml`.
   evento que abre el post y el que invita a inscribirse (inscríbete, regístrate, cupos, gratis, únete a nuestro…).
   (3) La empresa también sale de «En <Empresa> te estamos buscando» y de «team at <Empresa>!» (nunca una ciudad, un
   área ni un mes). Sin IA, sin consultas ni gasto nuevos.
+- **Falsos lugares y oficio + región (P-21.8, 30 nov, medido con 879 posts reales):** (1) en **texto libre** (el post,
+  y en las fichas las frases de residencia y contratación de la descripción) las regiones de la tabla mundial que
+  también son palabras comunes o nombres («como», «marcas», «latina», «montana» de «montaña», «palermo», «reading»,
+  «kent», «georgia», «mayo», «laguna», «guarda», «sale», «victoria»…; `paises.AMBIGUOS_TEXTO_LIBRE`) solo cuentan si
+  el mismo texto nombra además su país («Como, Italia»); en un campo de ubicación siguen contando siempre. «Como» →
+  Italia salía en 1 de cada 4 posts sin país de LATAM. (2) En un post, la región LATAM («remoto Latam», «en Latam») se
+  mira **antes** que los países de fuera. (3) En un post con dos vacantes o más, cada una con su lugar (cabecera corta
+  con un oficio por vacante), el lugar es el del bloque del cargo; ante la duda, el post entero. (4) El voseo («Mandá
+  tu CV», «Escribime») cuenta como pedir postular. (5) «Líder de UX/UI» y «UX & Product Designer» son similares de
+  Diseño de producto en el mapa. (6) **Consultas de cargo:** en español, quien vive en LATAM y acepta remoto busca sus
+  dos términos fijos como `(vacante OR buscamos OR busca OR oportunidad) "<término>" latam` en lugar de sin modalidad
+  (el que rota sigue sin modalidad y, si acepta oficina, también el primero): reemplaza, no suma; mismo ritmo (0,61) y
+  los reclutadores siguen primero (P-21.4). La consulta lleva solo el término del cargo y la región, nunca su país.
+  (7) El registro de reclutadores acepta la página de una empresa como la trae el actor (`/company/<id>/posts`).
 - **Medición de Apify** (8.2): por corrida (`apify` en el reporte) y acumulada en el mes (`trabajo/apify_medicion.json`),
   solo cifras: USD reservados y reportados por Apify, avisos traídos, vacantes de la selección que **solo** trajo
   Apify, las que llegaron a un cliente («útiles»), perfiles que llegan a 5 gracias a ellas y USD por vacante útil. En

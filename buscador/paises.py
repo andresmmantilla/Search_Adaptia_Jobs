@@ -976,7 +976,7 @@ def _sin_requisito_de_lugar(r, franja, titulo, ubicacion, descripcion):
 def _nombra_lugar(x):
     """Un país o una región en el texto normalizado."""
     d = datos()
-    return bool(paises_en_texto(x) or _EEUU_O_UK.search(x) or _nombra(x, d["toda_latam"] + d["toda_europa"])
+    return bool(paises_en_texto(x, libre=True) or _EEUU_O_UK.search(x) or _nombra(x, d["toda_latam"] + d["toda_europa"])
                 or subregiones(x, d))
 
 
@@ -1086,13 +1086,31 @@ def paises_por_nombre_entero(texto):
     return {m["pais_de"][h.group(1)] for h in m["patron_paises"].finditer(texto)}
 
 
-def paises_en_texto(texto):
+# P-21.8: regiones de la tabla mundial que también son palabras comunes del español o del inglés («como» → Como,
+# Italia; «marcas» → Marcas; «montaña» → Montana; «mayo», «laguna», «guarda», «sale»…) o nombres de persona
+# («Victoria», «Georgia», «Kent»). Medido en 521 posts sin país de LATAM: «como» salía en 123 (24 %) y los dejaba
+# «en otro país», incluso tapando «en Latam». En texto libre (posts, descripciones) solo cuentan si el mismo texto
+# nombra también su país («Como, Italia», «Reading, UK», «Atlanta, Georgia, USA»). En una ubicación (un campo de lugar)
+# siguen contando siempre.
+AMBIGUOS_TEXTO_LIBRE = frozenset({
+    "como", "marcas", "latina", "montana", "palermo", "reading", "kent", "georgia", "mayo", "guarda", "jura",
+    "laguna", "alba", "abra", "sale", "victoria", "aurora", "isabela", "antique", "bury", "clare", "la union"})
+
+
+def paises_en_texto(texto, libre=False):
     """ISO2 de los países (de cualquier parte) que nombra un texto normalizado. La frase más larga gana («New Mexico»
-    es EE. UU., no México)."""
+    es EE. UU., no México). `libre` (P-21.8): el texto es libre (un post, una descripción), no una ubicación: las
+    palabras comunes que también son regiones (`AMBIGUOS_TEXTO_LIBRE`) solo cuentan si el texto nombra además su país."""
     m = mundo()
     if not texto or m["patron"] is None:
         return set()
-    return {c for hallado in m["patron"].finditer(texto) for c in m["por_nombre"][hallado.group(1)]}
+    hallados = [h.group(1) for h in m["patron"].finditer(texto)]
+    if not libre:
+        return {c for h in hallados for c in m["por_nombre"][h]}
+    seguros = {c for h in hallados if h not in AMBIGUOS_TEXTO_LIBRE for c in m["por_nombre"][h]}
+    # «Georgia» es país y estado de EE. UU.: en texto libre cuenta solo por el país que el texto nombra aparte.
+    return seguros | {c for h in hallados if h in AMBIGUOS_TEXTO_LIBRE
+                      for c in m["por_nombre"][h] | m["homonimos"].get(h, set()) if c in seguros}
 
 
 # Contrato v38: siglas de provincias de Canadá y estados de Australia tras la ciudad («Toronto, ON», «Sydney NSW»).
@@ -1199,7 +1217,7 @@ def alcance(titulo, ubicacion, descripcion=""):
         ([remoto_en.group(1)] if remoto_en else [])
     restriccion = set()  # contrato v49: los países de las frases de residencia, aparte de los de la ubicación
     for frase in frases:
-        restriccion |= paises_en_texto(frase)
+        restriccion |= paises_en_texto(frase, libre=True)  # P-21.8: frase de la descripción
         if re.match(r"(us|usa|u s)\b", frase):
             restriccion.add("US")
         if re.match(r"uk\b", frase):
@@ -1341,7 +1359,7 @@ def _elegibles(titulo, ubicacion, descripcion="", remoto=None):
                  "restricción explícita de residencia" if permitidos else "remoto fuera de LATAM y España")
     contratacion = _contratacion_remota(desc)
     alcance_contratacion = interpretar(contratacion) if contratacion else None
-    if contratacion and alcance_contratacion is None and paises_en_texto(contratacion) - set(todos):
+    if contratacion and alcance_contratacion is None and paises_en_texto(contratacion, libre=True) - set(todos):
         alcance_contratacion = []  # «work from anywhere in India»: solo nombra un país de fuera
     if alcance_contratacion is not None:  # None: nombra un lugar que no se reconoce; deciden las reglas de abajo
         return r(alcance_contratacion, "alta", "contratación remota explícita")

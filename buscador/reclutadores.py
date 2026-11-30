@@ -46,14 +46,16 @@ DIAS_VENTANA = 30       # contadores, baja de un seguido y borrado de un candida
 DIAS_DOS_OFERTAS = 14   # 2 ofertas válidas en 14 días = alta
 DIAS_BORRADO = 90
 MAX_ETIQUETAS = 10      # familias, idiomas y regiones por autor (como en SQL 025)
-_PERFIL = re.compile(r"^/(in|company)/([^/?#\s]{1,200})/?$")
+# P-21.8: el actor de posts trae la página de una empresa como «/company/<id>/posts» (medido el 30 nov: todas las
+# empresas que publicaron); sin aceptar esa subpágina, ninguna empresa entraba al registro.
+_PERFIL = re.compile(r"^/(in|company)/([^/?#\s]{1,200})/?$|^/(company)/([^/?#\s]{1,200})/posts/?$")
 OMITIDA_SIN_CUPO = "sin cupo hoy: el ritmo diario de Apify ya está reservado"
 OMITIDA_YA_HOY = "el seguimiento de hoy ya corrió"
 
 
 def enlace_autor(item):
     """(enlace canónico, tipo) del autor de un post, o ('', '') si no es un perfil (`/in/`) o una página de empresa
-    (`/company/`) de LinkedIn. Sin parámetros ni subpáginas; el identificador se conserva tal cual (puede ser un id
+    (`/company/`) de LinkedIn. Sin parámetros ni subpáginas (salvo `/posts` de una empresa, P-21.8); el identificador se conserva tal cual (puede ser un id
     que distingue mayúsculas)."""
     url = str(publicaciones_apify._campo(item or {}, "author.linkedinUrl", "author.url", "authorProfileUrl",
                                          "author.profileUrl")).strip()
@@ -65,7 +67,8 @@ def enlace_autor(item):
     m = _PERFIL.match(partes.path or "")
     if partes.scheme not in ("http", "https") or not (h == "linkedin.com" or h.endswith(".linkedin.com")) or not m:
         return "", ""
-    return f"https://www.linkedin.com/{m[1]}/{m[2]}/", "empresa" if m[1] == "company" else "persona"
+    tipo, ident = (m[1], m[2]) if m[1] else (m[3], m[4])
+    return f"https://www.linkedin.com/{tipo}/{ident}/", "empresa" if tipo == "company" else "persona"
 
 
 def _unir(nuevos, viejos, maximo=MAX_ETIQUETAS):

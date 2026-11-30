@@ -108,7 +108,9 @@ def test_el_idioma_del_perfil_decide_las_palabras_de_la_consulta(cfg):
     for p in cfg["perfiles"]:
         p["idiomas"] = ["es"]
     solo_es, _ = _consultas(cfg)
-    assert all(q.startswith(pa.CONTRATA_POST["es"]) and not q.endswith(REMOTO_ES) for q in solo_es)
+    # P-21.8: quien vive en LATAM y acepta remoto busca sus términos fijos con «latam» (oficio + región).
+    assert all(q.startswith((pa.CONTRATA_POST["es"], pa.CONTRATA_REGION_ES)) and not q.endswith(REMOTO_ES)
+               for q in solo_es)
     assert any('"Product Designer"' in q for q in solo_es)  # en español también con el título en inglés
     for p in cfg["perfiles"]:
         p["idiomas"] = ["en"]
