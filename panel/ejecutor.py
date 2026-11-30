@@ -126,7 +126,7 @@ def fuentes_en(pais):
     if pais in tecnoempleo.PAISES:
         salida.append("Tecnoempleo")
     if pais in jobint.SITIOS:
-        salida.append(jobint.SITIOS[pais][2])  # Bumeran, Laborum, Multitrabajos o Konzerta
+        salida += [nombre for _, _, nombre in jobint.SITIOS[pais]]  # Bumeran (y ZonaJobs en AR), Laborum, Multitrabajos…
     salida += [nombre for nombre, s in sitemaps_empleo.SITIOS.items() if pais in s["sitemaps"]]
     return salida
 

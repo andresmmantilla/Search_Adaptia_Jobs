@@ -492,6 +492,22 @@ una prueba **con vuelta atrás**: si LinkedIn bloquea más, se devuelve.
   robots.txt de ese sistema sigue sin prohibir esas páginas. **Si el robots.txt lo prohíbe o aparece un desafío
   anti-bot, ese sistema se deja de leer** (no se intenta saltar el bloqueo).
 
+<a id="barridos-remotos"></a>
+### Barridos remotos (Bumeran, ZonaJobs, Computrabajo) traen cero o fallan
+
+- **Qué es:** desde la P-21.21, antes de buscar por cargo, Bumeran y sus hermanos (también ZonaJobs en Argentina) y
+  Computrabajo leen la lista de **todas** las vacantes remotas del país (sin palabra clave) y se quedan con las de los
+  cargos buscados. Solo se hace en los países donde alguien acepta remoto.
+- **Cómo se reconoce:** en la salud privada de la Bodega (`salud_bodega.json` del operador) → «Bumeran y portales
+  hermanos» o «Computrabajo» → `barrido_remoto`: `fallidas` igual a `peticiones` (o `paginas`) varias noches, o
+  `avisos` en 0 cuando antes había decenas. `del_cargo` en 0 con `avisos` altos no es avería: ese día no hubo remotas
+  de los cargos buscados.
+- **¿Afecta al cliente?** Poco: son unas pocas remotas al día por país; las búsquedas por cargo siguen igual y un fallo
+  del barrido no deja al portal en descanso.
+- **El paso:** si pasa 3 noches o más, [llama a un desarrollador](#llamar-desarrollador): debe mirar si cambió la API
+  (`/api/avisos/searchV2` con `query` vacía) o la página `/empleos-en-remoto`, y si el robots.txt sigue permitiéndolo.
+  **Si el robots.txt lo prohíbe o aparece un desafío anti-bot, el barrido se apaga** (no se intenta saltar).
+
 ### Trabajando.com o Tecoloco dejan de traer vacantes
 
 - **Qué es:** dos portales donde se postula en el mismo sitio (P-21.22): Trabajando.com (Chile) y Tecoloco (El

@@ -1,10 +1,17 @@
 """Computrabajo: portal donde se postula en el mismo sitio, en 17 países de la región. Sin sesión ni cookies.
 
-Se leen solo rutas permitidas por su robots.txt: la búsqueda `/trabajo-de-<cargo>` (con `?p=` para paginar, sin los
-filtros que bloquea), su variante remota `/trabajo-de-<cargo>-en-remoto` (P-17.1: es un camino, no un filtro) y la ficha
-`/ofertas-de-trabajo/...`. La publicación sale de `datePosted` (schema.org) de la ficha;
+Se leen solo rutas permitidas por su robots.txt: la búsqueda `/trabajo-de-<cargo>` (con `?p=` para paginar), su variante
+remota `/trabajo-de-<cargo>-en-remoto` (P-17.1: es un camino, no un filtro), el listado remoto del día
+`/empleos-en-remoto?pubdate=1` (P-21.21) y la ficha `/ofertas-de-trabajo/...`. El robots.txt (igual en los 18 países,
+revisado el 30 nov) prohíbe los filtros (`pubdate=`, `sal=`, `cont=`…) solo dentro de `/ofertas-de-trabajo/*`: no en las
+búsquedas ni en los listados. La publicación sale de `datePosted` (schema.org) de la ficha;
 el texto visible suele ser la fecha de actualización («(actualizada)») y esa nunca se toma como publicación.
 Como LinkedIn, rota las combinaciones (familia, país) y cada corrida toma las que hace más tiempo no se revisan.
+
+P-21.21: barrido remoto sin palabra clave. Antes de las búsquedas por cargo, en cada país donde alguien acepta remoto se
+lee el listado de remotas publicadas en las últimas 24 h (`/empleos-en-remoto?pubdate=1`; CO ≈ 25, MX ≈ 16: 1 o 2
+páginas) y se quedan solo los avisos cuyo título es de un cargo buscado (su ficha se lee como la de cualquier otro).
+Gasta del mismo tope de páginas, como mucho un tercio.
 """
 import html
 import re
@@ -106,6 +113,7 @@ def modalidad(texto):
 
 
 REMOTO = ":REMOTO"
+BARRIDO_PAGINAS = 5  # P-21.21: páginas del listado remoto del día por país, como máximo (20 avisos cada una)
 
 
 def _remoto_en(lugares):
@@ -171,9 +179,18 @@ def vencidas_primero(todas, estado, hoy, dias=DIAS_SIN_BUSCAR):
     return vencidas + [c for c in todas if id(c) not in ids]
 
 
+def paises_remotos(mapa, nombres):
+    """P-21.21: países de Computrabajo donde alguien de algún cargo acepta remoto (los del barrido remoto)."""
+    salida = set()
+    for f in mapa:
+        salida |= (_remoto_en(f.get("lugares")) | _remoto_en(f.get("lugares_es"))) & set(f.get("paises_objetivo", nombres))
+    return [c for c in SITIOS if c in salida]
+
+
 def buscar(cliente, mapa, paises_activos, estado, presupuesto, hoy=None, max_fichas=120, reloj=time.monotonic,
-           limite_segundos=None, prioritarias=(), max_paginas=2, desfase_terminos=0):
-    """Recorre (familia, país) menos recientes hasta gastar el presupuesto de páginas y lee las fichas.
+           limite_segundos=None, prioritarias=(), max_paginas=2, desfase_terminos=0, barrido_paginas=BARRIDO_PAGINAS):
+    """Recorre (familia, país) menos recientes hasta gastar el presupuesto de páginas y lee las fichas. Antes, el
+    barrido remoto del día en los países donde alguien acepta remoto (P-21.21).
     `paises_activos`: [(código, nombre)]. Devuelve (vacantes crudas, estadísticas)."""
     hoy = hoy or datetime.now(timezone.utc).date().isoformat()
     inicio = reloj()
@@ -183,6 +200,44 @@ def buscar(cliente, mapa, paises_activos, estado, presupuesto, hoy=None, max_fic
     avisos, vistos = [], set()
     hechas = fallidas = seguidas = 0
     busquedas_remoto = avisos_remoto = 0
+    es_del_cargo = cobertura.titulos_del_cargo(mapa)  # v50: también en una búsqueda profunda fuera del mapa
+    # P-21.21: barrido remoto sin palabra clave, como mucho un tercio del tope de páginas.
+    barrido = {"paises": 0, "paginas": 0, "avisos": 0, "del_cargo": 0, "fallidas": 0}
+    tope_barrido = presupuesto // 3 if barrido_paginas > 0 else 0
+    familia_de = es_del_cargo.familia_de  # el aviso entra a las fichas como si lo hubiera traído su cargo
+    # P-21.22: en la pasada enfocada, primero el país de la persona más grave.
+    for codigo in cobertura.por_gravedad(paises_remotos(mapa, nombres)) if tope_barrido else []:
+        if barrido["paginas"] >= tope_barrido or seguidas >= 4 or \
+                (limite_segundos is not None and reloj() - inicio >= limite_segundos):
+            break
+        barrido["paises"] += 1
+        sitio = SITIOS[codigo]
+        for pagina in range(1, barrido_paginas + 1):
+            if barrido["paginas"] >= tope_barrido or (limite_segundos is not None and reloj() - inicio >= limite_segundos):
+                break
+            r = cliente.get(f"https://{sitio}.computrabajo.com/empleos-en-remoto?pubdate=1" + (f"&p={pagina}" if pagina > 1 else ""))
+            hechas += 1
+            busquedas_remoto += 1
+            barrido["paginas"] += 1
+            if r is None or r.status_code != 200:
+                fallidas += 1
+                barrido["fallidas"] += 1
+                seguidas += 1 if r is None or r.status_code in BLOQUEO or r.status_code >= 500 else 0
+                break
+            seguidas = 0
+            filas = tarjetas(r.text, sitio)
+            barrido["avisos"] += len(filas)
+            for f in filas:
+                familia = familia_de(f["titulo"]) if f["id"] not in vistos else None
+                if familia:  # solo lo de un cargo buscado; lo demás ni se guarda (se descartaría «sin familia»)
+                    vistos.add(f["id"])
+                    avisos_remoto += 1
+                    barrido["del_cargo"] += 1
+                    avisos.append(dict(f, pais=codigo, familia=familia))
+            if len(filas) < POR_PAGINA:
+                break
+    # Un bloqueo del listado remoto no corta las búsquedas por cargo ni las fichas: son otras rutas.
+    seguidas = 0
     for familia, consultas, lugar, _ in todas:
         codigo = lugar.split(":")[0]
         if hechas >= presupuesto or seguidas >= 4 or (limite_segundos is not None and reloj() - inicio >= limite_segundos):
@@ -226,7 +281,6 @@ def buscar(cliente, mapa, paises_activos, estado, presupuesto, hoy=None, max_fic
     # Contrato v49: solo se lee la ficha de un aviso cuyo título es de un cargo buscado (los demás se descartan después
     # por «sin familia» y gastaban las fichas: el 25 nov quedaron 554 de 739 avisos guardados sin descripción), y
     # primero las de cargos con personas cortas en ese país.
-    es_del_cargo = cobertura.titulos_del_cargo(mapa)  # v50: también en una búsqueda profunda fuera del mapa
     del_cargo = {a["id"] for a in avisos if es_del_cargo(a["titulo"], a["familia"])}
     avisos.sort(key=lambda a: a["familia"] not in prioritarias)
     avisos.sort(key=lambda a: not cobertura.va_primero(a["familia"], a["pais"]))  # estable
@@ -250,9 +304,12 @@ def buscar(cliente, mapa, paises_activos, estado, presupuesto, hoy=None, max_fic
                        "ubicacion": ", ".join(x for x in (a["ciudad"], nombres.get(a["pais"], a["pais"])) if x) + sufijo,
                        "descripcion": descripcion, "fecha": fecha, "enlace": a["enlace"], "enlace_directo": "",
                        "remoto": remoto, "fuente": NOMBRE})
-    return crudas, {"busquedas": hechas, "fallidas": fallidas, "avisos": len(avisos), "del_cargo": len(del_cargo),
-                    "con_descripcion": con_ficha, "cerradas": cerradas, "combinaciones_total": len(todas),
-                    "busquedas_remoto": busquedas_remoto, "avisos_remoto": avisos_remoto}
+    stats = {"busquedas": hechas, "fallidas": fallidas, "avisos": len(avisos), "del_cargo": len(del_cargo),
+             "con_descripcion": con_ficha, "cerradas": cerradas, "combinaciones_total": len(todas),
+             "busquedas_remoto": busquedas_remoto, "avisos_remoto": avisos_remoto}
+    if barrido["paises"]:
+        stats["barrido_remoto"] = barrido
+    return crudas, stats
 
 
 def completar_descripciones(cliente, previas, max_fichas, hoy=None, max_dias=30, reloj=time.monotonic,

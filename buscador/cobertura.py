@@ -71,6 +71,19 @@ def prioridades():
     return {p["perfil"]: p["prioridad"] for p in _PERSONAS if "prioridad" in p}
 
 
+def por_gravedad(claves, pais=lambda k: k):
+    """P-21.22: los barridos por país (P-21.21) en la pasada enfocada van primero donde vive o busca la persona más
+    grave (sus lugares «CO» o «REMOTO_CO»). Orden estable; fuera de ese modo o sin gravedad, igual."""
+    prio = [(p["prioridad"], p["lugares"]) for p in _PERSONAS if "prioridad" in p] if _FALTANTES else []
+    if not prio:
+        return list(claves)
+
+    def clave(k):
+        codigo = pais(k)
+        return -max((pr for pr, lugares in prio if codigo in lugares or "REMOTO_" + str(codigo) in lugares), default=-1)
+    return sorted(claves, key=clave)
+
+
 def anotar_posts(perfil, consultas, usd=0.0):
     """P-21.22: consultas de posts elegidas por esa persona y su parte estimada del crédito de Apify."""
     actual = POSTS.setdefault(str(perfil), {"consultas": 0, "usd": 0.0})
@@ -279,6 +292,24 @@ def titulos_del_cargo(mapa):
             base = normalizar.titulo_base(titulo)
             return any(normalizar.contiene_frase(base, n) for n in nombres[familia])
         return bool(familias.clasificar(titulo))
+
+    def familia_de(titulo):
+        """P-21.21: un cargo del mapa al que pertenece el título según `es_del_cargo`, o None. Si el cargo que lo
+        clasifica está en el mapa, ese; si no (clasifica en otro cargo y el mapa es del panel), el primero del mapa para
+        el que `es_del_cargo` es cierto, igual que la lectura de fichas. Clasifica el título una sola vez."""
+        clasificado = base = None
+        for fid in nombres:
+            if fid in fuera_del_mapa:
+                base = normalizar.titulo_base(titulo) if base is None else base
+                if any(normalizar.contiene_frase(base, n) for n in nombres[fid]):
+                    return fid
+            else:
+                if clasificado is None:
+                    clasificado = [c["familia"] for c in familias.clasificar(titulo)]
+                if clasificado:
+                    return next((c for c in clasificado if c in nombres and c not in fuera_del_mapa), fid)
+        return None
+    es_del_cargo.familia_de = familia_de
     return es_del_cargo
 
 

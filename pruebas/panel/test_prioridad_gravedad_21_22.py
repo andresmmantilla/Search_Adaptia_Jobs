@@ -180,3 +180,17 @@ def test_informe_por_persona_lleva_gravedad_y_esfuerzo(cfg):  # noqa: F811
     assert leve["gravedad"] == 0.3 and leve["consultas_posts"] == 0
     assert "1 en 0, primero" in ejecutor.linea_foco(informe)
     _registrar_enfocado(repo, cfg, [], {p["id"]})  # sin gravedad (llamadas anteriores) sigue funcionando
+
+
+def test_barridos_remotos_van_primero_al_pais_de_la_mas_grave():
+    claves = ["ar", "co", "mx"]
+    assert cobertura.por_gravedad(claves, str.upper) == claves  # fuera de la pasada enfocada, igual
+    cobertura.configurar_personas([
+        {"familia": "cargo:x", "perfil": "p05", "lugares": ["AR"], "peso": 1, "prioridad": 0.3},
+        {"familia": "cargo:x", "perfil": "p01", "lugares": ["REMOTO_MX"], "peso": 1, "prioridad": 1.0}])
+    cobertura.configurar_faltantes(True)
+    try:
+        assert cobertura.por_gravedad(claves, str.upper) == ["mx", "ar", "co"]  # nadie queda fuera
+    finally:
+        cobertura.configurar_personas()
+        cobertura.configurar_faltantes()

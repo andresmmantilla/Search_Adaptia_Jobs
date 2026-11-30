@@ -128,7 +128,7 @@ def seleccion_publica(seleccion):
 # Lista blanca: un texto o un desglose nuevo no se publica hasta clasificarlo aquí (las cifras pasan).
 # `ritmo_motivo` (P-20.6): uno de los dos motivos fijos de `linkedin_publico` (DEVUELTO_DURO, DEVUELTO_429) o vacío.
 TEXTOS_FUENTE = frozenset({"error", "omitida", "aviso", "modo", "ritmo_motivo"})   # mensajes fijos del código; `error`, solo su tipo
-DESGLOSES_FUENTE = frozenset({"relectura", "descartadas"})   # contadores con claves fijas del código (estados, motivos)
+DESGLOSES_FUENTE = frozenset({"relectura", "descartadas", "barrido_remoto"})  # contadores con claves fijas del código
 
 
 def _publicable(clave, valor):
