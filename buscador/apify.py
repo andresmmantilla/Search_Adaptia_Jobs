@@ -87,6 +87,13 @@ class Control:
     def bloqueado(self):
         return bloqueado(self.estado, self.mensual)
 
+    def libre_hoy(self):
+        """P-20.3: lo que todavía se puede reservar hoy: el ritmo del día menos lo ya reservado hoy, sin pasar de lo
+        que queda del mes ni del tope de esta corrida. Solo informa; la reserva la decide `reservar`."""
+        reservas = (self.estado or {}).get("reservas") or {}
+        return max(0.0, min(self.diario - float(reservas.get(self.hoy, 0) or 0),
+                            self.mensual - sum(float(v or 0) for v in reservas.values()), self.corrida - self.reservado))
+
 
 class Presupuesto(Control):
     def __init__(self, estado, hoy, mensual=5, corrida=3, guardar=None, diario=None):

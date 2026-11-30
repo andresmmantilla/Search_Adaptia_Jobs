@@ -566,6 +566,11 @@ def costo_posts(n, consultas=0):
     return round(n * USD_POR_POST + consultas * USD_POR_CONSULTA_VACIA + USD_POR_CORRIDA, 3)
 
 
+def posts_pagables(reservado):
+    """P-20.3: los posts que Apify puede cobrar como mucho con lo reservado (ninguna consulta vacía)."""
+    return max(1, int((float(reservado) - USD_POR_CORRIDA) / USD_POR_POST + 1e-9))
+
+
 def posts_que_caben(reservado, maximo, consultas=0):
     """Posts que se pueden pedir con lo reservado, sin pasar de `maximo` (al menos 1: Apify corta en lo reservado)."""
     libre = float(reservado) - USD_POR_CORRIDA - consultas * USD_POR_CONSULTA_VACIA
@@ -667,11 +672,11 @@ def buscar_posts(cliente, actor, consultas, familias_validas, hoy, maximo=30, to
     # P-16.2: `maximo` es un tope; lo que se pide es lo que cabe en lo reservado (el ritmo del día). Así el mismo
     # `posts_rescate` sirve con la cuenta gratis y con Starter, sin tocarlo. Apify nunca cobra más que `cargo`.
     maximo = posts_que_caben(cargo, maximo, len(consultas))
-    # P-20.3: se lee todo lo que Apify pudo cobrar con lo reservado (en el seguimiento, `por_consulta` por autor puede
-    # traer más que `maximo` si pocos autores salen vacíos).
+    # P-20.3: con `por_consulta` fijo (seguimiento de autores) el dataset puede traer más que `maximo` si pocos autores
+    # salen vacíos: se lee todo lo que Apify pudo cobrar con lo reservado.
     items, ejecucion = ejecutar(cliente, actor, entrada(actor, consultas, por_consulta or max(1, maximo // len(consultas)),
                                                         hoy), token,
-                                cargo, max_items=max(maximo, posts_que_caben(cargo, 10 ** 6)), build=build,
+                                cargo, max_items=posts_pagables(cargo) if por_consulta else maximo, build=build,
                                 limite_segundos=180, contar=True)
     valer = al_valer or (lambda item, cruda, post=None: None)
     if ejecucion.get("credito_agotado"):

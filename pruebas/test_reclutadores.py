@@ -2,8 +2,9 @@
 
 Sin red ni Apify de verdad: clientes y sesiones falsos, autores y empresas inventados (enlaces `-ficticio`). Se prueba:
 el enlace canónico del autor, las reglas de alta/baja/borrado y el tope, el cupo del día (cuenta gratis = 0; Starter
-= hasta 0,16, sin pasar de los topes), el actor de perfiles sin cookies, que sus posts van por el mismo filtro, que
-nada de los autores llega a las cifras públicas y la migración 025 (privada, en el respaldo y en el traspaso)."""
+= hasta 0,16, sin pasar de los topes; una vez al día), la marca «consultado hoy» guardada antes de pagar, el actor de
+perfiles sin cookies, que sus posts van por el mismo filtro, que nada de los autores llega a las cifras públicas y la
+migración 025 (privada, en el respaldo y en el traspaso)."""
 import json
 from datetime import date, timedelta
 from pathlib import Path
@@ -13,13 +14,15 @@ import yaml
 
 from buscador import apify, diagnostico_migraciones, estado_privado, medicion_apify, migraciones, reclutadores as rc, respaldo
 from buscador.fuentes import publicaciones_apify as pa
-from panel.repositorio import configuracion_demo, hoy
+from panel.repositorio import hoy
 from pruebas.panel.test_posts import BUENO, VALIDAS, ClientePosts, _post
 
 RAIZ = Path(__file__).resolve().parent.parent
 PERSONA = "https://www.linkedin.com/in/autor-ficticio-001/"
 EMPRESA = "https://www.linkedin.com/company/empresa-ficticia-sa/"
+AUTOR_POST = "https://www.linkedin.com/in/reclutadora-ejemplo/"  # el autor ficticio de `test_posts._post`
 ACTOR = "harvestapi/linkedin-profile-posts"
+CFG = yaml.safe_load((RAIZ / "datos/config.yaml").read_text(encoding="utf-8"))["apify"]
 
 
 def _dia(n):
@@ -34,8 +37,12 @@ def _fila(enlace=PERSONA, estado="seguido", ultima=0, por_dia=None, **extra):
 
 
 def _obs(ofertas=1, aptas=0, tipo="persona"):
-    return {"tipo": tipo, "ofertas": ofertas, "aptas": aptas, "familias": ["diseno-producto-ux"], "idiomas": ["es"],
-            "regiones": ["CO"]}
+    return rc.Autor(tipo, {f"post-{i}" for i in range(ofertas)}, {f"post-{i}" for i in range(aptas)},
+                    ["diseno-producto-ux"], ["es"], ["CO"])
+
+
+def _sirve(post):
+    return "Product Designer" in post["titulo"]  # la regla del panel la pone bodega (`_encaja`); aquí, una fija
 
 
 # ── Enlace del autor ───────────────────────────────────────────────────────────────────────────────────────────────
@@ -62,6 +69,7 @@ def test_alta_con_un_post_apto_o_con_dos_ofertas_en_14_dias():
     por = {f["enlace"]: f for f in escribir}
     assert por[PERSONA]["estado"] == "seguido" and por[EMPRESA]["estado"] == "candidato"
     assert por[PERSONA]["alta"] == por[PERSONA]["ultima_oferta"] == hoy() and por[PERSONA]["por_dia"] == {hoy(): [1, 1]}
+    assert set(por[PERSONA]) == set(rc.CAMPOS)
     assert cifras == {"autores_registrados": 2, "autores_seguidos": 1, "altas": 1, "bajas": 0, "borrados": 0}
     assert not borrar
     # La segunda oferta válida de la empresa, otro día dentro de los 14, la da de alta.
@@ -88,7 +96,7 @@ def test_baja_a_30_dias_y_borrado_a_90_y_candidato_a_30():
     filas = {f["enlace"]: f for f in (seguido_viejo, candidato_viejo, baja_muy_vieja, reciente)}
     escribir, borrar, cifras = rc.actualizar(filas, {}, hoy())
     por = {f["enlace"]: f for f in escribir}
-    assert borrar == {candidato_viejo["enlace"], EMPRESA}
+    assert borrar == {candidato_viejo["enlace"], EMPRESA} == {e for e, f in filas.items() if rc.vencida(f, hoy())}
     assert por[PERSONA]["estado"] == "baja" and por[PERSONA]["por_dia"] == {}  # recorta a 30 días
     assert reciente["enlace"] not in por  # sin cambios: no se reescribe
     assert cifras["bajas"] == 1 and cifras["borrados"] == 2 and cifras["autores_seguidos"] == 1
@@ -106,19 +114,14 @@ def test_tope_de_autores_deja_los_de_mas_ofertas_utiles():
     assert estados == {"1/": "candidato", "2/": "candidato"} and cifras["autores_seguidos"] == 2
 
 
-def test_consultados_hoy_no_se_vuelven_a_pagar_en_la_segunda_pasada():
-    filas = {PERSONA: _fila(PERSONA, ultima=1), EMPRESA: _fila(EMPRESA, ultima=1, familias=["diseno-producto-ux"])}
+def test_a_seguir_primero_las_familias_de_quien_va_corto_y_no_lo_consultado_hoy():
+    otro = "https://www.linkedin.com/in/autor-ficticio-002/"
+    filas = {PERSONA: _fila(PERSONA, ultima=1), EMPRESA: _fila(EMPRESA, ultima=1, familias=["diseno-producto-ux"]),
+             otro: _fila(otro, ultima=1, seguido_en=hoy())}
     assert [f["enlace"] for f in rc.a_seguir(filas, hoy(), {"diseno-producto-ux"})] == [EMPRESA, PERSONA]
-    escribir, _, _ = rc.actualizar(filas, {}, hoy(), consultados=[EMPRESA])
-    assert [f["seguido_en"] for f in escribir] == [hoy()]
-    filas[EMPRESA] = escribir[0]
-    assert [f["enlace"] for f in rc.a_seguir(filas, hoy(), {"diseno-producto-ux"})] == [PERSONA]
 
 
 # ── Presupuesto ────────────────────────────────────────────────────────────────────────────────────────────────────
-
-CFG = yaml.safe_load((RAIZ / "datos/config.yaml").read_text(encoding="utf-8"))["apify"]
-
 
 def test_cupo_cuenta_gratis_cero_y_starter_hasta_016():
     seg = CFG["seguimiento"]
@@ -130,13 +133,9 @@ def test_cupo_cuenta_gratis_cero_y_starter_hasta_016():
     usado = apify.Presupuesto({"mes": hoy()[:7], "reservas": {hoy(): 0.5}}, hoy(), mensual=19, diario=0.61)
     assert rc.cupo(usado, seg) == 0
     assert rc.autores_que_caben(0.16, seg["posts_por_autor_dia"]) == 57
-
-
-def test_tope_limita_la_reserva_y_delega_el_resto():
-    control = apify.Presupuesto({}, hoy(), mensual=19, diario=0.61)
-    tope = rc.Tope(control, 0.16)
-    assert tope.reservar(0.637) == 0.16 and tope.reservar(0.1) == 0.0
-    assert not tope.bloqueado and tope.hoy == hoy() and control.estado["reservas"][hoy()] == 0.16
+    # Con 57 autores se piden los posts cuya reserva cabe en 0,16 (nunca más que el cupo).
+    assert rc.posts_para(0.16, 57, 5) == 46 and pa.costo_posts(46, 57) <= 0.16
+    assert rc.posts_para(0.16, 2, 5) == 10 and pa.costo_posts(10, 2) == 0.032
 
 
 def test_entrada_del_actor_de_perfiles_sin_cookies_ni_compartidos():
@@ -151,63 +150,89 @@ def test_entrada_del_actor_de_perfiles_sin_cookies_ni_compartidos():
 # ── Seguimiento de punta a punta (sin red) ─────────────────────────────────────────────────────────────────────────
 
 class RegistroFalso:
-    def __init__(self, filas):
-        self.filas, self.escritas, self.borradas = filas, [], 0
+    def __init__(self, filas, fallar_escritura=False):
+        self.filas, self.escritas, self.borradas, self.fallar = filas, [], 0, fallar_escritura
 
     def leer(self):
         return {e: dict(f) for e, f in self.filas.items()}
 
-    def borrar_viejas(self, hoy):
+    def borrar_vencidas(self, hoy):
         self.borradas += 1
 
     def escribir(self, filas):
-        self.escritas.extend(filas)
+        if self.fallar:
+            raise RuntimeError("registro de reclutadores: HTTP 503")
+        self.escritas.append([dict(f) for f in filas])
 
 
-def _roles():
-    p = configuracion_demo()["perfiles"][0]
-    p["ubicaciones"] = [{"paises": ["CO"], "ciudades": [], "modalidades": ["remoto"]}]
-    return [{"id": "cargo:ux", "familias": ["diseno-producto-ux"], "_perfiles": [p]}]
+def _starter():
+    return apify.Presupuesto({}, hoy(), mensual=19, diario=0.61)
 
 
 def test_seguimiento_con_starter_sigue_autores_y_los_anota(monkeypatch):
     monkeypatch.setattr(rc, "familias_cortas", lambda *a, **k: set(VALIDAS))
     registro = RegistroFalso({EMPRESA: _fila(EMPRESA, ultima=3), PERSONA: _fila(PERSONA, ultima=2)})
-    seg = rc.Seguimiento(CFG, hoy(), registro)
-    control = apify.Presupuesto({}, hoy(), mensual=19, diario=0.61)
-    cliente, llamadas = ClientePosts([_post(BUENO)]), []
+    seg = rc.Seguimiento(CFG, hoy(), registro, sirve=_sirve)
+    control, cliente, llamadas = _starter(), ClientePosts([_post(BUENO)]), []
 
-    def buscar(enlaces, validas, empresas_pais, control_autores, por_autor, maximo):
-        llamadas.append((list(enlaces), por_autor, maximo))
-        return pa.buscar_posts(cliente, ACTOR, enlaces, validas, hoy(), maximo=maximo, token="ficticio",
-                               control_gasto=control_autores, al_valer=seg.observador.anotar, por_consulta=por_autor,
-                               build=CFG["seguimiento"]["build"])
-    vacantes, stats, posts = seg.seguir([], {}, {"roles": _roles()}, buscar, lambda v, n: v + n, control)
-    assert len(posts) == 1 and llamadas[0][1:] == (5, 10) and set(llamadas[0][0]) == {EMPRESA, PERSONA}
-    assert stats["autores_consultados"] == 2 and stats["ofertas_validas"] == 1 and stats["cupo_usd"] == 0.16
+    def buscar(enlaces, validas, empresas_pais, actor=None, **opciones):  # como `bodega._buscar_posts`
+        llamadas.append((list(enlaces), actor, opciones))
+        return pa.buscar_posts(cliente, actor, enlaces, validas, hoy(), token="ficticio", control_gasto=control,
+                               al_valer=seg.observador.anotar, **opciones)
+    vacantes, posts = seg.seguir([], {}, {"roles": []}, buscar, lambda v, n: v + n, control)
+    enlaces, actor, opciones = llamadas[0]
+    assert len(posts) == 1 and set(enlaces) == {EMPRESA, PERSONA} and actor == ACTOR
+    assert opciones == {"build": "0.0.88", "maximo": 10, "por_consulta": 5}
+    # La marca «consultado hoy» se guardó ANTES de llamar a Apify.
+    assert {f["enlace"]: f["seguido_en"] for f in registro.escritas[0]} == {EMPRESA: hoy(), PERSONA: hoy()}
     # Reserva lo que pueden costar 2 autores × 5 posts (no todo el cupo) y ese es el tope que Apify no pasa.
     assert "build=0.0.88" in cliente.cargos[0] and "maxTotalChargeUsd=0.032" in cliente.cargos[0]
     assert control.estado["reservas"][hoy()] == pa.costo_posts(10, 2) == 0.032
-    cifras = seg.guardar(_roles())
-    assert cifras["aptos"] == 1 and cifras["autores_registrados"] == 3 and registro.borradas == 0
-    por = {f["enlace"]: f for f in registro.escritas}
-    nuevo = "https://www.linkedin.com/in/reclutadora-ejemplo/"  # el autor ficticio de `_post`
-    assert por[nuevo]["estado"] == "seguido" and por[nuevo]["por_dia"] == {hoy(): [1, 1]}
-    assert por[EMPRESA]["seguido_en"] == por[PERSONA]["seguido_en"] == hoy()
+    cifras = seg.guardar()
+    assert cifras["autores_consultados"] == 2 and cifras["ofertas_validas"] == 1 and cifras["aptos"] == 1
+    assert cifras["cupo_usd"] == 0.16 and cifras["autores_registrados"] == 3 and registro.borradas == 0
+    por = {f["enlace"]: f for f in registro.escritas[1]}
+    assert por[AUTOR_POST]["estado"] == "seguido" and por[AUTOR_POST]["por_dia"] == {hoy(): [1, 1]}
     # Las cifras para la salud y la medición no llevan ningún enlace ni nombre.
-    publico = json.dumps(estado_privado.fuente_publica({**stats, **cifras}))
-    assert "linkedin" not in json.dumps({**stats, **cifras}) and "linkedin" not in publico
-    corrida = medicion_apify.de_corrida({medicion_apify.SALUD_RECLUTADORES: {**stats, **cifras}})
+    assert "linkedin" not in json.dumps(cifras) and "linkedin" not in json.dumps(estado_privado.fuente_publica(cifras))
+    corrida = medicion_apify.de_corrida({medicion_apify.SALUD_RECLUTADORES: cifras})
     assert corrida["reclutadores_consultados"] == 2 and corrida["reclutadores_aptos"] == 1
     assert corrida["usd_reservado"] == 0.032
+    # Segunda pasada del mismo día (con la marca ya guardada): no vuelve a pagar aunque quede cupo.
+    seg2 = rc.Seguimiento(CFG, hoy(), RegistroFalso({EMPRESA: registro.escritas[0][0]}))
+    seg2.seguir([], {}, {"roles": []}, lambda *a, **k: pytest.fail("ya corrió hoy"), None, control)
+    assert seg2.cifras == {"omitida": rc.OMITIDA_YA_HOY}
+
+
+def test_sin_marca_guardada_no_se_gasta(monkeypatch):
+    monkeypatch.setattr(rc, "familias_cortas", lambda *a, **k: set(VALIDAS))
+    seg = rc.Seguimiento(CFG, hoy(), RegistroFalso({PERSONA: _fila(PERSONA, ultima=1)}, fallar_escritura=True))
+    control = _starter()
+    _, posts = seg.seguir([], {}, {"roles": []}, lambda *a, **k: pytest.fail("no corre"), None, control)
+    assert posts == [] and seg.cifras == {"error": "RuntimeError"} and control.estado["reservas"] == {}
 
 
 def test_seguimiento_con_cuenta_gratis_no_corre_ni_reserva(monkeypatch):
     monkeypatch.setattr(rc, "familias_cortas", lambda *a, **k: pytest.fail("no hace falta calcular déficit"))
     seg = rc.Seguimiento(CFG, hoy(), RegistroFalso({PERSONA: _fila(PERSONA, ultima=1)}))
     control = apify.Presupuesto({}, hoy(), mensual=5, diario=0.16)
-    _, stats, posts = seg.seguir([], {}, {"roles": []}, lambda *a: pytest.fail("no corre"), None, control)
-    assert stats == {"omitida": rc.OMITIDA_SIN_CUPO} and posts == [] and control.estado["reservas"] == {}
+    _, posts = seg.seguir([], {}, {"roles": []}, lambda *a, **k: pytest.fail("no corre"), None, control)
+    assert seg.cifras == {"omitida": rc.OMITIDA_SIN_CUPO} and posts == [] and control.estado["reservas"] == {}
+
+
+def test_un_fallo_tras_pagar_deja_el_gasto_en_las_cifras(monkeypatch):
+    monkeypatch.setattr(rc, "familias_cortas", lambda *a, **k: set(VALIDAS))
+    seg = rc.Seguimiento(CFG, hoy(), RegistroFalso({PERSONA: _fila(PERSONA, ultima=1)}))
+
+    def buscar(*a, **k):
+        return [{"titulo": "ficha"}], [], {"usd_reservado": 0.02, "publicaciones": 3}
+
+    def incorporar(v, n):
+        raise ValueError("fallo al incorporar")
+    _, posts = seg.seguir([], {}, {"roles": []}, buscar, incorporar, _starter())
+    cifras = seg.guardar()
+    assert posts == [] and cifras["error"] == "ValueError" and cifras["usd_reservado"] == 0.02
+    assert medicion_apify.de_corrida({medicion_apify.SALUD_RECLUTADORES: cifras})["usd_reservado"] == 0.02
 
 
 def test_sin_registro_los_posts_se_buscan_igual():
@@ -215,17 +240,19 @@ def test_sin_registro_los_posts_se_buscan_igual():
         def leer(self):
             raise rc.requests.ConnectionError("https://proyecto.supabase.co/rest/v1/reclutadores")
     seg = rc.Seguimiento(CFG, hoy(), Caido())
-    _, stats, _ = seg.seguir([], {}, {"roles": []}, None, None, None)
-    assert stats == {"omitida": "registro de reclutadores: ConnectionError"} and seg.guardar([]) == {}
-    assert rc.Seguimiento(CFG, hoy(), None).seguir([], {}, {}, None, None, None)[1]["omitida"].startswith("sin credenciales")
+    assert seg.seguir([], {}, {"roles": []}, None, None, None) == ([], [])
+    assert seg.guardar() == {"omitida": "registro de reclutadores: ConnectionError"}
+    assert rc.Seguimiento(CFG, hoy(), None).guardar()["omitida"].startswith("sin registro")
 
 
 def test_la_busqueda_tambien_anota_autores_de_ofertas_validas():
-    obs = rc.Observador()
+    obs = rc.Observador(_sirve)
     pa.buscar_posts(ClientePosts([_post(BUENO), _post("Hola a todos, feliz lunes")]), "harvestapi/linkedin-post-search",
                     ["q"], VALIDAS, hoy(), token="ficticio", control_gasto=apify.Presupuesto({}, hoy()),
                     al_valer=obs.anotar)
-    assert list(obs.autores) == ["https://www.linkedin.com/in/reclutadora-ejemplo/"] and obs.llamadas == 1
+    assert list(obs.autores) == [AUTOR_POST] and obs.validas == obs.aptas == 1
+    autor = obs.autores[AUTOR_POST]
+    assert len(autor.ofertas) == len(autor.aptas) == 1 and autor.tipo == "persona"
 
 
 # ── Registro por la API REST (sesión falsa) ────────────────────────────────────────────────────────────────────────
@@ -247,17 +274,36 @@ class SesionFalsa:
         return self.respuestas.pop(0)
 
 
-def test_registro_rest_lee_borra_por_fecha_y_escribe():
-    sesion = SesionFalsa([Respuesta(200, [_fila()]), Respuesta(204), Respuesta(204), Respuesta(201)])
+def test_registro_rest_lee_escribe_y_borra_por_fecha():
+    sesion = SesionFalsa([Respuesta(200, [_fila()]), Respuesta(201), Respuesta(204), Respuesta(204)])
     r = rc.Registro("https://proyecto.supabase.co", "sb_secret_ficticia", sesion)
     assert list(r.leer()) == [PERSONA]
-    r.borrar_viejas(hoy())
     r.escribir([_fila()])
-    (_, leer, _), (m1, b1, _), (m2, b2, _), (m3, escribir, op) = sesion.pedidas
-    assert m1 == m2 == "DELETE" and f"ultima_oferta=lt.{_dia(90)}" in b1 and f"estado=eq.candidato&ultima_oferta=lt.{_dia(30)}" in b2
+    r.borrar_vencidas(hoy())
+    (_, leer, _), (metodo, escribir, op), (m1, b1, _), (m2, b2, _) = sesion.pedidas
+    assert m1 == m2 == "DELETE" and b1.endswith(f"?ultima_oferta=lt.{_dia(90)}")
+    assert b2.endswith(f"?estado=eq.candidato&ultima_oferta=lt.{_dia(30)}")
     assert "linkedin" not in b1 + b2 + leer  # las peticiones de lectura y borrado no llevan enlaces de autores
-    assert m3 == "POST" and "on_conflict=enlace" in escribir and op["json"][0]["enlace"] == PERSONA
+    assert metodo == "POST" and "on_conflict=enlace" in escribir and op["json"][0]["enlace"] == PERSONA
+    assert set(op["json"][0]) == {*rc.CAMPOS, "actualizado_en"}
     assert op["headers"]["apikey"] == "sb_secret_ficticia" and "merge-duplicates" in op["headers"]["Prefer"]
+
+
+def test_guardar_escribe_antes_de_borrar():
+    orden = []
+
+    class Registro(RegistroFalso):
+        def escribir(self, filas):
+            orden.append("escribir")
+
+        def borrar_vencidas(self, hoy):
+            orden.append("borrar")
+    filas = {PERSONA: _fila(PERSONA, estado="candidato", ultima=40), EMPRESA: _fila(EMPRESA, estado="candidato", ultima=40)}
+    seg = rc.Seguimiento(CFG, hoy(), Registro(filas))
+    # El candidato viejo vuelve a publicar hoy: se reescribe con su fecha nueva antes del borrado por fecha.
+    seg.observador.anotar({"author": {"linkedinUrl": PERSONA}, "linkedinUrl": "https://www.linkedin.com/posts/x"}, {})
+    cifras = seg.guardar()
+    assert orden == ["escribir", "borrar"] and cifras["borrados"] == 1 and cifras["autores_registrados"] == 1
 
 
 def test_registro_sin_tabla_o_con_error_no_muestra_datos():
