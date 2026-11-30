@@ -69,18 +69,30 @@ def _de_hoy(c):
         return False
 
 
+# P-21.15 (18.1b): lo que pide el Reloj (la primera, la segunda pasada o el reintento) lo lanza el GITHUB_TOKEN del
+# propio repositorio; GitHub lo muestra con este usuario. No es una búsqueda «pedida a mano» desde el panel.
+ROBOT_ACTIONS = "github-actions[bot]"
+
+
+def _del_robot(c):
+    actor = c.get("triggering_actor") or c.get("actor") or {}
+    return isinstance(actor, dict) and actor.get("login") == ROBOT_ACTIONS
+
+
 def resumir(corridas, rama):
     """De las corridas recientes del repositorio (todas las del grupo):
     - en_curso: la búsqueda diaria de la rama principal en cola o corriendo (el botón dice desde cuándo);
     - ocupado: otra tarea del grupo que impide lanzar sin cancelar nada (o None);
-    - ultima_pedida: la última búsqueda diaria pedida a mano hoy, para avisar si GitHub la canceló."""
+    - ultima_pedida: la última búsqueda diaria pedida a mano hoy (no las que pide el Reloj), para avisar si GitHub la
+      canceló."""
     corridas = [c for c in corridas if isinstance(c, dict) and _flujo(c) in GRUPO_PUBLICAR]
     diarias = [c for c in corridas if _flujo(c) == FLUJO and c.get("head_branch") == rama]
     en_curso = next((c for c in diarias if c.get("status") in EN_CURSO), None)
     ocupa = None if en_curso else next(
         (c for c in corridas if c.get("status") in EN_COLA or
          (c.get("status") == "in_progress" and _flujo(c) != CORTO)), None)
-    pedida = next((c for c in diarias if c.get("event") == "workflow_dispatch" and _de_hoy(c)), None)
+    pedida = next((c for c in diarias if c.get("event") == "workflow_dispatch" and not _del_robot(c) and _de_hoy(c)),
+                  None)
     return {"en_curso": _corrida(en_curso) if en_curso else None,
             "ocupado": (f"Espera: {NOMBRES.get(_flujo(ocupa), 'otra tarea')} está "
                         f"{'esperando turno' if ocupa.get('status') in EN_COLA else 'corriendo'}; "

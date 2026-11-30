@@ -21,6 +21,10 @@ hoy?», leyendo el registro de entregas (trabajo/metricas_entrega.json: solo fec
 - P-18.7 (29 nov, «Repo vivo»): GitHub apaga los horarios de un repositorio público tras 60 días sin actividad. El flujo
   repo-vivo.yml (días 1 y 15) pone la marca de fecha si el último commit de la rama principal tiene más de 20 días
   (`hace_falta_marca`); el Reloj lo pide si pasaron más de 25 y como mucho una vez al día (`toca_repo_vivo`).
+- P-21.15 (30 nov, decisión de Oscar): la SEGUNDA pasada (la del Reloj y la de los horarios de las 8:30 y 9:30) busca
+  SOLO para quienes siguen bajo su meta: va con `enfoque=faltantes` (`ENFOQUE_SEGUNDA`, `enfoque_de`). Si nadie va
+  bajo su meta, bodega.yml no la hace (paso «Decidir», `panel.ejecutor --faltan-hoy`). La primera, el reintento tras
+  una avería y lo pedido a mano siguen con el enfoque de siempre.
 
 - P-18.8 (29 nov, horarios vivos): GitHub no dice si el commit de «Repo vivo» cuenta como actividad. Por eso el Reloj y
   el Vigía leen el estado REAL de los flujos (`gh workflow list --all --json path,state`) y reactivan solos los que
@@ -76,6 +80,10 @@ FALLO = frozenset({"failure", "timed_out", "startup_failure"})  # en rojo: AVER�
 # privado nuevos puede dañar datos. Son la carpeta que aplica «Preparar Supabase» y el formato de `estado_trabajo`.
 ESQUEMA = ("supabase/migraciones/", "buscador/estado_privado.py")
 
+# P-21.15: la segunda pasada busca solo para quienes siguen bajo su meta (panel/ejecutor.py, contrato v45/v47).
+ENFOQUE_SEGUNDA = "faltantes"
+ENFOQUE_COMPLETO = "completo"
+
 # Horario de bodega.yml → pasada. Un horario que no esté aquí es un error (no trabaja a ciegas).
 HORARIOS = {
     "30 11 * * *": "primera",            # 6:30 de Bogotá
@@ -125,6 +133,31 @@ def _hora(instante=None):
     return local.hour, local.minute
 
 
+def pasada_de(horario, pasada=""):
+    """«primera», «segunda», «segunda-respaldo» o "" (a mano) según el horario que lanzó bodega.yml o el input
+    `pasada` de quien la pidió. Un horario o una pasada desconocidos son un error (no trabaja a ciegas)."""
+    if horario:
+        if horario not in HORARIOS:
+            raise ValueError(f"Horario sin pasada en buscador/arranque.py: {horario!r}")
+        return HORARIOS[horario]
+    if pasada in PASADAS_PEDIDAS:
+        return PASADAS_PEDIDAS[pasada]
+    raise ValueError(f"Pasada desconocida en buscador/arranque.py: {pasada!r}")
+
+
+def es_segunda(horario, pasada=""):
+    return pasada_de(horario, pasada).startswith("segunda")
+
+
+def enfoque_de(horario, pasada="", pedido=""):
+    """P-21.15: el enfoque con que corre esta Bodega. Lo pedido (el input `enfoque`, que solo existe al pedirla a mano
+    o desde el Reloj) manda; en un horario (sin inputs) la segunda pasada va enfocada en quienes siguen bajo su meta y
+    las demás, completas."""
+    if pedido:
+        return pedido
+    return ENFOQUE_SEGUNDA if es_segunda(horario, pasada) else ENFOQUE_COMPLETO
+
+
 def hace_falta_pasada(dia, horario, pasada="", ahora=None, corridas=None, rama=""):
     """`horario`: el cron que lanzó bodega.yml; `pasada`: el input del mismo nombre si la pidió alguien (el Reloj pide
     «segunda» o «reintento»). Sin ninguno de los dos = a mano (o por el vigía o la primera del Reloj), que siempre trabaja.
@@ -136,14 +169,7 @@ def hace_falta_pasada(dia, horario, pasada="", ahora=None, corridas=None, rama="
       (`corridas`, la lista de `gh run list`; sin lista, como antes): tras un rojo, el siguiente intento lo decide el
       Reloj, con la última versión buena si se puede, y nunca hay un tercero. Así un respaldo que esperaba en la cola
       no repite el código que acaba de fallar."""
-    if horario:
-        if horario not in HORARIOS:
-            raise ValueError(f"Horario sin pasada en buscador/arranque.py: {horario!r}")
-        pasada = HORARIOS[horario]
-    elif pasada in PASADAS_PEDIDAS:
-        pasada = PASADAS_PEDIDAS[pasada]
-    else:
-        raise ValueError(f"Pasada desconocida en buscador/arranque.py: {pasada!r}")
+    pasada = pasada_de(horario, pasada)
     if not pasada:
         return True
     if horario and hoy_en_rojo(corridas, rama, ahora):
@@ -723,6 +749,8 @@ def _reloj(carpeta, yo, rama, dia, ahora):
                           ("mensajes", borradores), ("respaldo", copia), ("repo_vivo", marca),
                           ("falta_temporizador", falta)):
         print(f"{nombre}={_si(valor)}")
+    # P-21.15: la segunda pasada se pide enfocada en quienes siguen bajo su meta; el reintento, como siempre (completo).
+    print(f"enfoque={ENFOQUE_SEGUNDA if segunda else ENFOQUE_COMPLETO}")
 
 
 def main(argv=None, ahora=None, habilitar=None):
@@ -750,6 +778,8 @@ def main(argv=None, ahora=None, habilitar=None):
     ap.add_argument("--propio", default="", help="Con --reactivar: el flujo que corre esto (no se reactiva a sí mismo)")
     ap.add_argument("--marcar", default="", help="Con --repo-vivo: datos/caducidades.yaml, para poner la marca")
     ap.add_argument("--rama", default="", help="Rama principal (con --vigia, --avisos y el reloj; vacía = no lanza)")
+    ap.add_argument("--enfoque", default=None, help="P-21.15, con --horario: el input `enfoque` de bodega.yml (vacío "
+                    "en un horario). Imprime además enfoque=… (`enfoque_de`) y segunda=true/false")
     ap.add_argument("--corridas", default="", help="Con --horario: JSON de gh run list de bodega.yml (P-18.2: un "
                     "horario no trabaja si hoy ya terminó una en rojo; sin el archivo, como antes)")
     ap.add_argument("--yo", default="", help="Con --reloj: el número de esta corrida (GITHUB_RUN_ID)")
@@ -807,6 +837,9 @@ def main(argv=None, ahora=None, habilitar=None):
         return
     corridas = _leer_json(args.corridas) if args.corridas else None
     print(f"ejecutar={_si(hace_falta_pasada(dia, args.horario, args.pasada, ahora, corridas, args.rama))}")
+    if args.enfoque is not None:  # P-21.15
+        print(f"enfoque={enfoque_de(args.horario, args.pasada, args.enfoque)}")
+        print(f"segunda={_si(es_segunda(args.horario, args.pasada))}")
 
 
 if __name__ == "__main__":
