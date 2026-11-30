@@ -222,8 +222,6 @@ class Pedir:
                 filas = [f for f in filas if str(f[campo]) > valor[3:]]
             elif valor.startswith("gte."):
                 filas = [f for f in filas if str(f.get(campo) or "") >= valor[4:]]
-            elif valor.startswith("like."):
-                filas = [f for f in filas if str(f.get(campo) or "").startswith(valor[5:].rstrip("*"))]
         if orden:
             filas.sort(key=lambda f: str(f[orden]))
         return filas[:int(params.get("limit", len(filas) or 1))] if orden else filas

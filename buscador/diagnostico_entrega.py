@@ -111,7 +111,7 @@ CAMINOS = ("lote", "lote_ampliada", "rescate", "reutilizada", "post", "sirve")
 # reciente (los `DIAS_POSTS` que mira el panel). Por par perfil-post reciente y entregable: cargo (`grado` con
 # cercanos) → apto (`evaluar_post`) → ya recibido otro día / asignado hoy / sin asignar (lo que se pierde).
 PASOS_POST = ("post_cargo", "post_apto", "post_tolerado", "post_recibido_antes", "post_asignado_hoy",
-              "post_sin_asignar")
+              "post_sin_asignar", "post_error")
 ESTADOS_POST = ("en_catalogo", "activos", "entregables", "asignaciones", "perfiles_con_post")
 # Por qué un post del catálogo ya no es entregable al releerlo (textos fijos de `contrato.entregable_post`).
 NO_ENTREGABLE = {"sin cargo o empresa": "sin_cargo_o_empresa", "post demasiado corto": "post_corto",
@@ -238,24 +238,33 @@ def posts_recientes(posts, fecha):
 
 
 def embudo_posts(recientes, raw, p, fecha, recibidas_antes, asignadas_hoy):
-    """P-21.1: los pasos de `PASOS_POST` para el perfil `p` con la regla de `panel.ejecutor._posts`."""
+    """P-21.1: los pasos de `PASOS_POST` para el perfil `p` con la regla de `panel.ejecutor._posts`. «sin asignar» es
+    el máximo posible: no aplica el tope diario de «sin confirmar», el techo ni lo que le falta a la persona (mirar
+    `post_bajo_tope`). Un post que hace fallar la regla no cuenta (nunca tumba la medición)."""
     n = Counter()
     for v in recientes:
-        if not grado(v.get("titulo") or "", raw, cercanos=True)[0]:
-            continue
-        n["post_cargo"] += 1
-        r = evaluar_post(v, p, fecha)
-        if not r["compatible"]:
-            continue
-        n["post_apto"] += 1
-        n["post_tolerado"] += bool(r["tolerada"])
-        if v["id"] in asignadas_hoy:
-            n["post_asignado_hoy"] += 1
-        elif v["id"] in recibidas_antes:
-            n["post_recibido_antes"] += 1
-        else:
-            n["post_sin_asignar"] += 1
+        try:
+            _paso_post(n, v, raw, p, fecha, recibidas_antes, asignadas_hoy)
+        except Exception:  # noqa: BLE001 - un post raro no tumba el diagnóstico
+            n["post_error"] += 1
     return {k: n.get(k, 0) for k in PASOS_POST}
+
+
+def _paso_post(n, v, raw, p, fecha, recibidas_antes, asignadas_hoy):
+    if not grado(v.get("titulo") or "", raw, cercanos=True)[0]:
+        return
+    n["post_cargo"] += 1
+    r = evaluar_post(v, p, fecha)
+    if not r["compatible"]:
+        return
+    n["post_apto"] += 1
+    n["post_tolerado"] += bool(r["tolerada"])
+    if v["id"] in asignadas_hoy:
+        n["post_asignado_hoy"] += 1
+    elif v["id"] in recibidas_antes:
+        n["post_recibido_antes"] += 1
+    else:
+        n["post_sin_asignar"] += 1
 
 
 def resumen_posts(posts, asignaciones, ejecuciones, fecha):
