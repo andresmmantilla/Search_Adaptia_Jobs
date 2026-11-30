@@ -475,6 +475,23 @@ una prueba **con vuelta atrás**: si LinkedIn bloquea más, se devuelve.
 - **IxDF** (otro agregador aprobado) no se lee: su robots.txt prohíbe el camino al aviso original. No hay nada que
   vigilar ahí.
 
+### Portales de empresas: HiringRoom, Gupy o Breezy dejan de leerse
+
+- **Qué es:** desde la P-21.18 «Portales de empresas» también lee los portales de empleo de empresas de LATAM en
+  HiringRoom, Gupy y Breezy (Stefanini, BancoEstado, Clarín, Alsea, Topaz…). HiringRoom y Gupy no tienen API: se lee
+  la página pública del portal, y si esos sistemas cambian su página puede dejar de entenderse.
+- **Cómo se reconoce:** en la salud privada de la Bodega (la copia de `salud_bodega.json` del operador, no la pública →
+  «Portales de empresas» → `por_sistema`) el sistema tiene `fallidos` igual a `tableros` y `avisos` en 0 varias noches seguidas. Si solo
+  `omitidos` sube, es el tope de tiempo (no es avería).
+- **¿Afecta al cliente?** Poco: son unas 5 vacantes nuevas al día en español entre los tres; las demás fuentes siguen.
+  Un portal que no se lee no da nada por cerrado.
+- **Qué hace el sistema solo:** un portal que no responde o no se entiende cuenta como fallido esa noche y se reintenta
+  la siguiente. Si un portal de HiringRoom tiene más de 300 avisos, se lee en parte y no se toma como completo.
+- **El paso:** si pasa 3 noches o más, [llama a un desarrollador](#llamar-desarrollador): debe mirar si el portal
+  cambió de forma (HiringRoom: `let totalVacancies` o el JSON-LD `ItemList`; Gupy: `__NEXT_DATA__` → `jobs`) y si el
+  robots.txt de ese sistema sigue sin prohibir esas páginas. **Si el robots.txt lo prohíbe o aparece un desafío
+  anti-bot, ese sistema se deja de leer** (no se intenta saltar el bloqueo).
+
 <a id="vigia-callado"></a>
 ### Si el Vigía deja de funcionar (correo «Run failed: Vigía de avisos»)
 

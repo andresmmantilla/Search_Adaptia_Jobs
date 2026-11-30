@@ -38,6 +38,18 @@ _LOGIN = re.compile(r"^(?:sign in|log in|iniciar sesi[oó]n|acceder|login)(?:\s|
 # El paso «Postular» de un portal que pide su propia cuenta (P-11.1): /login, /webpros/login, /users/sign_in…
 _RUTA_LOGIN = re.compile(r"/(?:log-?in|sign[-_]?in|ingresar|iniciar[-_]sesion)(?:/|$)", re.I)
 POSTULAR_CON_CUENTA = "ficha específica accesible; postular pide cuenta del portal"
+# P-21.18: rutas que el robots.txt del sistema prohíbe y que la comprobación nunca pide. Gupy cierra `/candidates`
+# (postular y su inicio de sesión) y `/companies`; Pandapé, `/Apply/`. El paso de postular de una ficha ya aprobada
+# que cae ahí no se abre (la ficha basta); un aviso que redirige ahí queda pendiente (no se comprueba ni se entrega).
+_ROBOTS_PROHIBIDO = (("gupy.io", re.compile(r"^/(?:candidates|companies)(?:/|$)", re.I)),
+                     ("pandape.computrabajo.com", re.compile(r"^/apply(?:/|$)", re.I)),
+                     ("ats.pandape.com", re.compile(r"^/apply(?:/|$)", re.I)))
+PASO_CERRADO_POR_ROBOTS = "ficha específica accesible; el paso de postular no se abre (robots.txt)"
+
+
+def prohibida_por_robots(url):
+    host, ruta = enlaces.host(url), urlparse(url).path or "/"
+    return any((host == d or host.endswith("." + d)) and patron.match(ruta) for d, patron in _ROBOTS_PROHIBIDO)
 _APLICAR = re.compile(r"^(?:apply(?: now| for (?:this )?(?:job|position))?|postular(?:me)?|aplicar(?: ahora)?|"
                        r"candidatar(?:-se)?|inscrever-se|solicitar (?:este )?empleo)$", re.I)
 
@@ -299,6 +311,10 @@ def comprobar(url, titulo, *, sesion=None, validar_url=publica, ahora=None, plaz
                 # P-11.1 (decisión de Oscar del 28 nov): «Postular» lleva al inicio de sesión del mismo portal (Get on
                 # Board pide su cuenta): la ficha ya abierta comprueba la vacante. En otro sitio, el login no cuenta.
                 return resultado("verificada", POSTULAR_CON_CUENTA)
+            if prohibida_por_robots(destino):
+                if sitio_ficha:
+                    return resultado("verificada", PASO_CERRADO_POR_ROBOTS)
+                return resultado("pendiente", "destino cerrado por robots.txt")
             if plazo and time.monotonic() >= plazo:
                 return resultado("pendiente", "presupuesto de comprobación agotado")
             clave = urldefrag(destino)[0]

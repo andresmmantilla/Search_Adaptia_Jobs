@@ -175,7 +175,8 @@ def guardar_cache(trabajo, cache):
 class Completador:
     """Completa los posts de una corrida. `cliente`: `buscador.http.Cliente` (portales de empresas); `leer_corto` y
     `leer_ficha`: lectores acotados (inyectables en las pruebas). `max_empresas`: empresas nuevas que se prueban en
-    los portales por corrida (cada prueba son hasta 12 GET gratis). `conocidas`: filas de `empresas_ats.csv`."""
+    los portales por corrida (cada prueba son hasta 22 GET gratis: 11 sistemas × 2 nombres, P-21.18).
+    `conocidas`: filas de `empresas_ats.csv`."""
 
     def __init__(self, cliente, catalogo, hoy, cache=None, leer_corto=None, leer_ficha=None, max_empresas=10,
                  conocidas=()):
