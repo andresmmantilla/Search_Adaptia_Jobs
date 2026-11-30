@@ -313,3 +313,18 @@ def test_el_barrido_gasta_como_mucho_un_tercio_y_se_apaga_sin_remoto():
     cliente = ClienteBarrido()
     _, stats = ct.buscar(cliente, [sin_remoto], [("CO", "Colombia")], {}, 12, hoy="2026-11-12")
     assert "barrido_remoto" not in stats and not any("/empleos-en-remoto" in u for u in cliente.pedidas)
+
+
+def test_un_bloqueo_del_barrido_no_corta_las_busquedas_por_cargo():
+    class ListadoBloqueado(ClienteBarrido):
+        def get(self, url, params=None):
+            if "/empleos-en-remoto" in url:
+                self.pedidas.append(url)
+                return Respuesta("", 403)
+            return super().get(url, params)
+    paises = ["CO", "MX", "PE", "AR", "CL"]
+    f = _familia(paises_objetivo=paises, lugares=[(f"REMOTO_{c}", {}) for c in paises])
+    cliente = ListadoBloqueado()
+    _, stats = ct.buscar(cliente, [f], [(c, c) for c in paises], {}, 30, hoy="2026-11-12")
+    assert stats["barrido_remoto"]["fallidas"] == 4  # tras 4 bloqueos seguidos el barrido para
+    assert any("/trabajo-de-" in u for u in cliente.pedidas)  # y las búsquedas por cargo siguen

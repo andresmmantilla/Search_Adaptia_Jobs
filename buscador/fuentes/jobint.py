@@ -52,7 +52,7 @@ FILTRO_REMOTO = {"id": "modalidad_trabajo", "value": "remoto"}
 TRUNCADAS = "~truncadas"  # {«familia@portal»: ¿la búsqueda general llenó la página (≥ 100 avisos)?} en el estado de la fuente
 PAGINAS_MAX = 3      # P-21.21: páginas por búsqueda como máximo (la primera y, si se llenó, dos más)
 BARRIDO_PAGINAS = 2  # P-21.21: páginas del barrido remoto sin palabra clave por portal (100 avisos cada una)
-_POR_DOMINIO = {dominio: (portal.split("/")[0], sitio, nombre) for portal, (dominio, sitio, nombre) in PORTALES.items()}
+_POR_DOMINIO = {dominio: (portal.partition("/")[0], sitio, nombre) for portal, (dominio, sitio, nombre) in PORTALES.items()}
 _AVISO = re.compile(r"^https://([a-z.]+)/empleos/[^/?#]*?-?(\d{6,})\.html$")
 
 # Estados de la ficha que dicen que el aviso ya no recibe postulaciones. Cualquier otro (o ninguno) no decide nada.
@@ -197,8 +197,9 @@ def buscar(cliente, mapa, paises_activos, estado, presupuesto, hoy=None, max_dia
     def sin_tiempo():
         return limite_segundos is not None and reloj() - inicio >= limite_segundos
 
-    def pedir(portal, consulta, en_remoto, pagina):
-        """Una petición a la API del portal; cuenta en el presupuesto. La lista de avisos, o None si falló."""
+    def pedir(portal, consulta, en_remoto, pagina, contar_fallo=True):
+        """Una petición a la API del portal; cuenta en el presupuesto. La lista de avisos, o None si falló. Con
+        `contar_fallo=False` (el barrido) un fallo no suma para el descanso del portal: es otra búsqueda."""
         nonlocal hechas, fallidas
         dominio, sitio, _ = PORTALES[portal]
         hechas += 1
@@ -210,7 +211,7 @@ def buscar(cliente, mapa, paises_activos, estado, presupuesto, hoy=None, max_dia
         dormir(pausa)
         if not isinstance(datos, dict) or not isinstance(datos.get("content"), list):
             fallidas += 1
-            seguidas[portal] = seguidas.get(portal, 0) + 1
+            seguidas[portal] = seguidas.get(portal, 0) + contar_fallo
             motivos[portal] = "respuesta sin avisos" if datos is not None else motivo_del_fallo(cliente)
             return None
         seguidas[portal] = 0
@@ -249,7 +250,7 @@ def buscar(cliente, mapa, paises_activos, estado, presupuesto, hoy=None, max_dia
                 break
             barrido["peticiones"] += 1
             busquedas_remoto += 1
-            avisos = pedir(portal, "", True, pagina)
+            avisos = pedir(portal, "", True, pagina, contar_fallo=False)
             if avisos is None:
                 barrido["fallidas"] += 1
                 break
@@ -260,10 +261,8 @@ def buscar(cliente, mapa, paises_activos, estado, presupuesto, hoy=None, max_dia
                 barrido_completo.add(portal)
                 barrido["completos"] += 1
                 break
-    # Un fallo del barrido no deja al portal en descanso para los turnos por cargo: el motivo queda, la cuenta no.
-    seguidas.clear()
 
-    def buscar_turno(k, familia, consultas, lugar, portal, tope):
+    def buscar_turno(k, familia, consultas, lugar, portal, *, tope):
         """Hace la búsqueda del turno. False si no había nada que pedir (nombres ya buscados hoy)."""
         nonlocal busquedas_remoto, omitidas_remoto, paginas_extra
         sitio = PORTALES[portal][1]
@@ -315,7 +314,7 @@ def buscar(cliente, mapa, paises_activos, estado, presupuesto, hoy=None, max_dia
             portal = turno[4]
             if seguidas.get(portal, 0) >= FALLOS_SEGUIDOS and portal not in ultima_oportunidad:
                 saltados.append(turno)
-            elif buscar_turno(*turno, presupuesto - guardadas) and portal in ultima_oportunidad:
+            elif buscar_turno(*turno, tope=presupuesto - guardadas) and portal in ultima_oportunidad:
                 ultima_oportunidad.discard(portal)  # se gasta al pedir: si vuelve a fallar, descansa hasta mañana
                 reintentados.add(portal)
         return saltados

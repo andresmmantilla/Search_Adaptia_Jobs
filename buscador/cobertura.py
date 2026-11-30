@@ -259,8 +259,9 @@ def titulos_del_cargo(mapa):
         return bool(familias.clasificar(titulo))
 
     def familia_de(titulo):
-        """P-21.21: un cargo del mapa al que pertenece el título según `es_del_cargo` (el que lo clasifica, si está en el
-        mapa), o None. Clasifica el título una sola vez, no una por cargo."""
+        """P-21.21: un cargo del mapa al que pertenece el título según `es_del_cargo`, o None. Si el cargo que lo
+        clasifica está en el mapa, ese; si no (clasifica en otro cargo y el mapa es del panel), el primero del mapa para
+        el que `es_del_cargo` es cierto, igual que la lectura de fichas. Clasifica el título una sola vez."""
         clasificado = base = None
         for fid in nombres:
             if fid in fuera_del_mapa:

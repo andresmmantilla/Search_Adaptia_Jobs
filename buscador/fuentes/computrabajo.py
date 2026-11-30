@@ -212,7 +212,7 @@ def buscar(cliente, mapa, paises_activos, estado, presupuesto, hoy=None, max_fic
         barrido["paises"] += 1
         sitio = SITIOS[codigo]
         for pagina in range(1, barrido_paginas + 1):
-            if barrido["paginas"] >= tope_barrido:
+            if barrido["paginas"] >= tope_barrido or (limite_segundos is not None and reloj() - inicio >= limite_segundos):
                 break
             r = cliente.get(f"https://{sitio}.computrabajo.com/empleos-en-remoto?pubdate=1" + (f"&p={pagina}" if pagina > 1 else ""))
             hechas += 1
@@ -235,6 +235,8 @@ def buscar(cliente, mapa, paises_activos, estado, presupuesto, hoy=None, max_fic
                     avisos.append(dict(f, pais=codigo, familia=familia))
             if len(filas) < POR_PAGINA:
                 break
+    # Un bloqueo del listado remoto no corta las búsquedas por cargo ni las fichas: son otras rutas.
+    seguidas = 0
     for familia, consultas, lugar, _ in todas:
         codigo = lugar.split(":")[0]
         if hechas >= presupuesto or seguidas >= 4 or (limite_segundos is not None and reloj() - inicio >= limite_segundos):
