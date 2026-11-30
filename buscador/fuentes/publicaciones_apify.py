@@ -19,6 +19,7 @@ import unicodedata
 from buscador import enlaces, familias, ficha, normalizar, paises
 from buscador.apify import Presupuesto, detener_por_credito, ejecutar, gasto
 from buscador.fuentes import linkedin_publico
+from buscador.vacante import EMPRESA_CONFIDENCIAL_POST, es_confidencial
 
 NOMBRE = "LinkedIn (publicación)"
 NOMBRE_FEED = "LinkedIn (oferta desde feed)"  # ficha formal enlazada desde un post
@@ -97,7 +98,38 @@ ACCION = re.compile(r"\b(apply|aplica|aplicar|postula|postulate|postularse|postu
                     r"comenta|comment|interesad[oa]s?|interested|link|enlace|correo|email|e-mail|whatsapp)\b")
 CORREO = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
 CORREO_FALSO = re.compile(r"(?i)(no-?reply|@linkedin\.com$)")
-_EMPRESA_CARGO = re.compile(r"(?:\bat\b|@|\ben\b|\bin\b|\|)\s*([A-Z0-9][\w&.,'’\- ]{1,40}?)(?=\s*(?:\||·|,|-|–|$))")
+_EMPRESA_CARGO = re.compile(r"(?:\bat\b|@|\ben\b|\bin\b)\s*([A-Z0-9][\w&.,'’\- ]{1,40}?)(?=\s*(?:\||·|,|-|–|$))")
+# P-21.14: un tramo suelto del titular («… | Grupo Acme | …») solo cuenta si tiene forma de empresa (sufijo o dominio).
+_EMPRESA_TRAMO = re.compile(r"\|\s*([A-Z0-9][\w&.,'’\- ]{1,40}?)(?=\s*(?:\||·|,|-|–|$))")
+_FORMA_EMPRESA = re.compile(r"(?i)\b(?:inc|llc|ltd|ltda|limited|corp|corporation|s\.?a\.?s?|s\.?l|gmbh|group|grupo|"
+                            r"labs?|technologies|tecnologias|solutions|soluciones|consulting|consultancy|software|"
+                            r"studios?|holdings?|bank|banco)\b|\.(?:com|io|ai|co)\b")
+# P-21.14: un nombre hecho solo de palabras de puesto, área o habilidad no es una empresa: «Talent Acquisition
+# End-to-End», «IT Recruiter», «Headhunter», «Recursos Humanos», «Psicología», «Confidential Company». Medido el 30 nov
+# en los posts que pasaban el filtro: 49 de 238 (21 %) tenían una empresa así, sacada del titular de quien publica
+# (falsa, y distinta en cada reclutador: la misma vacante salía dos veces). Basta una palabra que no sea de rol para
+# que cuente («DX3 Talent»).
+_PALABRAS_ROL = re.compile(
+    r"talent\w*|talento|acquisition|adquisicion|recruit\w*|recrut\w*|reclut\w*|headhunt\w*|hunter|hunting|hiring|"
+    r"sourc\w*|hr|rrhh|rh|hrbp|human|humanos?|resources|recursos|people|personas|personal|seleccion|atraccion|"
+    r"careers?|carrera|opportunit\w*|oportunidad\w*|freelancer?|independiente|independent|end|to|psicolog\w*|"
+    r"psycholog\w*|employ\w*|empleab\w*|staffing|consultant|consultora?|specialist|especialista|analyst|analista|"
+    r"manager|gerente|coordinator|coordinador\w*|partner|student|estudiante|university|universidad|confidential|"
+    r"confidencial|company|empresa|client|cliente|it|ti|tech|technical|tecnico|global|senior|sr|junior|jr|lead|head|"
+    r"business|negocios?|management|gestion|administracion|experiencia|experience|employer|branding|culture|cultura|"
+    r"colaborador|operations|development|desarrollo|organizacional|strategy|estrategia|analytics|self|employed|work|"
+    r"from|home|remote|remoto|jobs?|vacantes?|trabajo|design|diseno|ambassador|embajador\w*|member|founding|rr|hh|"
+    r"de|del|la|el|y|e|and|of|the|for|en|in|at|a|amp")
+
+
+def es_rol(nombre):
+    """P-21.14: True si el nombre está hecho solo de palabras de puesto, área o habilidad (no es una empresa)."""
+    t = normalizar.texto(nombre)
+    m = paises.mundo()["patron"]
+    if m is not None:  # un país o una región tampoco es una empresa («in Canada», «LATAM & Spain»)
+        t = m.sub(" ", t)
+    t = re.sub(rf"\b{_LATAM}\b", " ", t)
+    return all(_PALABRAS_ROL.fullmatch(w) for w in re.split(r"[^a-z0-9]+", t) if w)
 
 
 # Contrato v28 (16 nov, pedido de Oscar): un post que no nombra país ni modalidad no se descarta de entrada. Antes se
@@ -263,11 +295,15 @@ def empresa_de(item):
     if tipo in ("company", "organization", "empresa") and nombre:
         return nombre
     cargo = str(_campo(item, "author.info", "author.headline", "authorHeadline", "author.position")).strip()
-    m = _EMPRESA_CARGO.search(cargo)
-    if m:
-        empresa = m.group(1).strip(" .,-–")
-        if 1 < len(empresa) <= 40 and not re.match(r"(?i)(linkedin|remote|remoto|home|busca|search|the|la|el)\b", empresa):
-            return empresa
+    # P-21.14: primero lo que sigue a «at / @ / en / in»; un tramo entre «|» solo si tiene forma de empresa. Nunca un
+    # tramo hecho solo de palabras de puesto («Tech Recruiter | IT Talent Acquisition»).
+    for patron, exige_forma in ((_EMPRESA_CARGO, False), (_EMPRESA_TRAMO, True)):
+        for m in patron.finditer(cargo):
+            empresa = m.group(1).strip(" .,-–")
+            if (1 < len(empresa) <= 40 and not es_rol(empresa)
+                    and not re.match(r"(?i)(linkedin|remote|remoto|home|busca|search|the|la|el)\b", empresa)
+                    and (not exige_forma or _FORMA_EMPRESA.search(empresa))):
+                return empresa
     return ""
 
 
@@ -305,7 +341,7 @@ def empresa_en_texto(texto):
                 palabras = palabras[1:]
             nombre = " ".join(palabras)
             primera = normalizar.texto(palabras[0]) if palabras else ""
-            if (1 < len(nombre) <= 40 and primera not in _NO_EMPRESA
+            if (1 < len(nombre) <= 40 and primera not in _NO_EMPRESA and not es_rol(nombre)
                     and not paises.paises_en_texto(normalizar.texto(nombre))
                     and not (patron in _SIN_CIUDAD and paises._pais_de_nombre(normalizar.texto(nombre)))):
                 return nombre
@@ -427,8 +463,13 @@ def _cargo_y_posicion(texto, familias_validas):
         return "", -1
     (inicio, _, _), crudo = mejor
     nivel = re.search(rf"\b({_NIVELES})\s+$", t[:inicio])
-    titulo = " ".join(w if w.isupper() or "/" in w else w[:1].upper() + w[1:] for w in crudo.split())
+    titulo = " ".join(w if w.isupper() or "/" in w else w.upper() if w.lower() in _SIGLAS else w[:1].upper() + w[1:]
+                      for w in crudo.split())
     return ((nivel.group(1).title() + " " + titulo) if nivel else titulo), inicio
+
+
+_SIGLAS = {"ui", "ux", "qa", "bi", "it", "ti", "seo", "sem", "crm", "erp", "sap", "ai", "ia", "ml", "hr", "pm",
+           "sql", "aws", "rpa"}  # P-21.14: «UI Designer», no «Ui Designer»
 
 
 def cargo_de(texto, familias_validas):
@@ -519,11 +560,18 @@ def a_vacante(item, familias_validas, hoy=None, max_dias=30, empresas_pais=None)
     explora = _EXPLORA.search(texto_por_lineas(texto))
     if explora and not (titulo and donde < explora.start(1)):
         return None, "lista de vacantes de terceros"
+    if not titulo and oferta_adjunta_de(item):
+        # P-21.14: el texto no anuncia el cargo («La oferta es de Product Designer…» fuera de la zona del cargo), pero
+        # el post trae adjunta la oferta de LinkedIn: su título, si es un cargo del mapa. Después `resolver_oferta`
+        # lee esa ficha y se entrega la ficha (medido el 30 nov: 4 posts con oferta adjunta caían aquí, ≈ 0,5/día).
+        titulo = cargo_de(str(_campo(item, "job.title", "repost.job.title")), familias_validas)
     if not titulo:
         return None, "sin cargo del mapa"
-    empresa = empresa_de(item) or empresa_en_texto(texto)
-    if not empresa:
-        return None, "sin empresa"
+    # P-21.14 (decisión de Oscar, 30 nov; contrato v11): sin empresa nombrada (cliente confidencial, o publica un
+    # reclutador o una agencia), la empresa es «Empresa confidencial (vía reclutador)» y se postula escribiendo a quien
+    # publicó (`contrato.entregable_post` sigue exigiendo esa forma de contacto). Medido el 30 nov: sin esto se perdían
+    # ≈ 2,5 aptos al día.
+    empresa = empresa_de(item) or empresa_en_texto(texto) or EMPRESA_CONFIDENCIAL_POST
     t_lugar = lugar_del_bloque(texto, donde) or t  # P-21.8: en un post con varias vacantes, el lugar de la del cargo
     nombrados = paises._paises_nombrados(t_lugar)
     remoto = bool(paises._REMOTO.search(t_lugar) or paises._REMOTO_DESC.search(t_lugar))
@@ -539,7 +587,8 @@ def a_vacante(item, familias_validas, hoy=None, max_dias=30, empresas_pais=None)
         nombrados = sorted(paises.paises_en_texto(t_lugar, libre=True)) or pais_por_senales(t_lugar, texto, remoto)
     if not region and not nombrados and not remoto:
         # Contrato v28: si no nombra ninguno, se buscan pistas antes de rendirse.
-        nombrados, deducida = pistas_ubicacion(texto, item, empresa, empresas_pais)
+        nombrados, deducida = pistas_ubicacion(texto, item, "" if es_confidencial(empresa) else empresa,
+                                               empresas_pais)
         sin_confirmar = not nombrados
     elif not region and not nombrados:
         sin_confirmar = remoto_sin_region(t_lugar, texto)
@@ -721,7 +770,9 @@ def medicion_posts(items, consultas, ejecucion):
 # los posts de reclutadores («Acme busca un…», «Oportunidad 100% remota en Latam…»; prueba en vivo del 29 nov). Nunca
 # un país ni una ciudad: remoto = de todo el mundo con los demás requisitos (decisión de Oscar, 28 nov), y así la
 # consulta no lleva datos de nadie (solo cargo, idioma y, en inglés, modalidad).
-CONTRATA_POST = {"es": "(vacante OR buscamos OR busca OR oportunidad OR contratando)",
+# P-21.14: también «buscando» («está buscando…»; posts del 30 nov). «oferta» no: la consulta pasaría de 5 operadores
+# (el tope que se respeta en todas las consultas de posts).
+CONTRATA_POST = {"es": "(vacante OR buscamos OR busca OR buscando OR oportunidad OR contratando)",
                  "en": '(hiring OR "we are hiring" OR "join our team")'}
 # Formas de decir «remoto» por idioma: cada consulta usa una y rotan por día y por consulta (no suman consultas). Un
 # idioma sin formas busca sin modalidad y la lee después en el texto: en español, con «remoto» la misma consulta traía
@@ -745,9 +796,15 @@ def consulta_post(termino, idioma="en", remoto=False):
 CONTRATA_REGION_ES = "(vacante OR buscamos OR busca OR oportunidad)"
 
 
+# P-21.14: la región acepta también «remoto/remota». Medido el 30 nov: de 80 posts aptos de cargo, 70 (87 %) no
+# escriben «latam» (listan los países o solo dicen «remoto»); en vivo, `"product manager" latam` trajo 6 posts en 24 h y
+# con `(latam OR remoto OR remota)`, 14. Mismo número de consultas y mismo gasto; la modalidad se lee después en el texto.
+REGION_ES = "(latam OR remoto OR remota)"
+
+
 def consulta_oficio_latam(termino):
-    """`(vacante OR buscamos OR busca OR oportunidad) "<término>" latam`."""
-    return f'{CONTRATA_REGION_ES} "{termino}" latam'
+    """`(vacante OR buscamos OR busca OR oportunidad) "<término>" (latam OR remoto OR remota)`."""
+    return f'{CONTRATA_REGION_ES} "{termino}" {REGION_ES}'
 
 
 # Lectura acotada compartida con la ficha del panel (contrato v29): mismos límites que en el contrato v28.
@@ -901,10 +958,11 @@ def buscar_posts(cliente, actor, consultas, familias_validas, hoy, maximo=30, to
             # P-16.6: el detalle (texto fijo del lector de lugar, sin datos del post) dice qué falta para medirlo.
             nota = post.get("nota_pais") or "sin nota"
             elegibilidad[nota] = elegibilidad.get(nota, 0) + 1
-        if motivo or post["id"] in vistos:
+        clave = vacante.clave_post(post) if post else ""  # P-21.14: la misma vacante de dos reclutadoras
+        if motivo or post["id"] in vistos or (clave and clave in vistos):
             motivos[motivo or "repetido"] = motivos.get(motivo or "repetido", 0) + 1
             continue
-        vistos.add(post["id"])
+        vistos.update({post["id"], clave} - {""})
         posts.append(post)
         valer(item, cruda, post)
     deducidas = {}

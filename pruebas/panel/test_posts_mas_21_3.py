@@ -5,6 +5,7 @@ caso que entra y uno que sigue fuera. Sin red ni Apify: textos inventados a part
 import pytest
 
 from buscador.fuentes import publicaciones_apify as pa
+from buscador.vacante import EMPRESA_CONFIDENCIAL_POST
 from panel.repositorio import hoy
 from pruebas.panel.test_posts import VALIDAS, _post
 
@@ -22,7 +23,7 @@ def _vacante(texto, validas=VALIDAS, **extra):
     ("¡Estamos buscando a un Diseñador/a UX/UI!", "Diseñador ux/ui"),
     ("Buscamos Diseñador(a) UX/UI para nuestro equipo.", "Diseñador ux/ui"),
     ("Buscamos Diseñadora UX/UI para nuestro equipo.", "Diseñador ux/ui"),
-    ("Buscamos 2 QA Engineers para el equipo.", "Qa Engineer"),
+    ("Buscamos 2 QA Engineers para el equipo.", "QA Engineer"),
     ("¡Nueva oportunidad laboral!\nSenior UX/UI Designer\nEmpresa: Acme", "Senior ux/ui Designer"),
 ])
 def test_cargo_en_plural_femenino_con_marca_de_genero_o_con_nivel_en_la_linea_siguiente(texto, cargo):
@@ -108,5 +109,7 @@ def test_empresa_en_el_texto(texto, empresa):
     "En Marketing te estamos buscando. Buscamos Product Designer.",  # un área tampoco
     "Únete a nuestro equipo en Bogotá! Buscamos Product Designer.",
 ])
-def test_sin_empresa_sigue_fuera(texto):
-    assert _vacante(texto + CIERRE, **SIN_EMPRESA)[1] == "sin empresa"
+def test_sin_empresa_es_confidencial_y_no_una_ciudad_ni_un_area(texto):
+    # P-21.14 (decisión de Oscar, 30 nov): sin empresa nombrada, «Empresa confidencial (vía reclutador)».
+    v, motivo = _vacante(texto + CIERRE, **SIN_EMPRESA)
+    assert motivo == "" and v["empresa"] == EMPRESA_CONFIDENCIAL_POST

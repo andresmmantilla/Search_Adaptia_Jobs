@@ -258,7 +258,8 @@ def test_publicaciones_de_apify():
     open_to_work = dict(buena, content="#OpenToWork Soy Product Designer y estoy buscando trabajo en Colombia.")
     assert publicaciones_apify.a_vacante(open_to_work, validas)[1] == "busca empleo, curso o evento"
     sin_empresa = dict(buena, author={"name": "Ana", "info": "Diseñadora", "type": "profile"})
-    assert publicaciones_apify.a_vacante(sin_empresa, validas)[1] == "sin empresa"
+    # P-21.14: sin empresa nombrada, confidencial (vía reclutador); sin contacto no se entrega (`entregable_post`).
+    assert publicaciones_apify.a_vacante(sin_empresa, validas)[0]["empresa"] == publicaciones_apify.EMPRESA_CONFIDENCIAL_POST
     empresa_autora = dict(buena, author={"name": "Nubank", "type": "company",
                                          "linkedinUrl": "https://www.linkedin.com/company/nubank"})
     assert publicaciones_apify.a_vacante(empresa_autora, validas)[0]["empresa"] == "Nubank"

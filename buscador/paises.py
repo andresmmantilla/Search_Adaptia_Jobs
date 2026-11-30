@@ -1231,6 +1231,31 @@ def alcance(titulo, ubicacion, descripcion=""):
             "_residencia": bool(frases)}
 
 
+NOTA_LISTA_ELEGIBLE = "lista explícita de países elegibles"
+_LISTA_ELEGIBLE = re.compile(r"\b(?:(?:paises|countries|locations|ubicaciones)\s+(?:elegibles|habilitados|permitidos|"
+                             r"aceptados|admitidos|eligible|allowed)|eligible\s+(?:countries|locations))\b")
+
+
+def lista_elegible(descripcion):
+    """P-21.14: los países de una lista explícita de países elegibles («Países elegibles: Argentina, Chile y Perú», en
+    la misma línea o en viñetas debajo). Solo si nombra 2 o más; si no, []."""
+    lineas = [normalizar.texto(x) for x in str(descripcion or "")[:30000].splitlines()]
+    for i, linea in enumerate(lineas):
+        m = _LISTA_ELEGIBLE.search(linea)
+        if not m:
+            continue
+        hallados = _paises_nombrados(linea[m.end():])
+        if len(hallados) < 2:  # viñetas debajo: una por línea, hasta la primera que no nombra un país
+            for siguiente in lineas[i + 1:i + 25]:
+                de_linea = _paises_nombrados(siguiente)
+                if not de_linea:
+                    break
+                hallados += [c for c in de_linea if c not in hallados]
+        if len(hallados) >= 2:
+            return ordenar(hallados)
+    return []
+
+
 def _elegibles(titulo, ubicacion, descripcion="", remoto=None):
     """Lo que dicen la ubicación, el título y la descripción con la tabla oficial (sin reglas)."""
     d = datos()
@@ -1353,6 +1378,11 @@ def _elegibles(titulo, ubicacion, descripcion="", remoto=None):
         permitidos = set(todos).intersection(*(set(valor) for valor in limites))
         return r([c for c in todos if c in permitidos], "alta",
                  "restricción explícita de residencia" if permitidos else "remoto fuera de LATAM y España")
+    lista = lista_elegible(descripcion)
+    if lista:
+        # P-21.14: «Países elegibles: Argentina, Chile, …» manda sobre «100% remoto desde LATAM» (antes se ampliaba
+        # a toda LATAM y llegaba a quien vive en un país que el aviso no habilita).
+        return r(lista, "alta", NOTA_LISTA_ELEGIBLE)
     contratacion = _contratacion_remota(desc)
     alcance_contratacion = interpretar(contratacion) if contratacion else None
     if contratacion and alcance_contratacion is None and paises_en_texto(contratacion) - set(todos):

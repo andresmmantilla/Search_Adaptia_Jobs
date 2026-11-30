@@ -537,10 +537,30 @@ puede comprobar (v50). Presupuestos en `datos/config.yaml`.
   con un oficio por vacante), el lugar es el del bloque del cargo; ante la duda, el post entero. (4) El voseo («Mandá
   tu CV», «Escribime») cuenta como pedir postular. (5) «Líder de UX/UI» y «UX & Product Designer» son similares de
   Diseño de producto en el mapa. (6) **Consultas de cargo:** en español, quien vive en LATAM y acepta remoto busca sus
-  dos términos fijos como `(vacante OR buscamos OR busca OR oportunidad) "<término>" latam` en lugar de sin modalidad
+  dos términos fijos como `(vacante OR buscamos OR busca OR oportunidad) "<término>" (latam OR remoto OR remota)` (P-21.14; antes solo `latam`) en lugar de sin modalidad
   (el que rota sigue sin modalidad; si acepta además oficina, solo el primero lleva «latam»): reemplaza, no suma; mismo ritmo (0,61) y
   los reclutadores siguen primero (P-21.4). La consulta lleva solo el término del cargo y la región, nunca su país.
   (7) El registro de reclutadores acepta la página de una empresa como la trae el actor (`/company/<id>/posts`).
+- **Patrones de los posts de Oscar (P-21.14, 30 nov, medido con 664 posts reales):** (1) la consulta de oficio +
+  región acepta también «remoto/remota»: `"<término>" (latam OR remoto OR remota)`; de 80 aptos de cargo, 70 no
+  escriben «latam» (listan países o solo dicen «remoto»). Mismo número de consultas y gasto. En español, las consultas
+  de cargo dicen además «buscando»; ninguna consulta de posts pasa de 5 operadores. (2) **Empresa:** del titular de
+  quien publica solo cuenta lo que sigue a «at / @ / en / in», o un tramo entre «|» con forma de empresa (sufijo o
+  dominio: «Grupo Acme», «Acme Ltd», «acme.com»); nunca un nombre hecho solo de palabras de puesto, área o habilidad
+  («Talent Acquisition End-to-End», «IT Recruiter», «Headhunter», «Recursos Humanos», «Psicología») ni un país
+  (`publicaciones_apify.es_rol`). Antes 49 de 238 posts (21 %) mostraban una empresa así, falsa. (3) **Empresa
+  confidencial (decisión de Oscar, 30 nov; cambia la regla de v11 «sin empresa, fuera»):** si el post no nombra la
+  empresa (cliente confidencial, o lo publica un reclutador o una agencia), se entrega con la empresa **«Empresa
+  confidencial (vía reclutador)»**, con su etiqueta de post y el contacto del autor (perfil o correo) como vía de
+  postulación; sin forma de contacto sigue fuera. Con esa empresa no se busca la ficha en el catálogo ni en un portal
+  (solo la ficha enlazada) ni se deduce el país por la empresa; los posts no tienen tope por empresa (el de 2 por
+  empresa es de las vacantes formales). (4) **Repetidos:** la misma vacante publicada por dos personas cuenta una vez
+  en la noche (`vacante.clave_post`: cargo + empresa; con la confidencial, cargo + autor + lugar, así dos
+  confidenciales de autores distintos no se juntan). (5) Si el texto no nombra el cargo pero el post trae adjunta la
+  oferta de LinkedIn, vale el título de esa oferta si es un cargo del mapa (después se lee y se entrega la ficha).
+  (6) **Una lista explícita de países elegibles** («Países elegibles / habilitados: …», «Eligible countries: …», en la
+  línea o en viñetas, 2 o más) manda sobre «remoto desde LATAM» (`paises.lista_elegible`; antes se ampliaba a toda
+  LATAM). (7) Las siglas del cargo van en mayúsculas («UI Designer», no «Ui Designer»).
 - **Medición de Apify** (8.2): por corrida (`apify` en el reporte) y acumulada en el mes (`trabajo/apify_medicion.json`),
   solo cifras: USD reservados y reportados por Apify, avisos traídos, vacantes de la selección que **solo** trajo
   Apify, las que llegaron a un cliente («útiles»), perfiles que llegan a 5 gracias a ellas y USD por vacante útil. En
@@ -629,7 +649,8 @@ puede comprobar (v50). Presupuestos en `datos/config.yaml`.
     detrás. Un post que pide más años que el máximo del perfil lleva el aviso «Pide N años de experiencia» también a
     quien tiene 2 años o menos («Senior, 8 años» le llega a un junior, detrás). Con varias filas de ubicación (v30),
     cada fila se prueba por separado.
-  - **No se relaja:** el cargo (el post debe nombrarlo, P-20.1), la empresa, la forma de postular o contacto, la fecha
+  - **No se relaja:** el cargo (el post debe nombrarlo, P-20.1), la empresa (o «Empresa confidencial (vía reclutador)»,
+    P-21.14), la forma de postular o contacto, la fecha
     (24–48 h) ni nada de las vacantes normales.
   - **Tope diario:** máximo `cobertura.posts_sin_confirmar` = 4 posts por persona al día que la regla de cualquier
     vacante descartaba y entran solo por lo que no dicen (país, modalidad, ciudad o idioma) (v49; P-20.2, antes 2).

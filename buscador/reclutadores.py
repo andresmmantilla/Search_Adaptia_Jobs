@@ -419,11 +419,13 @@ class Seguimiento:
 
 
 def unir_posts(*listas):
-    """Posts de varias corridas sin repetir (por id)."""
+    """Posts de varias corridas sin repetir (por id, y P-21.14 por cargo + empresa: `vacante.clave_post`)."""
+    from buscador.vacante import clave_post
     salida, vistos = [], set()
     for lista in listas:
         for p in lista or []:
-            if p["id"] not in vistos:
-                vistos.add(p["id"])
+            claves = {p["id"], clave_post(p)} - {""}
+            if not claves & vistos:
+                vistos |= claves
                 salida.append(p)
     return salida

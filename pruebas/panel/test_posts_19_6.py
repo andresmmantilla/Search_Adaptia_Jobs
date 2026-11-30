@@ -5,6 +5,7 @@ import pytest
 
 from buscador import refuerzo
 from buscador.fuentes import publicaciones_apify as pa
+from buscador.vacante import EMPRESA_CONFIDENCIAL_POST
 from panel.repositorio import hoy
 from pruebas.panel.test_posts import VALIDAS, _post
 
@@ -27,9 +28,11 @@ def test_reclutador_en_espanol_con_la_empresa_en_el_texto(texto, empresa):
     assert motivo == "" and v["empresa"] == empresa
 
 
-def test_sin_empresa_en_el_texto_ni_en_el_titular_sigue_fuera():
+def test_sin_empresa_en_el_texto_ni_en_el_titular_es_confidencial():
+    # P-21.14 (decisión de Oscar, 30 nov): antes seguía fuera por «sin empresa».
     texto = "Mi cliente busca un Product Designer 100% remoto en Latam. Escríbeme por DM."
-    assert pa.a_vacante(_post(texto, author=SIN_EMPRESA), VALIDAS, hoy()) == (None, "sin empresa")
+    v, motivo = pa.a_vacante(_post(texto, author=SIN_EMPRESA), VALIDAS, hoy())
+    assert motivo == "" and v["empresa"] == EMPRESA_CONFIDENCIAL_POST
 
 
 def test_quien_esta_en_busqueda_de_un_cargo_es_un_reclutador():
@@ -92,8 +95,8 @@ def test_en_espanol_sin_modalidad_y_los_terminos_con_tilde_al_final():
     assert refuerzo.terminos_post(familia, "es") == ["Product Designer", "UX Designer", "Diseñador UX",
                                                      "Diseñador de producto"]
     consultas = refuerzo.consultas_de_perfil(familia, {"idiomas": ["es"], "modalidades": ["remoto"]}, "2027-01-01")
-    assert consultas[:2] == ['(vacante OR buscamos OR busca OR oportunidad OR contratando) "Product Designer"',
-                             '(vacante OR buscamos OR busca OR oportunidad OR contratando) "UX Designer"']
+    assert consultas[:2] == ['(vacante OR buscamos OR busca OR buscando OR oportunidad OR contratando) "Product Designer"',
+                             '(vacante OR buscamos OR busca OR buscando OR oportunidad OR contratando) "UX Designer"']
     # Pedir la modalidad en español no añade nada (ni «remote» del inglés).
     assert pa.consulta_post("Product Designer", "es", remoto=True) == consultas[0]
 
