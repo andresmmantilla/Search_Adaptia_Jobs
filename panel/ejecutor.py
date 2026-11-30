@@ -422,13 +422,14 @@ DIAS_REUTILIZAR = 14
 class Completar:
     """Contrato v49 (decisión de Oscar): hasta dónde se completa a cada persona con vacantes de días anteriores y de toda
     la bodega. Hasta su meta diaria (mínimo 5); Comunidad sigue en el mínimo. Del mínimo a la meta, una vacante que hoy
-    aún no usa nadie solo entra mientras lote + añadidas no pasen del techo del día.
+    aún no usa nadie solo entra mientras lote + añadidas no pasen del techo del día (los posts no: `anotar_post`, P-21.5).
     `ya_hoy` ({perfil: {vacantes}}): lo asignado en las pasadas anteriores de hoy (8:30, cada hora, «Buscar ahora»).
     Cuenta para la meta y para el techo: sin esto cada pasada volvía a completar desde cero (un perfil con meta 17
     quedaba con 17, 33, 49…)."""
     def __init__(self, cfg, estrictas, filas, lote, ya_hoy=None):
         comunidades = {c.id for c in cfg.clientes if c.comunidad}
         self.estrictas = estrictas
+        self.ya_hoy = ya_hoy or {}  # P-21.5: para el tope diario de posts «sin confirmar» entre pasadas
         self.metas = {p.id: MINIMO_POR_PERFIL if p.cliente_id in comunidades
                       else max(MINIMO_POR_PERFIL, int(p.meta_diaria or 0)) for p in cfg.perfiles}
         self.usadas = {f["vacante_id"] for f in filas} | set(lote)
@@ -472,6 +473,10 @@ class Completar:
         if vacante_id not in self.usadas:
             self.usadas.add(vacante_id)
             self.libre -= 1
+        self.estrictas[p.id] = self.estrictas.get(p.id, 0) + 1
+
+    def anotar_post(self, p):
+        """P-21.5: un post cuenta para lo que tiene la persona hoy, pero no gasta techo."""
         self.estrictas[p.id] = self.estrictas.get(p.id, 0) + 1
 
 
@@ -776,7 +781,11 @@ def _posts(repo, cfg, fecha, estrictas, filas, fila, operativos, recibidas, comp
     for cargo, p in bajos:
         raw = operativos[str(cargo.id)]
         vistas = vistas_por_perfil.setdefault(str(p.id), set())
-        toleradas = 0  # P-20.7: posts que se admiten solo por lo que no dicen (país, modalidad, ciudad o idioma)
+        # P-20.7: posts que se admiten solo por lo que no dicen (país, modalidad, ciudad o idioma). P-21.5: el tope es
+        # del día: cuentan también los que recibió en las pasadas anteriores de hoy (sin el techo, cada pasada daba 4 más).
+        antes_hoy = set(completar.ya_hoy.get(str(p.id), ()))
+        toleradas = sum(1 for row in candidatos if row["vacante_id"] in antes_hoy
+                        and evaluar_post(row["snapshot"], p, fecha)["tolerada"])
         for row in candidatos:
             if estrictas.get(p.id, 0) >= tope(p):
                 break
@@ -793,7 +802,7 @@ def _posts(repo, cfg, fecha, estrictas, filas, fila, operativos, recibidas, comp
                 extra.append({"post_sin_dato": match["faltan"]})
             toleradas += match["tolerada"]
             vistas.add(row["vacante_id"])
-            completar.anotar(p, row["vacante_id"])  # suma a `estrictas` (P-21.5: el techo ya no lo frena)
+            completar.anotar_post(p)  # suma a `estrictas`; P-21.5: no gasta techo
             filas.append(fila(dict(row, match_grade=entrega.GRADO_CONTRATO.get(afinidad, "close")), p, str(cargo.id),
                               match["pruebas"], extra))
             añadidos += 1

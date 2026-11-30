@@ -245,7 +245,7 @@ título al cargo · *Comunidad* = el cliente que es el grupo de WhatsApp.
   perfil, decisión de Oscar 27 nov) → posts. La Comunidad se queda en el mínimo de 5; los posts completan hasta
   min(su meta, `cobertura.posts_hasta` = 10), nunca menos de 5 (P-20.2, Oscar 29 nov; antes, 5); el techo del día no
   frena los posts: ya están pagados, no se comprueban ni ocupan cupo (P-21.5, Oscar 30 nov: «todo post apto para quien
-  va corto se le asigna») (v11, v27, v36, v49).
+  va corto se le asigna»); el tope de «sin confirmar» cuenta los recibidos en las pasadas anteriores de hoy (v11, v27, v36, v49).
 - **Las ampliadas van marcadas:** `remota_cercana` da a un perfil sin «remoto» (presencial o híbrido) las remotas que
   su primera fila (donde vive) aceptaría: abiertas a uno de sus países, mundiales o por su franja horaria; nunca una
   cerrada a otros países. El panel las marca «Ampliada: …» en la lista de Vacantes y en la ficha; el WhatsApp las

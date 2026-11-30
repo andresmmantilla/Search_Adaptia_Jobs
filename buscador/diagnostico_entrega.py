@@ -239,7 +239,7 @@ def posts_recientes(posts, fecha):
     return [v for v in posts if v["_activo"] and v["_observado"] >= desde and not v["_no_entregable"]]
 
 
-def embudo_posts(recientes, raw, p, fecha, recibidas_antes, asignadas_hoy, bajo_tope=True):
+def embudo_posts(recientes, raw, p, fecha, recibidas_antes, asignadas_hoy, bajo_tope):
     """P-21.1: los pasos de `PASOS_POST` para el perfil `p` con la regla de `panel.ejecutor._posts`. P-21.5: si la
     persona ya llegó a su tope de posts (`bajo_tope` falso), lo apto y nuevo va a «en su tope» (bien no asignado), no
     a «sin asignar». «sin asignar» no aplica el tope diario de «sin confirmar» ni cuántos le faltaban.
@@ -253,7 +253,7 @@ def embudo_posts(recientes, raw, p, fecha, recibidas_antes, asignadas_hoy, bajo_
     return {k: n.get(k, 0) for k in PASOS_POST}
 
 
-def _paso_post(n, v, raw, p, fecha, recibidas_antes, asignadas_hoy, bajo_tope=True):
+def _paso_post(n, v, raw, p, fecha, recibidas_antes, asignadas_hoy, bajo_tope):
     if not grado(v.get("titulo") or "", raw, cercanos=True)[0]:
         return
     n["post_cargo"] += 1
