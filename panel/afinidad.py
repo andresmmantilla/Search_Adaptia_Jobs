@@ -159,8 +159,8 @@ def post_ubicacion(v):
 
 # P-20.7 (decisión de Oscar, 30 nov: «los posts probablemente no tengan toda la información, hay que flexibilizarlos
 # frente a los requerimientos del perfil»). Reemplaza la tolerancia de v28/v49/P-16.2 (antes solo el país y la
-# modalidad de un post deducido o sin confirmar). Lo que el post NO dice es «sin dato»; lo que SÍ dice y contradice el
-# perfil lo descarta; el cargo, el contacto y la fecha no se relajan (`contrato.entregable_post`, `grado`).
+# modalidad de un post deducido o sin confirmar). Lo que el post NO dice es «sin dato»; lo que SÍ dice descarta solo
+# si también descarta una vacante normal (nunca más estricto); el cargo, el contacto y la fecha no se relajan.
 MOTIVO_PAIS_SIN_CONFIRMAR = "país sin elegibilidad confirmada"
 MOTIVO_IDIOMA = "idioma del aviso diferente"
 MOTIVO_SIN_CIUDAD = "falta la ciudad en el perfil"
@@ -201,15 +201,15 @@ def _sin_dato(motivo, v, modo):
     return dato
 
 
-def _contradice(r, v, p):
-    """Lo que el post SÍ dice y no encaja con el perfil descarta (en una vacante normal solo ordena, §5): años de más
-    (también a quien tiene 2 o menos), nivel, inglés exigido, salario, palabras, contrato. Pedir menos años, no."""
-    # La antigüedad que pide el perfil sigue solo ordenando: un post siempre es de 24–48 h.
-    motivos = [m for m in r["incumple"] if m not in ("experiencia fuera del rango", "publicación fuera del plazo del perfil")]
+def _experiencia_de_mas(r, v, p):
+    """Un post que pide más años que el máximo del perfil queda apto y va detrás (como en una vacante normal, §5),
+    también para quien tiene 2 años o menos, a quien `evaluar` no mira la experiencia (junior abierto, v22)."""
     minimo = v["_anos_minimos"] if "_anos_minimos" in v else contrato.anos_minimos(v.get("anos_min"))
-    if minimo not in ("", None) and p.experiencia_max is not None and minimo > p.experiencia_max:
-        motivos.append(MOTIVO_EXPERIENCIA_MAYOR)
-    return motivos
+    if (minimo in ("", None) or p.experiencia_max is None or minimo <= p.experiencia_max
+            or "experiencia fuera del rango" in r["incumple"]):
+        return r
+    return dict(r, incumple=[*r["incumple"], MOTIVO_EXPERIENCIA_MAYOR],
+                avisos=[*r["avisos"], f"Pide {minimo} año{'s' if minimo != 1 else ''} de experiencia"])
 
 
 def _faltan_del_perfil(v, p):
@@ -237,8 +237,9 @@ def _faltan_del_perfil(v, p):
 
 
 def evaluar_post(v, perfil, hoy=None):
-    """P-20.7: como `evaluar`, pero lo que el post no dice se trata como «sin dato» y lo que dice y contradice el
-    perfil descarta. Devuelve además `faltan` (los datos que no dice, en el orden de `DATOS_POST`) y `tolerada`: la
+    """P-20.7: como `evaluar`, pero lo que el post no dice se trata como «sin dato». Un post nunca es más estricto
+    que una vacante normal: descarta solo lo que también la descarta (otra modalidad, país, ciudad o idioma dichos,
+    la fecha); años, nivel, inglés, salario, palabras y contrato solo ordenan (§5). Devuelve además `faltan` (los datos que no dice, en el orden de `DATOS_POST`) y `tolerada`: la
     regla de cualquier vacante lo descartaba y se admite solo por lo que no dice (país, modalidad, ciudad o idioma).
     Solo esos cuentan para el tope diario de `cobertura.posts_sin_confirmar`: la experiencia, el inglés, el
     salario y el contrato no informados nunca descartaron (§5), así que solo se marcan."""
@@ -260,9 +261,7 @@ def evaluar_post(v, perfil, hoy=None):
     if elegido is None:  # lo que dice no encaja: los motivos de la regla de siempre
         return dict(base, tolerada=False, faltan=[], motivos_base=base["motivos"])
     r, faltan = elegido
-    duros = _contradice(r, v, p)
-    if duros:
-        return dict(r, compatible=False, motivos=duros, tolerada=False, faltan=[], motivos_base=base["motivos"])
+    r = _experiencia_de_mas(r, v, p)  # lo que en una vacante normal solo ordena, en un post también (Oscar, 30 nov)
     faltan_lugar = faltan  # país, modalidad, ciudad, idioma: lo que la regla de cualquier vacante descartaba
     tolerada = not base["compatible"] and bool(faltan_lugar)
     faltan = [d for d in DATOS_POST if d in {*faltan_lugar, *_faltan_del_perfil(v, p)}]

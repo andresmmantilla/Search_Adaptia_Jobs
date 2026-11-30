@@ -93,15 +93,18 @@ def test_idioma_que_no_se_puede_saber_es_sin_dato_y_otro_alfabeto_no():
     assert contrato.entregable_post(dict(post, idioma="pt")) == "idioma fuera del contrato"
 
 
-# ── Lo que el post sí dice y contradice el perfil ──────────────────────────────────────────────────────────────────
+# ── Lo que el post sí dice: nunca más estricto que una vacante normal ──────────────────────────────────────────────────────────────────
 
-def test_senior_8_anos_para_un_junior_no_es_apto():
+def test_senior_8_anos_para_un_junior_es_apto_y_va_detras():
     post = _post_de(SENIOR, titulo="Senior Product Designer")
     assert post["anos_min"] == 8
     junior = _perfil(experiencia_anos=1)
     assert afinidad.evaluar(post, junior, hoy())["compatible"]  # en una vacante normal, el junior la recibe (v22)
     r = afinidad.evaluar_post(post, junior, hoy())
-    assert not r["compatible"] and r["motivos"] == [afinidad.MOTIVO_EXPERIENCIA_MAYOR] and r["faltan"] == []
+    assert r["compatible"] and r["motivos"] == [] and "experiencia" not in r["faltan"]
+    assert r["incumple"] == [afinidad.MOTIVO_EXPERIENCIA_MAYOR] and "Pide 8 años de experiencia" in r["avisos"]
+    completo = afinidad.evaluar_post(_post_de(SIN_REQUISITOS), junior, hoy())
+    assert afinidad.faltas(r) == 1 > afinidad.faltas(completo) == 0  # va detrás del que encaja en todo
     # Pedir menos años que los del perfil sigue solo ordenando.
     assert afinidad.evaluar_post(_post_de(SENIOR.replace("8 años", "2 años")), _perfil(experiencia_anos=10),
                                  hoy())["compatible"]
@@ -128,13 +131,14 @@ def test_solo_presencial_en_otro_pais_para_quien_solo_acepta_remoto_no_es_apto()
     assert not afinidad.evaluar_post(sin_lugar, oficina, hoy())["compatible"]
 
 
-def test_lo_que_solo_ordena_en_una_vacante_descarta_un_post():
-    perfil = _perfil(restricciones=[{"tipo": "palabras", "palabras": ["figma"]}])
-    post = _post_de(SIN_REQUISITOS)
+def test_lo_que_solo_ordena_en_una_vacante_tambien_solo_ordena_en_un_post():
+    perfil = _perfil(experiencia_anos=10, restricciones=[{"tipo": "palabras", "palabras": ["figma"]},
+                                                         {"tipo": "salario_minimo", "monto": 5000, "moneda": "USD"}])
+    post = _post_de(SIN_REQUISITOS + " Salario: USD 1000 al mes. Requisito: 3 años de experiencia.")
     normal = afinidad.evaluar(post, perfil, hoy())
-    assert normal["compatible"] and normal["incumple"] == ["menciona algo que el perfil no acepta"]
+    assert normal["compatible"] and normal["incumple"]
     r = afinidad.evaluar_post(post, perfil, hoy())
-    assert not r["compatible"] and r["motivos"] == ["menciona algo que el perfil no acepta"]
+    assert r["compatible"] and r["incumple"] == normal["incumple"] and r["motivos"] == []
 
 
 # ── No se relaja: cargo, contacto, fecha ───────────────────────────────────────────────────────────────────────────
@@ -172,7 +176,11 @@ def test_el_whatsapp_dice_lo_que_falta():
          "post_ubicacion": "sin_confirmar", "post_sin_dato": ["país", "modalidad", "experiencia"]}
     linea = borradores._linea(1, v)
     assert "(no dice dónde es: pregúntalo)" in linea and "(no dice modalidad, experiencia: pregúntalo)" in linea
+    assert linea.startswith("1. 📣 Post · Product Designer · Rappi")  # la etiqueta de post, bien visible
     assert "(no dice" not in borradores._linea(1, dict(v, post_ubicacion="", post_sin_dato=[]))
+    # Lo que no encaja (solo ordena) también va en la nota; el «No dice» no se repite.
+    linea = borradores._linea(1, dict(v, avisos=["Pide 8 años de experiencia", "No dice: modalidad, experiencia"]))
+    assert "(ojo: Pide 8 años de experiencia)" in linea and linea.count("no dice modalidad") == 1
 
 
 def test_la_salud_mide_motivos_antes_y_despues_y_lo_que_falta():
@@ -184,10 +192,9 @@ def test_la_salud_mide_motivos_antes_y_despues_y_lo_que_falta():
     salud = {}
     bodega.medir_posts_sin_dato(salud, posts, [rol])
     m = salud[medicion_apify.SALUD_POSTS]
-    assert m["posts_pares"] == 3 and m["posts_aptos_antes"] == 2 and m["posts_aptos"] == 2
-    assert m["posts_motivos_antes"] == {"modalidad diferente": 1}
-    assert m["posts_motivos"] == {afinidad.MOTIVO_EXPERIENCIA_MAYOR: 1}
-    assert m["posts_aptos_sin_confirmar"] == 2 and m["posts_sin_dato"] == {"modalidad": 1, "inglés": 2}
+    assert m["posts_pares"] == 3 and m["posts_aptos_antes"] == 2 and m["posts_aptos"] == 3
+    assert m["posts_motivos_antes"] == {"modalidad diferente": 1} and m["posts_motivos"] == {}
+    assert m["posts_aptos_sin_confirmar"] == 3 and m["posts_sin_dato"] == {"modalidad": 1, "inglés": 3}
     # Solo cifras y motivos fijos del código; el modo heredado no mide.
     assert all(isinstance(n, int) for d in (m["posts_motivos"], m["posts_sin_dato"]) for n in d.values())
     vacio = {}

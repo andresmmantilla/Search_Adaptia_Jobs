@@ -81,6 +81,9 @@ def _linea(i, v):
         # P-20.7: lo demás que el post no dice (el país ya lo cubre la nota de ubicación).
         faltan = [d for d in v.get("post_sin_dato") or [] if not (nota and d == "país")]
         nota += f" (no dice {', '.join(faltan)}: pregúntalo)" if faltan else ""
+        # P-20.7 (Oscar, 30 nov): un post que no encaja en algo que solo ordena llega igual, con la nota.
+        no_encaja = [a for a in v.get("avisos") or [] if not str(a).startswith("No dice:")][:2]
+        nota += f" (ojo: {'; '.join(no_encaja)})" if no_encaja else ""
         return (f"{i}. 📣 Post · {titulo} · {empresa}{nota}{numero}\nEscríbele por mensaje a quien publicó: {v['enlace']}"
                 + (f"\nO al correo: {correo}" if correo else ""))
     modo = MODOS.get(v.get("modalidad", ""), "")

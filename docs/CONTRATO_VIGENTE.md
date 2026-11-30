@@ -568,13 +568,16 @@ puede comprobar (v50). Presupuestos en `datos/config.yaml`.
     el salario (con una restricción de salario) y el contrato o la jornada (con una restricción de contrato). No se
     inventa nada: el campo queda vacío y el post va **«sin confirmar»** con la lista de lo que no dice
     (`faltan`; en el panel «No dice: …», en la explicación «Post · sin confirmar: no dice …», en el WhatsApp «(no dice
-    …: pregúntalo)» y en la asignación `post_sin_dato`).
-  - **Lo que el post sí dice y contradice el perfil lo descarta**, también lo que en una vacante normal solo ordena
-    (§5): pide más años que el máximo del perfil (también a quien tiene 2 años o menos: «Senior, 8 años» no le llega
-    a un junior; pedir menos años sigue solo ordenando), nivel junior o prácticas para 5 años o más, inglés exigido
-    mayor, salario menor, palabras que no acepta, tipo de contrato que no acepta, otra modalidad («solo presencial en
-    Lima» a quien solo acepta remoto), otro país, otra ciudad u otro idioma. La antigüedad que pide el perfil sigue
-    solo ordenando. Con varias filas de ubicación (v30), cada fila se prueba por separado.
+    …: pregúntalo)» y en la asignación `post_sin_dato`). Siempre con la etiqueta de post bien visible (panel: «Post»;
+    WhatsApp: «📣 Post ·»), y lo que no encaja en algo que solo ordena va como aviso en el panel y en el WhatsApp
+    «(ojo: …)», para que el operador lo vea (Oscar, 30 nov).
+  - **Un post nunca es más estricto que una vacante normal** (Oscar, 30 nov): lo que dice descarta solo si también
+    descarta una vacante normal (§5): otra modalidad («solo presencial en Lima» a quien solo acepta remoto), otro
+    país, otra ciudad u otro idioma dichos, o la fecha. Lo que en una vacante normal solo ordena, en un post también:
+    años, nivel, inglés exigido, salario, palabras, contrato y la antigüedad del perfil dejan su aviso y el post va
+    detrás. Un post que pide más años que el máximo del perfil lleva el aviso «Pide N años de experiencia» también a
+    quien tiene 2 años o menos («Senior, 8 años» le llega a un junior, detrás). Con varias filas de ubicación (v30),
+    cada fila se prueba por separado.
   - **No se relaja:** el cargo (el post debe nombrarlo, P-20.1), la empresa, la forma de postular o contacto, la fecha
     (24–48 h) ni nada de las vacantes normales.
   - **Tope diario:** máximo `cobertura.posts_sin_confirmar` = 4 posts por persona al día que la regla de cualquier
