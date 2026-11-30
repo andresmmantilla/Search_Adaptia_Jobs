@@ -1,5 +1,7 @@
 """Contrato v11 (segunda parte): posts de LinkedIn etiquetados «Post» para completar hasta 5, sin basura."""
 from datetime import date, timedelta
+from pathlib import Path
+import re
 
 import pytest
 
@@ -79,7 +81,12 @@ def _registro(texto=BUENO, contacto=None):
 
 def test_post_sin_ficha_queda_etiquetado_y_fuera_de_ofertas():
     p = _registro()
-    assert p["tipo"] == "post" and p["id"].startswith("post-") and contrato.entregable_post(p) == ""
+    assert p["tipo"] == "post" and contrato.entregable_post(p) == ""
+    # P-21.1: el id cabe en `catalogo_vacantes` (CHECK de SQL 002); con «post-» delante la base rechazaba cada post.
+    sql = (Path(__file__).resolve().parents[2] / "supabase" / "migraciones" / "002_catalogo.sql").read_text(encoding="utf-8")
+    patron = re.search(r"check \(id ~ '([^']+)'\)", sql).group(1)
+    assert re.fullmatch(patron, p["id"]) and re.fullmatch(patron, catalogo.fila(p, p["vista_en"])["id"])
+    assert p["id"] != vacante.huella(p["empresa"], p["titulo"], p["enlace"])  # nunca el id de una vacante
     assert contrato.entregable(p) == "post de LinkedIn: no es una oferta formal"  # nunca a `ofertas` ni al cupo
     datos = catalogo.fila(p, p["vista_en"])["datos"]
     assert datos["tipo"] == "post" and datos["contacto"]["perfil"] == PERFIL

@@ -39,8 +39,8 @@ import re
 import sys
 
 from panel.afinidad import (MINIMO_POR_PERFIL as MINIMO, MOTIVO_CIUDAD_SIN_CONFIRMAR, MOTIVO_OTRO_PAIS,
-                            MOTIVO_SIN_CIUDAD, evaluar, ligera, lugar)
-from panel.repositorio import paginar
+                            MOTIVO_SIN_CIUDAD, evaluar, evaluar_post, ligera, lugar, tope_posts)
+from panel.repositorio import paginar, por_ids
 from panel.servicio import DIAS_COBERTURA as DIAS, DIAS_PARA_MEDIR
 from panel.terminos import grado
 
@@ -105,6 +105,19 @@ GRUPOS = tuple(f"{i}+{r}" for i in ("solo_es", "solo_en", "es_en") for r in ("re
 TIPOS = ("cliente", "comunidad")
 DUDAS = ("ubicacion", "funciones", "otro_oficio")
 CAMINOS = ("lote", "lote_ampliada", "rescate", "reutilizada", "post", "sirve")
+
+# P-21.1: embudo de los posts de LinkedIn (`tipo="post"` del catálogo), con la regla de `panel.ejecutor._posts`.
+# Por post: en el catálogo (14 días) → activo → entregable al releerlo del catálogo (`contrato.entregable_post`) →
+# reciente (los `DIAS_POSTS` que mira el panel). Por par perfil-post reciente y entregable: cargo (`grado` con
+# cercanos) → apto (`evaluar_post`) → ya recibido otro día / asignado hoy / sin asignar (lo que se pierde).
+PASOS_POST = ("post_cargo", "post_apto", "post_tolerado", "post_recibido_antes", "post_asignado_hoy",
+              "post_sin_asignar", "post_error")
+ESTADOS_POST = ("en_catalogo", "activos", "entregables", "asignaciones", "perfiles_con_post")
+# Por qué un post del catálogo ya no es entregable al releerlo (textos fijos de `contrato.entregable_post`).
+NO_ENTREGABLE = {"sin cargo o empresa": "sin_cargo_o_empresa", "post demasiado corto": "post_corto",
+                 "idioma fuera del contrato": "post_idioma", "elegibilidad regional por confirmar": "post_elegibilidad",
+                 "fecha de publicación sin confirmar": "post_fecha", "sin forma de contacto": "post_contacto"}
+NO_ENTREGABLE_OTRO = "post_otro"
 
 # Solo lo que usan los filtros; a diferencia de la estimación del panel, también los campos del alcance (mundial,
 # países nombrados, zona, nota), para que una remota mundial cuente como la cuenta la selección.
@@ -194,6 +207,89 @@ def leer_catalogo(pedir):
             if not d.get("duplicada_de") and d.get("tipo") != "post"]
 
 
+def leer_posts(pedir, fecha):
+    """P-21.1: los posts del catálogo vistos en los últimos `DIAS` días (cualquier estado), releídos como los relee el
+    panel (`vacante.reetiquetar(..., publicada=True)`). Cada uno lleva `_dia` (UTC), `_activo` y `_no_entregable`."""
+    from buscador import contrato, vacante
+    desde = (date.fromisoformat(fecha) - timedelta(days=DIAS - 1)).isoformat()
+    salida = []
+    for row in paginar(pedir, "catalogo_vacantes", "id", {"datos->>tipo": "eq.post", "observed_at": "gte." + desde,
+                                                          "select": "id,datos,description_full,observed_at,status"}, 500):
+        datos = vacante.reetiquetar(dict(row.get("datos") or {}, _descripcion=row.get("description_full") or ""),
+                                    publicada=True)
+        motivo = contrato.entregable_post(datos)
+        salida.append(dict(datos, id=row["id"], _observado=str(row.get("observed_at") or ""),
+                           _dia=str(row.get("observed_at") or "")[:10], _activo=row.get("status") == "active",
+                           _no_entregable=NO_ENTREGABLE.get(motivo, NO_ENTREGABLE_OTRO) if motivo else ""))
+    return salida
+
+
+def leer_asignaciones_posts(pedir, posts):
+    """P-21.1: las filas de `panel_asignaciones` de los posts de `leer_posts`."""
+    return list(por_ids(pedir, "panel_asignaciones", "vacante_id", [v["id"] for v in posts],
+                        "id,perfil_id,vacante_id,ejecucion_id", 1000))
+
+
+def posts_recientes(posts, fecha):
+    """Los posts que mira hoy `panel.ejecutor._posts`: activos, vistos desde hace `DIAS_POSTS` días y entregables."""
+    from panel.ejecutor import DIAS_POSTS
+    desde = (date.fromisoformat(fecha) - timedelta(days=DIAS_POSTS)).isoformat()
+    return [v for v in posts if v["_activo"] and v["_observado"] >= desde and not v["_no_entregable"]]
+
+
+def embudo_posts(recientes, raw, p, fecha, recibidas_antes, asignadas_hoy):
+    """P-21.1: los pasos de `PASOS_POST` para el perfil `p` con la regla de `panel.ejecutor._posts`. «sin asignar» es
+    el máximo posible: no aplica el tope diario de «sin confirmar», el techo ni lo que le falta a la persona (mirar
+    `post_bajo_tope`). Un post que hace fallar la regla no cuenta (nunca tumba la medición)."""
+    n = Counter()
+    for v in recientes:
+        try:
+            _paso_post(n, v, raw, p, fecha, recibidas_antes, asignadas_hoy)
+        except Exception:  # noqa: BLE001 - un post raro no tumba el diagnóstico
+            n["post_error"] += 1
+    return {k: n.get(k, 0) for k in PASOS_POST}
+
+
+def _paso_post(n, v, raw, p, fecha, recibidas_antes, asignadas_hoy):
+    if not grado(v.get("titulo") or "", raw, cercanos=True)[0]:
+        return
+    n["post_cargo"] += 1
+    r = evaluar_post(v, p, fecha)
+    if not r["compatible"]:
+        return
+    n["post_apto"] += 1
+    n["post_tolerado"] += bool(r["tolerada"])
+    if v["id"] in asignadas_hoy:
+        n["post_asignado_hoy"] += 1
+    elif v["id"] in recibidas_antes:
+        n["post_recibido_antes"] += 1
+    else:
+        n["post_sin_asignar"] += 1
+
+
+def resumen_posts(posts, asignaciones, ejecuciones, fecha):
+    """P-21.1: por día (UTC de `observed_at`), cuántos posts hay en el catálogo, activos y entregables, y cuántas
+    asignaciones de posts hizo el panel (por la fecha de su ejecución)."""
+    por_dia = defaultdict(Counter)
+    for v in posts:
+        d = por_dia[v["_dia"] or "sin_fecha"]
+        d["en_catalogo"] += 1
+        d["activos"] += v["_activo"]
+        d["entregables"] += v["_activo"] and not v["_no_entregable"]
+    fechas = {str(e["id"]): str(e.get("fecha", ""))[:10] for e in ejecuciones}
+    perfiles = defaultdict(set)
+    for a in asignaciones:
+        dia = fechas.get(str(a.get("ejecucion_id")))
+        if dia:
+            por_dia[dia]["asignaciones"] += 1
+            perfiles[dia].add(str(a.get("perfil_id")))
+    for dia, ps in perfiles.items():
+        por_dia[dia]["perfiles_con_post"] = len(ps)
+    no_entregable = Counter(v["_no_entregable"] for v in posts if v["_activo"] and v["_no_entregable"])
+    return {"por_dia": {dia: {k: por_dia[dia].get(k, 0) for k in ESTADOS_POST} for dia in sorted(por_dia)},
+            "recientes": len(posts_recientes(posts, fecha)), "no_entregable": dict(no_entregable)}
+
+
 def embudo(del_cargo, p, fecha, recibidas_antes, asignadas_hoy, por_fuente=None, ahora=None, dia_busqueda=""):
     """Cuántas vacantes del cargo pasan cada paso para el perfil `p`. `por_fuente` (opcional) acumula lo mismo por
     familia de fuente y para las que trajo Apify. El cuarto valor son las «nuevas de hoy»: llegan hasta «no recibida»
@@ -272,14 +368,15 @@ def _dias(desde, hasta):
 
 
 def calcular(fecha, cfg, cargos, catalogo, ejecuciones, conteo, metas, recibidas, asignadas_hoy, revisiones,
-             ahora=None):
+             ahora=None, posts=None):
     """Todo el cálculo, sin leer nada (las pruebas lo llaman con datos sintéticos).
     - cfg: Configuracion vigente · cargos: {cargo_id: cargo operativo} · catalogo: vacantes de `_vacante`
     - ejecuciones: [{id, fecha}] la más reciente primero · conteo: Counter((ejecucion_id, perfil_id))
     - metas: {ejecucion_id: {perfil_id: meta de ese día}} (un perfil ausente no estaba activo ese día)
     - recibidas: {perfil_id: vacantes recibidas alguna vez} · asignadas_hoy: {perfil_id: vacantes de la última}
     - revisiones: filas pendientes de «Por confirmar» ({motivo, perfiles: [{perfil_id}], creada_en})
-    - ahora: instante para la vigencia de 24 h de los enlaces (por defecto, ahora)"""
+    - ahora: instante para la vigencia de 24 h de los enlaces (por defecto, ahora)
+    - posts (P-21.1, opcional): los de `leer_posts`; cada perfil lleva entonces `posts` (`embudo_posts`)"""
     ahora = ahora or datetime.now(timezone.utc)
     desde = (date.fromisoformat(fecha) - timedelta(days=DIAS - 1)).isoformat()
     ventana = [e for e in ejecuciones if desde <= str(e.get("fecha", ""))[:10] <= fecha]
@@ -298,6 +395,7 @@ def calcular(fecha, cfg, cargos, catalogo, ejecuciones, conteo, metas, recibidas
     por_fuente = defaultdict(Counter)
     enlace_total, lugar_total, idioma_total = Counter(), Counter(), Counter()
     filas = []  # (fila pública, datos solo para los totales: dirían la meta del perfil)
+    recientes = posts_recientes(posts, fecha) if posts is not None else None
     for c in cfg.cargos:
         raw = cargos.get(str(c.id))
         perfiles = [p for p in cfg.perfiles_activos(str(c.id)) if p.cliente_id in clientes] if c.activo else []
@@ -337,6 +435,9 @@ def calcular(fecha, cfg, cargos, catalogo, ejecuciones, conteo, metas, recibidas
                 "idioma_motivos": idiomas,
                 "por_confirmar": {"total": sum(dudas[pid].values()), **{k: dudas[pid].get(k, 0) for k in DUDAS}},
                 "causa": causa, "paso": freno,
+                **({"posts": dict(embudo_posts(recientes, raw, p, fecha, antes, hoy_ids),
+                                  post_bajo_tope=hoy_n < tope_posts(meta) if cliente else hoy_n < MINIMO)}
+                   if recientes is not None else {}),
             }, {"grupo": grupo_de(p), "faltan": max(0, meta - hoy_n),
                 "deficit": round(sum(max(0, m - n) for n, m in serie) / len(serie), 2) if serie else 0.0}))
     # Índice anónimo: los clientes primero, de quien menos recibe a quien más (sin datos = primero).
@@ -488,7 +589,9 @@ CLAVES = frozenset({
     "hoy", "cumple_meta_hoy", "embudo", "total", "repeticiones", "disponible", "asignaciones_total",
     "pares_distintos", "pares_repetidos", "filas_de_mas", "perfiles_afectados", "clientes_afectados",
     "primer_camino_y_repeticion", "repeticiones_por_fecha", "whatsapp", "pares_repetidos_en_2_o_mas_borradores",
-    "pares_repetidos_enviados_2_o_mas_veces", "avisos_internos", "nuevas_hoy", *_CLAVES_CONFIRMAR})
+    "pares_repetidos_enviados_2_o_mas_veces", "avisos_internos", "nuevas_hoy", *_CLAVES_CONFIRMAR,
+    "posts", *PASOS_POST, *ESTADOS_POST, "post_bajo_tope", "recientes", "no_entregable", *NO_ENTREGABLE.values(),
+    NO_ENTREGABLE_OTRO})
 VALORES = frozenset({*PASOS, *CAUSAS, *TIPOS, ""})
 _CAMINO = "(?:" + "|".join(CAMINOS) + ")"
 _LIBRES = re.compile(r"P\d{2,3}|\d{4}-\d{2}-\d{2}|sin_fecha|" + _CAMINO + " -> " + _CAMINO)
@@ -570,6 +673,19 @@ def resumen_md(r):
         partes += ["", "### «Por confirmar» en detalle (P-15.1)", "```",
                    json.dumps(r["detalle_por_confirmar"], ensure_ascii=False), "```"]
     rep = r.get("repeticiones") or {}
+    po = r.get("posts") or {}
+    if po:
+        partes += ["", "### Posts de LinkedIn (P-21.1)"]
+        if po.get("disponible") is False:
+            partes.append("No se pudo leer (ver el aviso de la corrida).")
+        else:
+            partes += [f"Recientes y entregables (los que mira hoy el panel): {po['recientes']} · no entregables al "
+                       "releerlos: " + (", ".join(f"{k} {v}" for k, v in po["no_entregable"].items()) or "—"), "",
+                       _tabla(["día", *ESTADOS_POST], [[d, *(x[k] for k in ESTADOS_POST)]
+                                                       for d, x in po["por_dia"].items()]), "",
+                       _tabla(["perfil", "tipo", "bajo tope", *PASOS_POST],
+                              [[f["indice"], f["tipo"], "sí" if f["posts"]["post_bajo_tope"] else "no",
+                                *(f["posts"][k] for k in PASOS_POST)] for f in r["perfiles"] if f.get("posts")])]
     partes += ["", "### Repeticiones (12.15)"]
     if rep.get("disponible") is False:
         partes.append("No se pudo leer (ver el aviso de la corrida).")
@@ -590,7 +706,14 @@ def medir(repo, fecha=None, ahora=None):
     avisos = io.StringIO()
     with contextlib.redirect_stderr(avisos):
         datos = leer(repo, fecha)
-        resultado = calcular(**datos, ahora=ahora)
+        try:  # P-21.1: los posts del catálogo y lo que el panel asignó de ellos
+            posts = leer_posts(repo.pedir, datos["fecha"])
+            resumen_de_posts = resumen_posts(posts, leer_asignaciones_posts(repo.pedir, posts), datos["ejecuciones"],
+                                             datos["fecha"])
+        except Exception:  # noqa: BLE001 - el embudo vale igual sin los posts
+            posts, resumen_de_posts = None, {"disponible": False}
+        resultado = calcular(**datos, ahora=ahora, posts=posts)
+        resultado["posts"] = resumen_de_posts
         try:
             resultado["repeticiones"] = repeticiones(repo.pedir)
         except Exception:  # noqa: BLE001 - el embudo vale igual sin el conteo

@@ -21,6 +21,15 @@ def huella(empresa, titulo, enlace=""):
     return hashlib.sha1(clave.encode("utf-8"), usedforsecurity=False).hexdigest()[:16]
 
 
+def huella_post(empresa, enlace):
+    """P-21.1: id de un post, con el mismo formato que exige `catalogo_vacantes` (16 hex, SQL 002) y la marca «post|»
+    dentro del hash para que nunca coincida con el de una vacante. Antes era «post-» + 16 hex: la base rechazaba la
+    fila (HTTP 400) y ningún post llegó nunca al catálogo ni al panel."""
+    from buscador.contrato import url_limpia
+    clave = "post|" + normalizar.empresa(empresa) + "|" + url_limpia(enlace)
+    return hashlib.sha1(clave.encode("utf-8"), usedforsecurity=False).hexdigest()[:16]
+
+
 def crear(titulo, empresa, enlace, fuente, ubicacion="", descripcion="", fecha="", remoto=None, enlace_directo="",
           hoy=None, consulta="", publicada_en="", capturada=None, fecha_origen=""):
     """Vacante en el formato común, con familias, países y etiquetas calculadas. Devuelve None si no sirve:
@@ -93,7 +102,7 @@ def crear_post(titulo, empresa, enlace, ubicacion="", texto="", fecha="", remoto
     lugares = {principal: {"titulo": titulo, "ubicacion": ubicacion, "remoto": remoto, "vista_en": capturada}}
     lugar = _evaluar_lugares(lugares, texto)
     return {
-        "id": "post-" + huella(empresa, titulo, principal), "tipo": "post", "contacto": contacto or {},
+        "id": huella_post(empresa, principal), "tipo": "post", "contacto": contacto or {},
         "titulo": titulo, "empresa": empresa, "ubicacion": ubicacion, "_lugares": lugares, "familias": fams,
         "paises": lugar["paises"], "confianza_pais": lugar["confianza"], "modalidad": lugar["modalidad"],
         "nota_pais": lugar["nota"], **_mundo(lugar), "idioma": etiquetas.idioma(f"{titulo}\n{texto}"), "ingles": etiquetas.ingles(texto),

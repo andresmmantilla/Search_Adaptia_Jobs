@@ -588,6 +588,11 @@ puede comprobar (v50). Presupuestos en `datos/config.yaml`.
     cada par post–persona del cargo que el post nombra, `posts_pares`, `posts_aptos_antes` / `posts_aptos` y
     `posts_motivos_antes` / `posts_motivos` ({motivo: n}, con la regla de cualquier vacante y con la de los posts), y
     de los aptos, `posts_aptos_sin_confirmar` y `posts_sin_dato` ({dato: n}).
+  - **Id del post en el catálogo (P-21.1, 30 nov):** 16 hex como cualquier fila de `catalogo_vacantes` (el CHECK de
+    SQL 002), calculado con la marca «post|», la empresa y el enlace del post (`vacante.huella_post`); un post se
+    reconoce por `datos.tipo = "post"`, nunca por el id. Antes era `post-<huella>` y la base rechazaba la fila: ningún
+    post llegaba al panel. La medición `medir_entrega` (diagnóstico) trae la sección «Posts de LinkedIn»: posts del
+    catálogo por día y su embudo por perfil anónimo (cargo, apto, ya recibido, asignado hoy, sin asignar).
 - **Completar posts gratis (P-16.6):** antes de dejar un post como post se busca su ficha formal, sin Apify ni IA y
   en este orden: (1) sus enlaces `lnkd.in` se expanden (GET acotado solo a lnkd.in); (2) una oferta de LinkedIn o una
   ficha con `JobPosting` en un dominio de la lista fija (`ficha.dominio_conocido`), del mismo cargo (misma familia y
