@@ -634,8 +634,9 @@ puede comprobar (v50). Presupuestos en `datos/config.yaml`.
   bajo (consultas por región y de cargo, como cada día) publicados en su ventana: la mayor `antiguedad_dias` de esas
   personas, hasta `apify.posts_recuperacion.tope_dias` = 30 (al actor: `postedLimitDate` = hoy − esos días,
   `postedLimit: month` de respaldo y `sortBy: relevance`, para no traer solo los más nuevos; lo más viejo se descarta).
-  Gasto: una **reserva aparte** de hasta `tope_usd` = **USD 0,50** (`apify.ReservaAparte`) que no toca el ritmo del día
-  (0,61; las corridas siguientes del mismo día suman lo reservado aparte a su ritmo) y sí el tope del mes. La marca se
+  Gasto: una **reserva aparte** de hasta `tope_usd` = **USD 0,50** (`apify.ReservaAparte`) que depende **solo** de su
+  tope y del tope del mes: nunca del ritmo del día ni del tope por corrida (corre aunque el ritmo de 0,61 ya esté
+  gastado; las corridas siguientes del mismo día suman lo reservado aparte a su ritmo). La marca se
   anota en cuanto se reserva, antes de llamar a Apify (si la corrida termina en avería, la de Supabase evita pagar
   otra vez), o si Apify dijo «sin crédito»; si no se reservó nada, se intenta en la corrida siguiente. En un «Buscar
   ahora» enfocado solo cuenta a las personas enfocadas: la primera corrida tras activarlo debe ser una de todos o «Solo

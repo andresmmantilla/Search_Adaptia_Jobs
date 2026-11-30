@@ -135,26 +135,31 @@ class Presupuesto(Control):
 
 
 class ReservaAparte:
-    """P-21.17: una reserva aparte de `tope` USD, una sola vez, sobre el control de la corrida (local o central), que
-    no toca el ritmo del día. Mientras dura (`with`), el día y la corrida admiten `tope` más y cada reserva se corta en lo
-    que queda de `tope`; al salir, el día y la corrida quedan con lo que traían + lo usado aquí, así lo que se reserva
-    después tiene el mismo ritmo de siempre. El tope del mes no cambia: si no cabe, se reserva menos (o nada)."""
+    """P-21.17: una reserva aparte de `tope` USD, una sola vez, sobre el control de la corrida (local o central). Solo
+    depende de su `tope` y del tope del mes: nunca del ritmo del día ni del tope por corrida (fallo en vivo del 30 nov,
+    «Buscar ahora» 46527163635: con el ritmo del día ya gastado, la recuperación no corrió). Mientras dura (`with`), el
+    límite del día es el del mes (la reserva central exige día ≤ mes) y el de la corrida, lo que queda de `tope`; cada
+    reserva se corta en lo que queda de `tope`. Al salir, el día y la corrida vuelven a lo que traían + lo usado aquí,
+    así lo que se reserva después tiene el mismo ritmo de siempre."""
 
     def __init__(self, control, tope, al_reservar=None):
         self.control, self.tope, self.usado = control, max(0.0, float(tope)), 0.0
         self.al_reservar = al_reservar  # se llama con lo usado tras cada reserva, antes de ejecutar nada en Apify
+        self._antes = None
 
     def __enter__(self):
-        with self.control.lock:
-            self.control.diario += self.tope
-            self.control.corrida += self.tope
+        c = self.control
+        with c.lock:
+            self._antes = (c.diario, c.corrida)
+            c.diario = c.mensual
+            c.corrida = c.reservado + self.tope
         return self
 
     def __exit__(self, *_):
-        sobra = self.tope - self.usado
+        diario, corrida = self._antes
         with self.control.lock:
-            self.control.diario -= sobra
-            self.control.corrida -= sobra
+            self.control.diario = diario + self.usado
+            self.control.corrida = corrida + self.usado
         return False
 
     @property
@@ -166,7 +171,14 @@ class ReservaAparte:
         return self.control.bloqueado
 
     def libre_hoy(self):
-        return max(0.0, min(self.control.libre_hoy(), self.tope - self.usado))
+        """Lo que queda de `tope`, sin pasar de lo que queda del mes (nunca mira el ritmo del día)."""
+        c = self.control
+        if c.bloqueado:
+            return 0.0
+        estado = c.estado or {}
+        reservas = (estado.get("reservas") or {}) if estado.get("mes") in (None, c.hoy[:7]) else {}
+        del_mes = c.mensual - sum(float(v or 0) for v in reservas.values())
+        return max(0.0, min(del_mes, self.tope - self.usado))
 
     def reservar(self, monto):
         libre = round(self.tope - self.usado, 6)
