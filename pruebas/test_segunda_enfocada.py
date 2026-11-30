@@ -77,7 +77,8 @@ def test_el_reloj_pide_la_segunda_con_faltantes_y_lo_demas_completo(tmp_path, ca
     # Lo que bodega.yml decide al recibirla: trabaja, enfocada, y es la segunda.
     arranque.main(["--trabajo", str(tmp_path), "--horario", "", "--pasada", "segunda", "--enfoque", "faltantes"],
                   ahora=OCHO_35)
-    assert _salidas(capsys.readouterr().out) == {"ejecutar": "true", "enfoque": "faltantes", "consultar_meta": "true"}
+    assert _salidas(capsys.readouterr().out) == {"ejecutar": "true", "enfoque": "faltantes", "consultar_meta": "true",
+                                                 "cargos_cumplidos": "false"}
     # Sin la segunda (la primera de las 7:00), el enfoque sale completo.
     (tmp_path / "metricas_entrega.json").write_text("{}", encoding="utf-8")
     (tmp_path / "diarias.json").write_text("[]", encoding="utf-8")
@@ -98,8 +99,10 @@ def test_consultar_meta_solo_en_una_segunda_que_trabaja(tmp_path, capsys):
         assert _salidas(capsys.readouterr().out)["consultar_meta"] == esperado
     (tmp_path / "metricas_entrega.json").write_text(json.dumps({"2026-11-27": dict(HECHA, meta_cumplida=True)}),
                                                     encoding="utf-8")
+    # P-21.16: todos los cargos cumplieron, pero puede haber personas bajo su meta: trabaja y pregunta por persona.
     arranque.main(["--trabajo", str(tmp_path), "--horario", "", "--pasada", "segunda", "--enfoque", ""], ahora=OCHO_35)
-    assert _salidas(capsys.readouterr().out) == {"ejecutar": "false", "enfoque": "faltantes", "consultar_meta": "false"}
+    assert _salidas(capsys.readouterr().out) == {"ejecutar": "true", "enfoque": "faltantes", "consultar_meta": "true",
+                                                 "cargos_cumplidos": "true"}
 
 
 def test_con_pendientes_en_supabase_la_segunda_corre_aunque_nadie_vaya_bajo(tmp_path, capsys):
@@ -109,7 +112,7 @@ def test_con_pendientes_en_supabase_la_segunda_corre_aunque_nadie_vaya_bajo(tmp_
         arranque.main(["--trabajo", str(tmp_path), "--horario", "", "--pasada", "segunda", "--enfoque", ""],
                       ahora=OCHO_35)
         assert _salidas(capsys.readouterr().out) == {"ejecutar": "true", "enfoque": "faltantes",
-                                                     "consultar_meta": "false"}
+                                                     "consultar_meta": "false", "cargos_cumplidos": "false"}
 
 
 def test_los_nombres_del_enfoque_son_los_del_panel():
