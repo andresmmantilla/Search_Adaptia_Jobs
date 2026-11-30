@@ -421,12 +421,40 @@ más puede fallar.
 - **Qué NO hacer:**
   - **No inicies sesión** en LinkedIn con ninguna cuenta para «arreglarlo».
   - **No pongas cookies** ni claves de LinkedIn en ningún sitio (GitHub, Render, Supabase).
-  - **No subas el ritmo** ni acortes las esperas del sistema: eso empeora el bloqueo.
+  - **No subas el ritmo** ni acortes las esperas del sistema: eso empeora el bloqueo. Desde el 30 nov hay una
+    **prueba** de un ritmo más rápido en la Bodega: si LinkedIn deja de traer vacantes, lo primero es apagarla
+    (`activo: false`, ver [LinkedIn volvió solo al ritmo de antes](#linkedin-ritmo)).
   - No lances la Bodega una y otra vez esperando que vuelva.
 - **El paso:** [llama a un desarrollador](#llamar-desarrollador) y dale **la fecha en que empezó** y **el enlace de la
   corrida** de la Bodega (Actions → Bodega nocturna → la última). Con eso decide.
 - **Opciones que tendrá el desarrollador:** un respaldo automático con Apify (de pago, pensado para después del
   traspaso), sumar más fuentes en español, o esperar si el bloqueo es pasajero.
+
+<a id="linkedin-ritmo"></a>
+### LinkedIn volvió solo al ritmo de antes (prueba del 30 nov)
+
+Desde el 30 nov, por decisión de Oscar, la Bodega **prueba** pedirle a LinkedIn al ritmo de la captura horaria: ante
+un freno (un «429») espera 5–10 segundos en vez de un minuto, y tras 4 frenos seguidos descansa 2 minutos y medio. Es
+una prueba **con vuelta atrás**: si LinkedIn bloquea más, se devuelve.
+
+- **Cómo se reconoce:** te llega el aviso del Vigía «LinkedIn volvió solo al ritmo de antes». En el registro de la
+  Bodega (Actions → Bodega nocturna → la corrida) sale una línea `[aviso] linkedin:ritmo`.
+- **Qué significa:** en esa corrida LinkedIn respondió con un **bloqueo duro** (código 999, un captcha o la página
+  de iniciar sesión) o frenó **6 de cada 10 peticiones o más**. El sistema volvió solo al ritmo de antes el resto de
+  esa corrida. Al día siguiente vuelve a probar el ritmo nuevo.
+- **¿Afecta al cliente?** Poco ese día: LinkedIn trae algo menos, como antes del 30 nov.
+- **Qué mirar** (en la rama `publicado`, archivo `datos/salud_bodega.json`, dentro de `fuentes` → `LinkedIn`):
+  - `ritmo_devuelto`: `true` si volvió al ritmo de antes; `ritmo_motivo` dice por qué («bloqueo duro» o «muchos 429»).
+  - `peticiones` y `bloqueos_429`: si `bloqueos_429` pasa de la mitad de `peticiones`, LinkedIn está frenando mucho.
+  - `bloqueos_duros`: debe ser **0**. Uno solo ya es motivo para devolver.
+  - `busquedas`: con el ritmo nuevo deberían ser 150 o más (antes, unas 40).
+- **El paso — devolverlo sin tocar código** (si el aviso sale **dos días seguidos**, si `bloqueos_duros` no es 0 o
+  si LinkedIn deja de traer vacantes):
+  1. GitHub → el repositorio → carpeta `datos` → `config.yaml` → el lápiz (editar).
+  2. Busca la sección `linkedin_ritmo:` y cambia `activo: true` por `activo: false`.
+  3. Pulsa **«Commit changes»**. Desde la siguiente Bodega todo vuelve exactamente a como era antes del 30 nov.
+- **No hagas:** no bajes `espera_429` ni `descanso`, ni pongas cookies o sesión de LinkedIn. Para volver a probar el
+  ritmo nuevo más adelante, [llama a un desarrollador](#llamar-desarrollador).
 
 <a id="vigia-callado"></a>
 ### Si el Vigía deja de funcionar (correo «Run failed: Vigía de avisos»)

@@ -137,6 +137,11 @@ PLANTILLAS = {
     # P-18.8: GitHub apagó un flujo por inactividad y el Vigía no pudo reactivarlo solo (`de_flujos`).
     "reactivar_fallo": ("«{flujo}» estaba apagado por GitHub por falta de actividad y no se pudo reactivar solo.",
                         "Entra en GitHub → Actions → {flujo} y pulsa «Enable workflow»."),
+    # P-20.6: la prueba del ritmo nuevo de LinkedIn se devolvió sola en la última búsqueda completa (`de_ritmo_linkedin`).
+    "linkedin_ritmo": ("En la última Bodega, LinkedIn volvió solo al ritmo de antes porque lo bloqueó más de la cuenta "
+                       "(prueba del 30 nov).",
+                       "Si pasa dos días seguidos, en GitHub abre datos/config.yaml, en «linkedin_ritmo» cambia "
+                       "«activo: true» por «activo: false» y pulsa «Commit changes»."),
 }
 TEXTO_LIBRE = r"[A-Za-zÁÉÍÓÚÜÑáéíóúüñ0-9 .,;:()«»→_\-]{1,160}"  # sin @ ni «/»: ni correos ni enlaces
 
@@ -151,6 +156,7 @@ ANCLAS = {
     "version_anterior": "version-anterior", "marca_parada": "version-buena-sin-marca",  # P-18.2
     "base_pro": "base-pro", "storage_pro": "storage-pro", "fuente_cero": "fuente-en-cero",  # P-18.6
     "reactivar_fallo": "reactivar-fallo",  # P-18.8
+    "linkedin_ritmo": "linkedin-ritmo",  # P-20.6
 }
 OTRO_AVISO = "otro-aviso"
 GENERICO = ("AVISO: el Vigía encontró algo que no sabe describir. Paso: " + SOPORTE
@@ -399,6 +405,13 @@ def de_fuentes(salud, memoria):
         ceros, ultima = siguientes, ejecucion
     avisos = [Aviso("fuente_cero", fuente=n, n=c) for n, c in sorted(ceros.items()) if c >= FUENTE_CERO]
     return avisos, {"ejecucion": ultima, "ceros": ceros}
+
+
+def de_ritmo_linkedin(salud):
+    """P-20.6: un aviso si la última búsqueda completa anotó que LinkedIn volvió solo al ritmo de antes."""
+    salud = salud if isinstance(salud, dict) else {}
+    stats = (salud.get("fuentes") or {}).get("LinkedIn") if _busqueda_completa(salud) else None
+    return [Aviso("linkedin_ritmo")] if isinstance(stats, dict) and stats.get("ritmo_devuelto") is True else []
 
 
 # ---------------------------------------------------------------- texto (lista blanca)
@@ -721,7 +734,7 @@ def revisar(carpeta, ahora=None, base=medir_base, storage=medir_storage, caducid
             avisos.append(Aviso("no_medido", que="fuentes"))
         else:  # sin el archivo (aún no hay búsqueda completa, o no se pudo leer `publicado`: ya se avisa) no cuenta
             nuevos, memoria = de_fuentes(salud, _memoria(memoria_fuentes))
-            avisos += nuevos
+            avisos += nuevos + de_ritmo_linkedin(salud)
             Path(memoria_fuentes).write_text(json.dumps(memoria, ensure_ascii=False, sort_keys=True),
                                              encoding="utf-8")
     if pedir_bodegas is not None:

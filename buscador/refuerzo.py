@@ -6,16 +6,20 @@ from buscador.fuentes import getonbrd, indeed, linkedin_publico, publicaciones_a
 from buscador.http import Cliente
 
 
-def buscar(mapa, activos, estado, hoy, ronda, cfg, dias_maximos=30):
+def buscar(mapa, activos, estado, hoy, ronda, cfg, dias_maximos=30, ritmo=None):
+    """`ritmo` (P-20.6): el `linkedin_publico.Ritmo` de la corrida, el mismo de la Bodega (si se devolvió, sigue
+    devuelto); sin él, el de siempre."""
     prioritarias = {f["id"] for f in mapa}
     limite = cfg.get("minutos_por_fuente", 3) * 60
     desfase = 4 * ronda  # nuevas variantes en cada ronda, sin volver a la misma consulta
 
     def linkedin():
-        return linkedin_publico.buscar(Cliente(pausa=(1, 2.5)), mapa, activos, estado.setdefault("linkedin", {}),
+        ritmo_li = ritmo or linkedin_publico.Ritmo()
+        return linkedin_publico.buscar(ritmo_li.cliente((1, 2.5)), mapa, activos, estado.setdefault("linkedin", {}),
                                        cfg.get("linkedin_busquedas", 18), hoy=hoy,
                                        max_fichas=cfg.get("linkedin_fichas", 60), max_dias=dias_maximos,
-                                       limite_segundos=limite, prioritarias=prioritarias, desfase_terminos=desfase)
+                                       limite_segundos=limite, prioritarias=prioritarias, desfase_terminos=desfase,
+                                       ritmo=ritmo_li)
 
     def fuente_indeed():
         return indeed.buscar(mapa, [c for c, _ in activos], estado.setdefault("indeed", {}),

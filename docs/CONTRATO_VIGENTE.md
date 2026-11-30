@@ -369,7 +369,7 @@ puede comprobar (v50). Presupuestos en `datos/config.yaml`.
 
 | Fuente | Regla vigente | Origen |
 |---|---|---|
-| LinkedIn público | Sin sesión ni cookie de nadie. Busca con los lugares de cada perfil (países de fuera por su nombre en inglés). Busca hasta la mitad de su tiempo y lee fichas el resto; un tiempo restante de 0 la detiene. Lee primero las fichas de avisos cuyo título es de un cargo buscado; reparte fichas entre lugares; la relectura va por turnos entre personas, primero quien va corta. Antes que todo (en la búsqueda, entre los del cargo, y en la relectura) van las remotas abiertas a un país hispano (LATAM o España, con la regla de países de la entrega y sin alcance mundial) sin idioma de un cargo de quien solo acepta español; una de esas cuya ficha hoy no trajo descripción no vuelve a ir primero hasta mañana (`~relectura` en el estado de LinkedIn). La captura horaria reserva `incremental.linkedin_parte_relectura` (0,35) de su tiempo para la relectura (las fichas de lo buscado se detienen antes; las páginas de búsqueda conservan su mitad); antes le quedaban 0 s. Mismo ritmo y mismas pausas (P-17.3) | v24, v32, v36, v37, v50 |
+| LinkedIn público | Sin sesión ni cookie de nadie. Busca con los lugares de cada perfil (países de fuera por su nombre en inglés). Busca hasta la mitad de su tiempo y lee fichas el resto; un tiempo restante de 0 la detiene. Lee primero las fichas de avisos cuyo título es de un cargo buscado; reparte fichas entre lugares; la relectura va por turnos entre personas, primero quien va corta. Antes que todo (en la búsqueda, entre los del cargo, y en la relectura) van las remotas abiertas a un país hispano (LATAM o España, con la regla de países de la entrega y sin alcance mundial) sin idioma de un cargo de quien solo acepta español; una de esas cuya ficha hoy no trajo descripción no vuelve a ir primero hasta mañana (`~relectura` en el estado de LinkedIn). La captura horaria reserva `incremental.linkedin_parte_relectura` (0,35) de su tiempo para la relectura (las fichas de lo buscado se detienen antes; las páginas de búsqueda conservan su mitad); antes le quedaban 0 s. Ritmo de la Bodega y el refuerzo: prueba con vuelta atrás (`linkedin_ritmo`, P-20.6, ver abajo) | v24, v32, v36, v37, v50 |
 | Indeed (JobSpy) | 62 países, solo los de los perfiles. Repasa cada noche los 30 días con varios nombres por combinación (`indeed_repaso`, solo en la búsqueda completa). No se comprueba directo: vale «visto hoy» o que su `enlace_directo` de la empresa esté comprobado. JobSpy no se copia al repo ni se usa su clave fuera de JobSpy | v36, v40, v41, v50 |
 | Portales de empresas (`ats.py`) | Greenhouse, Lever, Ashby, Workable, SmartRecruiters, Recruitee y (P-17.9) Teamtailor (RSS; `remoteStatus` «fully» = remoto, «hybrid» = híbrido, «none/onsite» = presencial, otro valor no se afirma) y JazzHR (feed `app.jazz.co/feeds/export/jobs/{slug}`, solo avisos «Open»; la fecha sale del id del aviso, que la lleva). La lista crece con las empresas que traen las demás fuentes, Open Seat, RemotosLatam y WeRemoto, más 43 semillas hispanas (España y LATAM) de esos dos sistemas. **Personio no se lee:** el robots.txt de `jobs.personio.com` lo prohíbe y leer lo mismo por `.jobs.personio.de` sería saltarse esa regla. Los tableros de esos dos se leen primero (conservando el turno de la captura horaria) y, juntos, con tope de 240 s y nunca más del 15 % del límite de la fuente (`ats.TOPE_SEGUNDOS_XML`, `ats.PARTE_XML`; 18 s en la captura horaria); el que queda sin leer no da nada por cerrado. Teamtailor pide la página siguiente si una trae 100 o más, para no tomar como completo un listado recortado. Un aviso que desaparece de un portal leído completo cuenta como cerrado | v2, v42, v44, P-17.9 |
 | Open Seat, RemotosLatam, WeRemoto | Solo para descubrir empresas; nunca se toman sus avisos | v44 |
@@ -390,7 +390,21 @@ puede comprobar (v50). Presupuestos en `datos/config.yaml`.
   esta fuente), y aun así se sigue usando porque trae cerca del 80 % de lo que se entrega hoy y no hay reemplazo
   gratis (FUENTES.md §1.1: unas 21 de las ~29 remotas en español al día). **Es un riesgo conocido, no una autorización
   de LinkedIn:** puede bloquearnos o cambiar su página sin aviso. Lo que se mantiene: sin sesión ni cookie de nadie
-  (§18), el mismo ritmo y las mismas pausas de hoy, y **no se acortan las esperas tras un 429** ni se sube el ritmo.
+  (§18), sin `sortBy` y con las mismas consultas.
+  **Ritmo: PRUEBA con vuelta atrás (Oscar, 30 nov; reemplaza el «mismo ritmo» de la D-19 del 29 nov; P-20.6).** La
+  fuente LinkedIn de la Bodega y del refuerzo usa el ritmo de la captura horaria (`datos/config.yaml` →
+  `linkedin_ritmo`): pausas de 0,5–1 s y, ante un 429, espera `espera_429` (5–10 s) en vez de 45–75 s; tras 4 429
+  seguidos descansa `descanso` (150 s) una sola vez por fase (búsqueda, fichas, relectura) y, si vuelve a pasar, corta
+  como antes. **Vuelta atrás sola:** si en una corrida hay un bloqueo duro (999, captcha, redirección a login o
+  authwall) o los 429 llegan al 60 % de las peticiones (`devolver_si_429`, contadas desde `devolver_desde` = 20), la
+  fuente vuelve al ritmo de antes el resto de esa corrida (también en el refuerzo), anota `ritmo_devuelto: true` y
+  `ritmo_motivo`, deja `[aviso] linkedin:ritmo` en el registro y el Vigía avisa con
+  [SI_ALGO_FALLA.md](SI_ALGO_FALLA.md#linkedin-ritmo). **Vuelta atrás a mano, sin código:** `linkedin_ritmo.activo:
+  false` deja todo exactamente como antes del 30 nov (pausas de `presupuestos.pausa_linkedin`, 45–75 s tras un 429,
+  corte a los 4 seguidos). Se mide en las estadísticas de LinkedIn (también en la captura horaria): `peticiones`,
+  `bloqueos_429`, `bloqueos_duros`, `descansos` y `segundos_busqueda`/`segundos_fichas`/`segundos_relectura`. Criterio
+  tras la primera Bodega: `busquedas` ≥ 150, `bloqueos_429`/`peticiones` < 50 %, 0 bloqueos duros y `ritmo_devuelto`
+  falso; si no, `activo: false`. La captura horaria no cambia (ya tenía ese ritmo).
   Si LinkedIn deja de traer vacantes, la guía es [SI_ALGO_FALLA.md](SI_ALGO_FALLA.md#linkedin-sin-vacantes); el respaldo
   automático con Apify es una tarea aparte, después del traspaso. Esta excepción es solo para LinkedIn: las demás
   fuentes siguen respetando su `robots.txt` (Personio y OCC siguen fuera).
