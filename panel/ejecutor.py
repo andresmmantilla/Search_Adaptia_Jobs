@@ -743,7 +743,7 @@ def _rescatar(repo, cfg, fecha, completar, filas, fila, vacantes, operativos, re
                for cargo, p in bajos}
     por_comprobar, ya = [], set()
     # P-21.22: en la pasada enfocada, primero la más grave (y después quien tiene menos candidatas).
-    turnos = sorted(bajos, key=lambda cp: (grav.clave_orden(completar.gravedad, cp[1].id) if completar.gravedad else 0,
+    turnos = sorted(bajos, key=lambda cp: (grav.clave_orden(completar.gravedad, cp[1].id),
                                            len(a_mirar[(cp[0].id, cp[1].id)])))
     for i in range(max((completar.falta(p) * POR_PLAZA for _, p in bajos), default=0)):
         for cargo, p in turnos:
@@ -1210,7 +1210,6 @@ def correr(salida, modo="diario", prueba=False, repo=None, enfoque=ENFOQUE_COMPL
         if gravedad:
             bodega.etapa(f"Primero los más graves: {sum(1 for g in gravedad.values() if g['gravedad'] == 1)} en 0 "
                          f"de {len(gravedad)} enfocados (P-21.22)")
-    con_gravedad = {"gravedad": gravedad} if gravedad else {}  # sin gravedad, las llamadas de siempre
     ejecucion = iniciar(repo, version, fecha)
     reglas_info, reglas = {}, []
     if hasattr(repo, "decisiones_ubicacion"):
@@ -1228,7 +1227,7 @@ def correr(salida, modo="diario", prueba=False, repo=None, enfoque=ENFOQUE_COMPL
         lote_de = (ejecucion.get("resumen") or {}).get("revision_del_lote")
         arma_lote = modo == "incremental" and lote_de is not None and lote_de != version["revision"]
         with activar(version, fecha, aprendidos, perfiles_cortos(repo, version, fecha) | primero, enfocar, huellas,
-                     **con_gravedad):
+                     gravedad=gravedad):
             if arma_lote:
                 bodega._config_operativa["completar_lote"] = True
             if hasattr(repo, "decisiones_ubicacion"):
@@ -1265,7 +1264,7 @@ def correr(salida, modo="diario", prueba=False, repo=None, enfoque=ENFOQUE_COMPL
                       revision_lote=version["revision"] if modo != "incremental" or arma_lote else None,
                       enfocar=enfocar or None,
                       nuevas={v.get("id") for v in vacantes} - ids_previas if enfocar else None,
-                      **con_gravedad)
+                      gravedad=gravedad)
             if aporte_apify:
                 try:  # 8.2: acumulado del mes en trabajo/apify_medicion.json; en el registro público, solo totales
                     from buscador import medicion_apify

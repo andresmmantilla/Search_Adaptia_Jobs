@@ -227,11 +227,16 @@ def consultas_por_gravedad(por_perfil, prioridades, maximo):
     `MIN_CONSULTAS_EN_CERO` para quien va en 0 y de 1 para los demás mientras alcance. `por_perfil`: [(perfil, sus
     consultas de la más útil a la menos)], ya en orden de gravedad. Se toman por vueltas, la más grave primero en cada
     una. Devuelve (consultas, {perfil: cuántas fueron por ella}). Sin dinero nuevo: el máximo es el de siempre."""
-    from panel.gravedad import PISO
-    listas = [(pid, [c for c in lista]) for pid, lista in por_perfil if lista]
+    from panel.gravedad import factor_peso
+    vistas, listas = set(), []
+    for pid, lista in por_perfil:  # la misma consulta de otra persona del cargo no se paga dos veces: va a la primera
+        propias = [c for c in lista if c not in vistas]
+        vistas.update(propias)
+        if propias:
+            listas.append((pid, propias))
     if not listas or maximo <= 0:
         return [], {}
-    peso = {pid: PISO + prioridades.get(pid, 0) for pid, _ in listas}
+    peso = {pid: factor_peso({"prioridad": prioridades.get(pid, 0)}) for pid, _ in listas}
     largo = {pid: len(lista) for pid, lista in listas}
     cuota = {pid: 0 for pid, _ in listas}
     restante = maximo
@@ -247,18 +252,8 @@ def consultas_por_gravedad(por_perfil, prioridades, maximo):
         pid = max(abiertas, key=lambda k: peso[k] / (cuota[k] + 1))
         cuota[pid] += 1
         restante -= 1
-    salida, por = [], {}
-    pendientes = {pid: list(lista) for pid, lista in listas}
-    while any(por.get(pid, 0) < cuota[pid] and pendientes[pid] for pid, _ in listas):
-        for pid, _ in listas:
-            while por.get(pid, 0) < cuota[pid] and pendientes[pid]:
-                c = pendientes[pid].pop(0)
-                if c in salida:  # la misma consulta ya la pidió otra persona del cargo: no se paga dos veces
-                    continue
-                salida.append(c)
-                por[pid] = por.get(pid, 0) + 1
-                break
-    return salida, por
+    salida = [lista[k] for k in range(max(cuota.values())) for pid, lista in listas if k < cuota[pid]]
+    return salida, {pid: n for pid, n in cuota.items() if n}
 
 
 def consultas_region(regiones, perfiles):
@@ -383,7 +378,7 @@ def rescate_posts(vacantes, entregadas, hoy, cfg_entrega, mapa, buscar_posts, in
         formales += nuevos_f
         posts += nuevos_p
         partes.append(stats)
-        if tipo == "cargo" and elegidas_por and lista:
+        if tipo == "cargo" and elegidas_por and lista and not (stats.get("omitida") or stats.get("error")):
             # P-21.22: lo que se pidió por cada persona (consultas y su parte del crédito de esta corrida).
             usd = float(stats.get("usd_reservado") or 0)
             for pid, n in elegidas_por.items():

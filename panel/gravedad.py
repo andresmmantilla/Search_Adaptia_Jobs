@@ -5,11 +5,11 @@ seguidos en 0 y días seguidos bajo el umbral antes de hoy (como «días seguido
 Solo cambia el ORDEN y el REPARTO del esfuerzo (turnos, vueltas, consultas de posts, orden al completar); nunca las
 reglas de selección ni el gasto. Sin IA: cuenta asignaciones."""
 from panel import afinidad
-from buscador import registro
+from buscador import cobertura, registro
 
 PISO = 0.25          # peso mínimo de quien ya tiene algunas: recibe después y menos, pero nunca queda fuera
 DIAS_DESEMPATE = 7   # días anteriores que se miran para el desempate
-VUELTAS_MAX = 3      # = cobertura.VUELTAS_FALTANTES: la más grave tiene todas; quien está en su umbral, una
+VUELTAS_MAX = cobertura.VUELTAS_FALTANTES  # la más grave tiene todas; quien está en su umbral, una
 
 
 def valor(recibidas, umbral):
