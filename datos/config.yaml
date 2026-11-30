@@ -124,7 +124,7 @@ apify:
   ofertas_por_busqueda: 10
   tope_consulta_usd: 0.025
   tope_mensual_usd: 19         # 30 nov (Oscar): como Starter para medir (la cuenta conectada es la de pruebas); gratis = 5
-  ritmo_diario_usd: 0.61       # 19/31 (Starter); gratis = 0.16 (5/31)
+  ritmo_diario_usd: 3.05       # TEMPORAL 30 nov (Oscar): 4.ª prueba (P01/P02 tras #247); VOLVER a 0.61 (19/31)
   actor_linkedin_respaldo: ""
   tope_por_corrida_usd: 3
   # P-20.3: seguimiento diario de los reclutadores y empresas del registro PRIVADO (Supabase, SQL 025): sus posts de
