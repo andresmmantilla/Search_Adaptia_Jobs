@@ -558,8 +558,8 @@ puede comprobar (v50). Presupuestos en `datos/config.yaml`.
   hay que flexibilizarlos frente a los requerimientos del perfil»; reemplaza la tolerancia de v28, v49 y P-16.2, que
   solo perdonaba el país y la modalidad).** Al asignar un post (`panel.afinidad.evaluar_post`, la misma regla en el
   panel, en «ya no encaja» de la Bodega y en el registro de reclutadores):
-  - **Lo que el post no dice es «sin dato»** y no lo descarta: el país (si la ubicación es deducida o sin confirmar, y
-    solo como remota: una oficina sin país no le sirve a nadie), la modalidad (la presencial por defecto de la
+  - **Lo que el post no dice es «sin dato»** y no lo descarta: el país (si la ubicación es deducida o sin confirmar, sin
+    franja horaria y solo como remota: una oficina sin país no le sirve a nadie), la modalidad (la presencial por defecto de la
     etiqueta no cuenta como dicha; «presencial», «onsite» o «in office» en el texto, sí: se prueba remoto, híbrido y
     presencial con lo demás que dice; si tampoco dice dónde es, solo remoto: **si el perfil no acepta remoto, no le
     llega**), la ciudad de una oficina en su país, el idioma cuando no se puede saber (ni español ni inglés ni otro
@@ -573,7 +573,8 @@ puede comprobar (v50). Presupuestos en `datos/config.yaml`.
     (§5): pide más años que el máximo del perfil (también a quien tiene 2 años o menos: «Senior, 8 años» no le llega
     a un junior; pedir menos años sigue solo ordenando), nivel junior o prácticas para 5 años o más, inglés exigido
     mayor, salario menor, palabras que no acepta, tipo de contrato que no acepta, otra modalidad («solo presencial en
-    Lima» a quien solo acepta remoto), otro país, otra ciudad u otro idioma.
+    Lima» a quien solo acepta remoto), otro país, otra ciudad u otro idioma. La antigüedad que pide el perfil sigue
+    solo ordenando. Con varias filas de ubicación (v30), cada fila se prueba por separado.
   - **No se relaja:** el cargo (el post debe nombrarlo, P-20.1), la empresa, la forma de postular o contacto, la fecha
     (24–48 h) ni nada de las vacantes normales.
   - **Tope diario:** máximo `cobertura.posts_sin_confirmar` = 4 posts por persona al día que la regla de cualquier

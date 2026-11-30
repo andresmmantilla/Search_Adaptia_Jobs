@@ -194,7 +194,8 @@ def _sin_dato(motivo, v, modo):
     dato = MOTIVO_SIN_DATO.get(motivo, "")
     if dato == "país":
         # Una franja horaria o un lugar dudoso dicen algo: no se perdonan. Una oficina sin país tampoco (P-16.2).
-        return dato if post_ubicacion(v) and modo == "remoto" else ""
+        dice_algo = v.get("franja_utc") or v.get("zona_utc")
+        return dato if post_ubicacion(v) and modo == "remoto" and not dice_algo else ""
     if dato == "idioma":
         return dato if not v.get("idioma") else ""  # otro idioma dicho, no
     return dato
@@ -203,7 +204,8 @@ def _sin_dato(motivo, v, modo):
 def _contradice(r, v, p):
     """Lo que el post SÍ dice y no encaja con el perfil descarta (en una vacante normal solo ordena, §5): años de más
     (también a quien tiene 2 o menos), nivel, inglés exigido, salario, palabras, contrato. Pedir menos años, no."""
-    motivos = [m for m in r["incumple"] if m != "experiencia fuera del rango"]
+    # La antigüedad que pide el perfil sigue solo ordenando: un post siempre es de 24–48 h.
+    motivos = [m for m in r["incumple"] if m not in ("experiencia fuera del rango", "publicación fuera del plazo del perfil")]
     minimo = v["_anos_minimos"] if "_anos_minimos" in v else contrato.anos_minimos(v.get("anos_min"))
     if minimo not in ("", None) and p.experiencia_max is not None and minimo > p.experiencia_max:
         motivos.append(MOTIVO_EXPERIENCIA_MAYOR)
@@ -243,14 +245,18 @@ def evaluar_post(v, perfil, hoy=None):
     p = perfil if isinstance(perfil, Perfil) else Perfil.model_validate(perfil)
     base = evaluar(v, p, hoy)
     modos, sin_modalidad = _modos_a_probar(v)
+    # `lugar` solo devuelve los motivos de la primera fila: con varias filas (v30), cada una se prueba sola, para que
+    # lo que solo falta en otra fila no quede tapado por la primera.
+    filas = [p] if len(p.filas) < 2 else [p.model_copy(update={"ubicaciones": [f]}) for f in p.filas]
     elegido = None
     for modo in modos:
-        r = base if modo == v.get("modalidad") else evaluar(dict(v, modalidad=modo), p, hoy)
-        datos = [_sin_dato(m, v, modo) for m in r["motivos"]]
-        if all(datos):
-            datos = (["modalidad"] if sin_modalidad else []) + datos
-            if elegido is None or len(datos) < len(elegido[1]):
-                elegido = (r, datos)
+        for pf in filas:
+            r = base if modo == v.get("modalidad") and pf is p else evaluar(dict(v, modalidad=modo), pf, hoy)
+            datos = [_sin_dato(m, v, modo) for m in r["motivos"]]
+            if all(datos):
+                datos = (["modalidad"] if sin_modalidad else []) + datos
+                if elegido is None or len(datos) < len(elegido[1]):
+                    elegido = (r, datos)
     if elegido is None:  # lo que dice no encaja: los motivos de la regla de siempre
         return dict(base, tolerada=False, faltan=[], motivos_base=base["motivos"])
     r, faltan = elegido

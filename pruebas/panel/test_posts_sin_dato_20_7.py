@@ -193,3 +193,36 @@ def test_la_salud_mide_motivos_antes_y_despues_y_lo_que_falta():
     vacio = {}
     bodega.medir_posts_sin_dato(vacio, posts, [{"id": "ux", "familias": ["ux"]}])
     assert vacio == {}
+
+
+# ── Perfiles con varias filas (v30) y franja horaria ───────────────────────────────────────────────────────────────
+
+def test_con_varias_filas_lo_que_falta_se_mira_en_cada_fila():
+    sin_lugar = dict(_post_de(SIN_MODALIDAD, remoto=None), ubicacion_sin_confirmar=True, confianza_pais="baja",
+                     paises=[], ubicacion="", modalidad="")
+    dos_filas = _perfil(ubicaciones=[{"paises": ["CO"], "ciudades": ["Bogotá"], "modalidades": ["presencial"]},
+                                     {"paises": ["CO"], "modalidades": ["remoto"]}])
+    r = afinidad.evaluar_post(sin_lugar, dos_filas, hoy())
+    assert r["compatible"] and r["tolerada"] and r["faltan"][:2] == ["país", "modalidad"]  # como con main (P-16.2)
+    # La ciudad que falta en la segunda fila tampoco queda tapada por la primera.
+    colombia = _post_de(SIN_MODALIDAD, remoto=None)
+    otra_primero = _perfil(ubicaciones=[{"paises": ["US"], "modalidades": ["remoto"]},
+                                        {"paises": ["CO"], "ciudades": ["Bogotá"], "modalidades": ["presencial"]}])
+    r = afinidad.evaluar_post(colombia, otra_primero, hoy())
+    assert r["compatible"] and r["faltan"][:2] == ["modalidad", "ciudad"]
+
+
+def test_una_franja_horaria_que_no_le_sirve_no_se_perdona_como_pais_sin_dato():
+    post = dict(_post_de(SIN_REQUISITOS), ubicacion_sin_confirmar=True, confianza_pais="baja", paises=[],
+                ubicacion="", franja_utc=[8, 9])
+    assert not afinidad.evaluar_post(post, _perfil(), hoy())["compatible"]
+
+
+def test_la_antiguedad_del_perfil_sigue_solo_ordenando_en_un_post():
+    post = dict(_post_de(SIN_REQUISITOS), fecha_publicacion=_dias_atras(2), publicada_en="")
+    assert afinidad.evaluar_post(post, _perfil(antiguedad_dias=1), hoy())["compatible"]
+
+
+def _dias_atras(n):
+    from datetime import date, timedelta
+    return (date.fromisoformat(hoy()) - timedelta(days=n)).isoformat()
