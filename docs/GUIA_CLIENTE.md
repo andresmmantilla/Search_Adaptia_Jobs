@@ -266,6 +266,21 @@ Las fuentes y variantes rotan; no se recorren todos los títulos de todos los pa
 
 ### «Buscar ahora» desde el panel (18 nov)
 
+**Desde el 30 nov (P-21.11), «Buscar ahora ▾» te deja elegir para quién:**
+
+- **Para todos:** si hoy todavía no corrió la búsqueda, hace la del día (alrededor de una hora y media). Si ya corrió,
+  no la repite: repasa los cargos de todos sin repetir lo ya buscado ni lo ya entregado (unos 45 minutos). Nadie pasa
+  de su meta.
+- **Solo los que van bajos (N):** solo para quienes hoy no llegan a su meta (unos 30 minutos). Si N es 0, está
+  apagada y te dice por qué.
+- **Para un perfil…:** escribe el nombre de la persona o el cargo y elige entre las sugerencias (como mucho 8; si hay
+  más, escribe un poco más). Busca solo para ese perfil, aunque ya haya llegado a su meta (unos 15 a 20 minutos, no es
+  instantáneo); ese día no recibe más de su meta y lo nuevo queda guardado para los días siguientes. Útil para buscarle
+  rápido a un posible cliente: créalo, pulsa «Aplicar cambios» y luego búscale.
+- En el detalle de cada cliente, cada perfil tiene **«Buscar solo para este perfil»**.
+
+Mientras una búsqueda está en cola o corriendo, el botón dice «En cola/Buscando desde …» y no deja pedir otra.
+
 Desde v45, **«Buscar ahora» decide solo**: si hoy no corrió la búsqueda, hace la del día; si ya corrió y alguien no llega a su meta, busca solo para esas personas (el diálogo te muestra quiénes); si todos cumplen, te lo dice. Desde v47 esa búsqueda tarda unos 30 minutos: no repite lo ya buscado hoy (usa otros nombres del cargo o la página siguiente) y no relee los portales de empresas.
 
 Si la búsqueda del día no arrancó, en el Resumen está **«Buscar ahora»**, junto a «Confirmar y aplicar». Lanza la

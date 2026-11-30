@@ -721,9 +721,26 @@ puede comprobar (v50). Presupuestos en `datos/config.yaml`.
 
 ## 13. «Buscar ahora»
 
-- Un solo botón; decide el servidor, nunca el navegador (`plan_busqueda`): sin búsqueda que haya armado lote hoy →
-  búsqueda completa; ya corrió y hay perfiles bajo su meta → `enfoque=faltantes`; todos cumplen → no lanza. Si no puede
-  leer los datos, hace la completa. No lanza si hay otra tarea larga en cola o corriendo (v45).
+- **Tres opciones explícitas (P-21.11, decisión de Oscar del 30 nov).** En el Resumen, «Buscar ahora ▾» abre un menú
+  (patrón «menu button»: flechas, Inicio/Fin, Escape, Tab) con: **«Para todos»**, **«Solo los que van bajos (N)»** (N en
+  vivo; desactivado con N = 0 o si hoy aún no corre la del día) y **«Para un perfil…»** (buscador con autocompletar por
+  nombre del cliente o cargo, sin tildes ni mayúsculas; `GET /api/busqueda/perfiles?q=` devuelve como mucho 8 perfiles
+  activos de la configuración en uso; sin texto, ninguno). En el detalle de cada cliente, cada perfil tiene «Buscar
+  solo para este perfil». El navegador solo manda la opción (`opcion: todos|bajos`) o el perfil (`perfil_id`); el
+  servidor decide con datos frescos y guarda los perfiles en `panel_ajustes.busqueda_pedida` (nunca ids en el flujo).
+  - **Para todos:** hoy sin lote → la completa del día (≈1 h 30). Si la de hoy ya corrió, **no se repite la completa**:
+    se lanza `enfoque=pedido` con todos los perfiles activos (repasa sus cargos sin repetir lo buscado hoy ni lo
+    entregado; ≈45 min). Se puede pedir aunque todos cumplan su meta.
+  - **Solo los que van bajos:** `enfoque=faltantes` (v45/v47, ≈30 min). Sin lote hoy o con N = 0 → 409 con el motivo.
+  - **Un perfil:** pedido explícito: corre **aunque el perfil ya cumpla su meta** (≈15–20 min, no instantáneo); hoy
+    sin lote → la completa con él primero. Si no está activo en la configuración en uso → 409 «Aplicar cambios».
+  - En toda pasada enfocada (faltantes, pedido, todos, perfil) lo nuevo del lote tampoco pasa la meta de cada persona
+    enfocada (la de Completar: mínimo 5), contando lo de las pasadas anteriores de hoy: nadie pasa su tope diario.
+  - Siguen las protecciones de `panel/acciones.py`: una búsqueda a la vez, no lanza si otra tarea larga del grupo
+    espera turno o corre, ni dos veces en 3 min. La interfaz muestra «En cola/Buscando desde …» y el tiempo esperado.
+- Sin opción (detalle del cliente, o llamadas anteriores), decide el servidor (`plan_busqueda`): sin búsqueda que haya
+  armado lote hoy → búsqueda completa; ya corrió y hay perfiles bajo su meta → `enfoque=faltantes`; todos cumplen → no
+  lanza. Si no puede leer los datos, hace la completa. No lanza si hay otra tarea larga en cola o corriendo (v45).
 - **Para quien falta:** solo esas personas, sin las combinaciones de otros; no repite lo buscado hoy con los mismos
   nombres (usa otros nombres o la página siguiente, hasta 10 páginas); si cambian las condiciones del perfil, sí busca;
   30 días solo si la combinación nunca se buscó o no trajo nada; sin portales de empresas, listas de empresas,
@@ -732,9 +749,13 @@ puede comprobar (v50). Presupuestos en `datos/config.yaml`.
 - **Enfocado de verdad (P-21.10, 30 nov):** lo que se busca sale solo de esas personas. Un cargo sin ninguna de ellas no
   lo busca ninguna fuente, refuerzo ni rescate (`buscar: false`; sigue en el mapa para clasificar y el lote no cambia);
   lugares, países y títulos en español salen solo de ellas; en las fuentes con reparto por persona (LinkedIn, Indeed,
-  Computrabajo, Bumeran y hermanos, Elempleo, InfoJobs, Tecnoempleo, Get on Board) quien solo acepta español no tiene
-  turnos con títulos en inglés (Torre, Hireline y Magneto, de LATAM y en español, leen los nombres del cargo como
-  siempre). Vale igual para «Buscar ahora» por cliente (sus perfiles pedidos). Cada combinación suya tiene hasta 3
+  Computrabajo, Bumeran y hermanos, Elempleo, InfoJobs, Tecnoempleo, Get on Board) quien solo acepta español tiene
+  sus turnos en español y también los de títulos en inglés, pero estos **solo en sus lugares** (sus países, ciudades
+  y regiones como LATAM; nunca «GLOBAL» ni el remoto mundial): en LATAM muchos avisos en español usan títulos en
+  inglés y el idioma lo decide el texto del aviso (P-21.11, decisión del orquestador del 30 nov; corrige la P-21.10).
+  Torre, Hireline y Magneto (sitemaps) reconocen el cargo con todos sus nombres; en este modo, si todas las personas
+  enfocadas del cargo solo aceptan español, se **añaden** los hermanos en español del mapa sin quitar los títulos en
+  inglés (`cobertura.titulos_sitemap`). Vale igual para «Buscar ahora» por cliente (sus perfiles pedidos). Cada combinación suya tiene hasta 3
   vueltas (otros nombres o la página siguiente), con los mismos presupuestos y tope de minutos; el rescate de Apify y
   los posts gastan solo en ellas (mismo ritmo diario). En esa pasada solo ellas reciben algo nuevo (lote, reutilizadas,
   rescate y posts); quien ya cumple sigue recibiendo en las demás pasadas del día y la Comunidad sigue recibiendo lo que

@@ -281,6 +281,31 @@ def _claves_lugar(lugar):
     return claves
 
 
+def titulos_sitemap(familia):
+    """Los títulos con que Torre, Hireline y Magneto reconocen el cargo en sus direcciones: todos (inglés y español).
+    P-21.11: en «Buscar ahora» (modo faltantes), si todas las personas enfocadas del cargo solo aceptan avisos en
+    español, se AÑADEN los hermanos en español del mapa (`similares_es`) sin quitar los títulos en inglés: en LATAM
+    muchos avisos en español usan títulos en inglés («Product Designer») y el idioma lo decide el texto del aviso."""
+    todos = [*consultas(familia), *(familia.get("consultas_es") or [])]
+    if not _FALTANTES:
+        return todos
+    personas = [p for p in _PERSONAS if p.get("familia") == familia.get("id")]
+    if personas and all(_solo_espanol(p) for p in personas):
+        vistos = {normalizar.titulo_base(x) for x in todos}
+        return todos + [x for x in familia.get("similares_es") or [] if normalizar.titulo_base(x) not in vistos]
+    return todos
+
+
+def _solo_espanol(persona):
+    return set(persona.get("idiomas") or ("es", "en")) == {"es"}
+
+
+def _mundial(lugar):
+    """«GLOBAL», «REMOTO_MUNDO» o «MUNDO» (con o sin sufijo): no es un lugar propio de ninguna persona."""
+    base = str(lugar).split(":")[0]
+    return base == "GLOBAL" or "MUNDO" in base
+
+
 def _en_espanol(combinacion, titulos_es):
     """La combinación busca con nombres en español: su lugar lo dice («CO:ES») o todos sus nombres son los en español
     del cargo (Elempleo e InfoJobs usan «CO»/«ES» cuando el cargo solo tiene nombres en español)."""
@@ -290,8 +315,10 @@ def _en_espanol(combinacion, titulos_es):
 
 def de_personas(combinaciones):
     """Contrato v40: {índice de persona: [combinaciones]} de las que le sirven a cada persona.
-    P-21.10: en «Buscar ahora» (modo faltantes), una búsqueda con nombres en inglés no es turno de quien solo acepta
-    avisos en español: lo que trae se lo llevarían otros."""
+    P-21.10/P-21.11: en «Buscar ahora» (modo faltantes), quien solo acepta avisos en español tiene sus búsquedas en
+    español y también las de nombres en inglés, pero estas SOLO en sus lugares (sus países, ciudades y regiones; nunca
+    «GLOBAL» ni el remoto mundial): en LATAM muchos avisos en español usan títulos en inglés y el idioma lo decide el
+    texto del aviso."""
     titulos_es = {}
     if _FALTANTES:
         from buscador import familias
@@ -304,7 +331,7 @@ def de_personas(combinaciones):
         acepta_es, solo_es = "es" in idiomas, _FALTANTES and idiomas == {"es"}
         salida[i] = [c for c in combinaciones if c[0] == persona["familia"]
                      and (acepta_es or not es_espanol(c[2]))
-                     and (not solo_es or _en_espanol(c, titulos_es))
+                     and (not solo_es or _en_espanol(c, titulos_es) or not _mundial(c[2]))
                      and (str(c[2]).startswith("GLOBAL") or _claves_lugar(c[2]) & persona["lugares"])]
     return salida
 

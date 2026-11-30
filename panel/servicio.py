@@ -649,6 +649,109 @@ def plan_cliente(repo, cliente_id, fecha=None, ejecuciones=None):
                        "minutos; puedes cerrar el panel."}
 
 
+# ── P-21.11 (decisión de Oscar, 30 nov): «Buscar ahora» con tres opciones explícitas ────────────────────────────────
+MAX_SUGERIDOS = 8  # el autocompletar nunca muestra una lista larga (debe servir con 60+ perfiles)
+
+
+def _lote_de_hoy(filas, fecha):
+    """La ejecución de hoy si ya armó su lote, o None (mismo criterio que `faltan_hoy`)."""
+    from panel.ejecutor import LOTE_ARMADO
+    de_hoy = [e for e in filas or [] if str(e.get("fecha", "")) == fecha]
+    if (not de_hoy or de_hoy[0].get("estado") not in LOTE_ARMADO
+            or (de_hoy[0].get("resumen") or {}).get("revision_del_lote") is None):
+        return None
+    return de_hoy[0]
+
+
+def plan_todos(repo, fecha=None, ejecuciones=None):
+    """P-21.11, «Para todos». Hoy sin lote → la completa del día (≈1 h 30). Si la búsqueda de hoy ya corrió, NO se
+    repite la completa: se repasan los cargos de todos los perfiles activos como en «Buscar ahora» enfocado (sin
+    repetir lo ya buscado hoy ni lo ya entregado) y nadie pasa de su meta. Los perfiles los guarda el servidor
+    (`perfiles`, CLAVE_PEDIDA); nunca van en las entradas del flujo."""
+    from panel.ejecutor import validar_version
+    fecha = fecha or hoy()
+    version = repo.operativa(fecha)
+    if not version:
+        return {**PLAN_COMPLETO, "motivo": "Aún no hay configuración confirmada: se hará la búsqueda de siempre."}
+    filas = ejecuciones if ejecuciones is not None else (repo.ejecuciones() or [])
+    if _lote_de_hoy(filas, fecha) is None:
+        return dict(PLAN_COMPLETO)
+    perfiles = [str(p.id) for p in validar_version(version).perfiles_activos()]
+    if not perfiles:
+        return {"tipo": "nada", "faltan": [], "perfiles": [],
+                "motivo": "No hay perfiles activos con meta en la configuración en uso."}
+    return {"tipo": "todos", "faltan": [], "perfiles": perfiles,
+            "motivo": f"La búsqueda de hoy ya corrió: se repasarán los cargos de los {len(perfiles)} perfiles activos "
+                      "sin repetir lo que ya se buscó hoy ni lo ya entregado. Solo recibe quien aún no llega a su meta; "
+                      "nadie pasa de su meta.",
+            "detalle": "No es la búsqueda completa de la mañana: es más corta. Tarda unos 45 minutos; puedes cerrar el "
+                       "panel."}
+
+
+def _perfil_en_uso(repo, perfil_id, fecha):
+    """(cfg, perfil, nombre del cliente, nombre del cargo) de la configuración EN USO, o 409 si no está activo ahí."""
+    from panel.ejecutor import validar_version
+    version = repo.operativa(fecha)
+    cfg = validar_version(version) if version else None
+    perfil = next((p for p in cfg.perfiles_activos() if str(p.id) == str(perfil_id)), None) if cfg else None
+    if not perfil:
+        raise ErrorRepositorio("Este perfil todavía no está activo en la configuración en uso (con cliente y cargo "
+                               "activos y una meta). Pulsa «Aplicar cambios» y vuelve a intentarlo.", 409)
+    cliente = next((c.nombre for c in cfg.clientes if c.id == perfil.cliente_id), "")
+    cargo = next((c.nombre for c in cfg.cargos if c.id == perfil.cargo_id), "")
+    return cfg, perfil, cliente, cargo
+
+
+def plan_perfil(repo, perfil_id, fecha=None, ejecuciones=None):
+    """P-21.11, «Para un perfil» (y el botón del detalle). Es un pedido explícito: corre aunque el perfil ya cumpla su
+    meta, pero en esa pasada no recibe más de su meta (Completar y `registrar`). Hoy sin lote → la completa del día con
+    él primero, como el pedido por cliente (v49)."""
+    fecha = fecha or hoy()
+    _, perfil, cliente, cargo = _perfil_en_uso(repo, perfil_id, fecha)
+    pid, meta = str(perfil.id), int(perfil.meta_diaria or 0)
+    nombre = f"{cliente} · {cargo}"
+    lote = _lote_de_hoy(ejecuciones if ejecuciones is not None else (repo.ejecuciones() or []), fecha)
+    if lote is None:
+        return {**PLAN_COMPLETO, "perfil": nombre, "perfiles": [pid],
+                "motivo": "Hoy todavía no hay una búsqueda terminada: se hará la búsqueda completa del día, con "
+                          f"{nombre} primero."}
+    eid = str(lote["id"])
+    n = repo.asignaciones_por_perfil([eid]).get((eid, pid), 0)
+    fila = {"perfil_id": pid, "cliente": cliente, "cargo": cargo, "hoy": n, "meta": meta}
+    motivo = (f"Hoy ya recibió {n} de {meta}: se buscará igual porque lo pides, pero hoy no recibirá más de su meta; lo "
+              "nuevo queda guardado para los próximos días." if n >= meta else
+              f"Hoy lleva {n} de {meta}: se buscará solo para este perfil, en su cargo y sus lugares, sin repetir lo "
+              "que ya se buscó hoy.")
+    return {"tipo": "perfil", "faltan": [fila], "perfil": nombre, "perfiles": [pid], "motivo": motivo,
+            "detalle": "Solo este perfil recibe en esa pasada. Tarda unos 15 a 20 minutos (no es instantáneo); puedes "
+                       "cerrar el panel."}
+
+
+def buscar_perfiles(repo, texto, fecha=None):
+    """P-21.11: hasta MAX_SUGERIDOS perfiles activos de la configuración en uso cuyo cliente o cargo contiene `texto`
+    (sin tildes ni mayúsculas). Sin texto, ninguno: nunca una lista larga. Primero los que empiezan por el texto."""
+    from panel.ejecutor import validar_version
+    clave = normalizar.texto(texto)
+    if not clave:
+        return {"perfiles": [], "total": 0}
+    version = repo.operativa(fecha or hoy())
+    if not version:
+        return {"perfiles": [], "total": 0}
+    cfg = validar_version(version)
+    clientes = {c.id: c for c in cfg.clientes}
+    cargos = {c.id: c.nombre for c in cfg.cargos}
+    encontrados = []
+    for p in cfg.perfiles_activos():
+        cliente, cargo = clientes[p.cliente_id].nombre, cargos.get(p.cargo_id, "")
+        a, b = normalizar.texto(cliente), normalizar.texto(cargo)
+        if clave in a or clave in b:
+            empieza = a.startswith(clave) or b.startswith(clave) or f" {clave}" in f" {a} {b}"
+            encontrados.append((not empieza, a, b, {"perfil_id": str(p.id), "cliente": cliente, "cargo": cargo,
+                                                    "meta": int(p.meta_diaria or 0)}))
+    encontrados.sort(key=lambda x: x[:3])
+    return {"perfiles": [x[3] for x in encontrados[:MAX_SUGERIDOS]], "total": len(encontrados)}
+
+
 # ── Contrato v44: «Qué hacer» por persona, con cifras ──────────────────────────────────────────────────────────────
 def _ampliaciones_del_cargo(cargo, raw, base):
     """Contrato v44: por cargo (una vez, no por persona), las listas de nombres que se podrían añadir y las vacantes que

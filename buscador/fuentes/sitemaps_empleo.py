@@ -47,7 +47,7 @@ def _clave(x):
 def _patron(f):
     """Una expresión por cargo con todos sus títulos (de 3 letras o más): comparar 29 mil direcciones contra cientos de
     títulos uno por uno tardaba minutos (Thermos, v44)."""
-    terminos = sorted({c for c in map(_clave, [*cobertura.consultas(f), *(f.get("consultas_es") or [])])
+    terminos = sorted({c for c in map(_clave, cobertura.titulos_sitemap(f))  # P-21.11
                        if len(c) >= 3}, key=len, reverse=True)
     if not terminos:
         return None

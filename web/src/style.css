@@ -5885,3 +5885,96 @@ select,
 .huecos-pais td .button {
   margin-left: 8px;
 }
+
+/* P-21.11: «Buscar ahora» con tres opciones (menú), el buscador de un perfil y el botón de cada perfil. */
+.buscar-ahora {
+  position: relative;
+  display: inline-flex;
+}
+.menu-buscar {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 30;
+  min-width: 280px;
+  margin: 0;
+  padding: 6px;
+  list-style: none;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  box-shadow: 0 12px 28px -12px rgb(0 0 0 / 35%);
+}
+.menu-buscar button {
+  display: grid;
+  gap: 2px;
+  width: 100%;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.menu-buscar button small {
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+.menu-buscar button:hover,
+.menu-buscar button:focus-visible {
+  background: var(--osc-bg-neutro-2);
+}
+.menu-buscar button:focus-visible {
+  outline: 2px solid var(--foco);
+  outline-offset: -2px;
+}
+.menu-buscar button[aria-disabled="true"] span {
+  color: var(--muted);
+}
+.buscar-perfil {
+  display: grid;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+.buscar-perfil-lista {
+  margin: 0;
+  padding: 4px;
+  list-style: none;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.buscar-perfil-lista li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  cursor: pointer;
+  color: var(--ink);
+}
+.buscar-perfil-lista li span {
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+.buscar-perfil-lista li[aria-selected="true"] {
+  background: var(--osc-bg-neutro-2);
+  outline: 2px solid var(--foco);
+  outline-offset: -2px;
+}
+.buscar-perfil-elegido {
+  margin: 0 0 8px;
+}
+.detalle-lista .perfil-fila {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 12px;
+}
+.detalle-lista .perfil-fila .text-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}

@@ -32,27 +32,36 @@ def test_cargos_sin_enfocados_no_se_buscan_y_el_mapa_sigue_igual():
         assert [f["id"] for f in bodega.mapa_busqueda()] == [rid]
 
 
-def test_enfocar_solo_espanol_no_busca_en_ingles():
+def test_enfocar_solo_espanol_busca_en_ingles_solo_en_sus_lugares():
+    # P-21.11 (orquestador, 30 nov): en LATAM muchos avisos en español usan títulos en inglés; quien solo acepta español
+    # tiene también turnos con nombres en inglés, pero solo en sus lugares (nunca «GLOBAL» ni el remoto mundial).
     c, foco, rid = _demo_solo_es()
     mapa, _, _ = ejecutor.preparar({"configuracion": c}, hoy(), enfocar=foco)
     assert next(f for f in mapa if f["id"] == rid)["consultas_es"]
     with ejecutor.activar({"configuracion": c, "revision": 1}, hoy(), enfocar=foco):
-        combinaciones = linkedin_publico.combinaciones(bodega.mapa_busqueda(), [])
+        mapa = bodega.mapa_busqueda()
+        titulos_es = {f["id"]: set(f.get("consultas_es") or ()) for f in mapa}
+        combinaciones = linkedin_publico.combinaciones(mapa, [])
         turnos = cobertura.repartir(combinaciones, {}, hoy())
-    assert turnos and all(cobertura.es_espanol(t[2]) for t in turnos)
+        lugares = set().union(*(p["lugares"] for p in cobertura._PERSONAS))
     assert {t[0] for t in turnos} == {rid}
+    espanol = [t for t in turnos if cobertura._en_espanol(t, titulos_es)]
+    ingles = [t for t in turnos if not cobertura._en_espanol(t, titulos_es)]
+    assert espanol and ingles
+    assert all(not cobertura._mundial(t[2]) and cobertura._claves_lugar(t[2]) & lugares for t in ingles)
     # Más profundidad: cada combinación vuelve hasta VUELTAS_FALTANTES veces (otros nombres o la página siguiente).
     assert len(turnos) == len({id(t) for t in turnos}) * cobertura.VUELTAS_FALTANTES
 
 
-def test_fuera_de_buscar_ahora_quien_solo_habla_espanol_conserva_sus_busquedas_en_ingles():
-    persona = {"familia": "cargo:x", "perfil": "p1", "lugares": ["CO"], "peso": 1, "idiomas": ["es"]}
-    combinaciones = [("cargo:x", ["Product Designer"], "CO", {}), ("cargo:x", ["Diseñador de producto"], "CO:ES", {})]
+def test_quien_solo_habla_espanol_no_tiene_ingles_mundial_ni_de_otros_lugares():
+    persona = {"familia": "cargo:x", "perfil": "p1", "lugares": ["CO", "REMOTO_CO"], "peso": 1, "idiomas": ["es"]}
+    combinaciones = [("cargo:x", ["Product Designer"], "CO", {}), ("cargo:x", ["Diseñador de producto"], "CO:ES", {}),
+                     ("cargo:x", ["Product Designer"], "REMOTO_MUNDO", {}), ("cargo:x", ["Product Designer"], "GLOBAL", {}),
+                     ("cargo:x", ["Product Designer"], "MX", {})]
     cobertura.configurar_personas([persona])
     try:
-        assert len(cobertura.de_personas(combinaciones)[0]) == 2
         cobertura.configurar_faltantes(True)
-        assert cobertura.de_personas(combinaciones)[0] == combinaciones[1:]
+        assert cobertura.de_personas(combinaciones)[0] == combinaciones[:2]
     finally:
         cobertura.configurar_personas()
         cobertura.configurar_faltantes()

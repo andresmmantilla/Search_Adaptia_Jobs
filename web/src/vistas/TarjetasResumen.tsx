@@ -52,7 +52,7 @@ export type ResumenCliente = {
   recibidas: number | null;
   porConfirmar: number;
   comunidad: boolean;
-  perfiles: { cargo: string; meta: number; sinCiudad: boolean }[];
+  perfiles: { id: string; cargo: string; meta: number; sinCiudad: boolean }[];
 };
 // Paso 8: los datos de cada tarjeta de cliente (meta = suma de las metas de sus perfiles activos, como el servidor).
 export function resumenDeClientes(
@@ -73,6 +73,7 @@ export function resumenDeClientes(
           p.activo && p.cliente_id === c.id && cargosActivos.has(p.cargo_id),
       );
       const perfiles = ps.map((p) => ({
+        id: p.id,
         cargo: cargosActivos.get(p.cargo_id) || "",
         meta: m.metaDe(p),
         sinCiudad: perfilSinCiudad(p),
