@@ -178,6 +178,18 @@ def modo_faltantes():
     return _FALTANTES
 
 
+def perfiles_enfocados():
+    """P-21.10: ids de las personas para las que busca «Buscar ahora» (modo faltantes), o None fuera de ese modo. El
+    rescate con Apify y los posts de esa pasada gastan solo en ellas."""
+    return {p["perfil"] for p in _PERSONAS} if _FALTANTES else None
+
+
+# P-21.10: en «Buscar ahora» el reparto da hasta 3 vueltas a las combinaciones de quienes faltan (en cada una,
+# `siguiente_busqueda` toma otros nombres o la página siguiente; si no queda nada nuevo, la salta). El tiempo que antes
+# iba a otros cargos se usa en más profundidad para ellos, con el mismo presupuesto y tope de minutos por fuente.
+VUELTAS_FALTANTES = 3
+
+
 def siguiente_busqueda(consultas, hoy, cantidad, clave, estado, desfase=0, max_dias=30, paginada=True):
     """La próxima `Busqueda` de esa combinación, o None si no queda nada nuevo por buscar hoy ahí.
     Fuera del modo faltantes, la de siempre: la rotación del día desde la primera página.
@@ -269,15 +281,30 @@ def _claves_lugar(lugar):
     return claves
 
 
+def _en_espanol(combinacion, titulos_es):
+    """La combinación busca con nombres en español: su lugar lo dice («CO:ES») o todos sus nombres son los en español
+    del cargo (Elempleo e InfoJobs usan «CO»/«ES» cuando el cargo solo tiene nombres en español)."""
+    nombres = combinacion[1] if len(combinacion) > 1 and isinstance(combinacion[1], (list, tuple)) else ()
+    return es_espanol(combinacion[2]) or bool(nombres) and set(nombres) <= titulos_es.get(combinacion[0], set())
+
+
 def de_personas(combinaciones):
-    """Contrato v40: {índice de persona: [combinaciones]} de las que le sirven a cada persona."""
+    """Contrato v40: {índice de persona: [combinaciones]} de las que le sirven a cada persona.
+    P-21.10: en «Buscar ahora» (modo faltantes), una búsqueda con nombres en inglés no es turno de quien solo acepta
+    avisos en español: lo que trae se lo llevarían otros."""
+    titulos_es = {}
+    if _FALTANTES:
+        from buscador import familias
+        titulos_es = {f["id"]: set(f.get("consultas_es") or ()) for f in familias.mapa()}
     salida = {}
     for i, persona in enumerate(_PERSONAS):
         # «GLOBAL» (Get on Board: todo LATAM y remoto) sirve a cualquier persona del cargo.
         # Contrato v50: una búsqueda con nombres en español («CO:ES») no es turno de quien no acepta avisos en español.
-        acepta_es = "es" in persona.get("idiomas", ("es", "en"))
+        idiomas = set(persona.get("idiomas", ("es", "en")))
+        acepta_es, solo_es = "es" in idiomas, _FALTANTES and idiomas == {"es"}
         salida[i] = [c for c in combinaciones if c[0] == persona["familia"]
                      and (acepta_es or not es_espanol(c[2]))
+                     and (not solo_es or _en_espanol(c, titulos_es))
                      and (str(c[2]).startswith("GLOBAL") or _claves_lugar(c[2]) & persona["lugares"])]
     return salida
 
@@ -321,8 +348,8 @@ def _por_personas(combinaciones, estado, hoy, prioritarias):
         for j in sirve[id(c)]:  # una búsqueda compartida es un turno para cada persona a la que sirve
             if j in pase:
                 pase[j] += 1 / _PERSONAS[j]["peso"]
-    if _FALTANTES:  # contrato v47: solo lo de quienes faltan
-        return salida
+    if _FALTANTES:  # contrato v47: solo lo de quienes faltan; P-21.10: con más vueltas (`VUELTAS_FALTANTES`)
+        return salida * VUELTAS_FALTANTES
     resto = [c for c in combinaciones if id(c) not in tomadas]
     return salida + (_repartir_familias(resto, estado, hoy, prioritarias) if resto else [])
 

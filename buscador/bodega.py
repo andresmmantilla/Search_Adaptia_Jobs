@@ -164,6 +164,13 @@ SEGUNDOS_POR_REFUERZO = 120
 SUMAS_COMPROBACION = ("descripciones", "cola_por_persona")  # cifras de cada comprobación sumadas en la corrida
 
 
+def mapa_busqueda():
+    """P-21.10: los cargos que se buscan. En «Buscar ahora» el panel marca `buscar: False` los que no tienen ninguna
+    persona bajo su meta: siguen en el mapa (clasifican y el lote no cambia), pero ninguna fuente, refuerzo ni rescate
+    los busca."""
+    return [f for f in familias.mapa() if f.get("buscar", True)]
+
+
 def _topes_apify(cfg):
     """(tope del mes, tope por corrida, ritmo diario) de `datos/config.yaml` (8.2)."""
     a = cfg["apify"]
@@ -184,7 +191,7 @@ def recoger(cfg, estado, hoy, trabajo, solo_mapa=None, control_apify=None, previ
     `ritmo` (P-20.6): el `linkedin_publico.Ritmo` de la corrida (sin él, uno nuevo de `linkedin_ritmo`)."""
     ritmo = ritmo or linkedin_publico.Ritmo(cfg.get("linkedin_ritmo"))
     p = cfg["presupuestos"]
-    mapa = solo_mapa or familias.mapa()
+    mapa = solo_mapa or mapa_busqueda()
     activos = _paises_activos(cfg)
     limite = p["minutos_por_fuente"] * 60
     from buscador import entrega
@@ -273,7 +280,9 @@ def recoger(cfg, estado, hoy, trabajo, solo_mapa=None, control_apify=None, previ
             if len(busquedas) >= p["getonbrd_busquedas"]:
                 break
             b = cobertura.siguiente_busqueda(lista, hoy, 1, f"{familia}@{lugar}", vistos, paginada=False)
-            if b is not None:
+            # P-21.10: las vueltas de «Buscar ahora» repiten combinaciones; como lo buscado se anota después, aquí se
+            # quitan las repetidas (antes de buscar, la misma combinación daría el mismo nombre).
+            if b is not None and all(x.clave_terminos != b.clave_terminos for x in busquedas):
                 busquedas.append(b)
         cliente = Cliente(pausa=(0.3, 0.8))
         crudas, stats = getonbrd.buscar(cliente, [b.terminos[0] for b in busquedas])
@@ -795,7 +804,7 @@ def _correr(salida, modo, consulta, pais, hoy, prueba):
                 cifras["avisos"] = len(crudas)
             return crudas, salud_ronda
         vacantes, refuerzos = refuerzo.completar(
-            vacantes, entregadas, hoy, entrega.config(), cfg["refuerzo"], familias.mapa(),
+            vacantes, entregadas, hoy, entrega.config(), cfg["refuerzo"], mapa_busqueda(),
             buscar_ronda, incorporar,
             iniciales=lote_previo.get("elegidas", {}) if lote_previo.get("fecha") == hoy else None, medir=tramo)
         if cfg.get("control_dirigido") and os.environ.get("APIFY_TOKEN"):
@@ -816,7 +825,7 @@ def _correr(salida, modo, consulta, pais, hoy, prueba):
                 fase["motivo"] = "rescate Apify"
                 with tramo("Rescate con Apify"):
                     vacantes, salud[medicion_apify.SALUD_RESCATE] = refuerzo.rescate_apify(
-                        vacantes, entregadas, hoy, entrega.config(), familias.mapa(), buscar_apify, incorporar,
+                        vacantes, entregadas, hoy, entrega.config(), mapa_busqueda(), buscar_apify, incorporar,
                         iniciales=lote_previo.get("elegidas", {}) if lote_previo.get("fecha") == hoy else None,
                         max_busquedas=cfg["apify"].get("rescate_busquedas", 0))  # P-16.2: 0 = apagado
             except Exception as e:  # noqa: BLE001 — el rescate nunca tumba la noche
@@ -858,7 +867,7 @@ def _correr(salida, modo, consulta, pais, hoy, prueba):
                     fase["motivo"] = "posts"
                     with tramo("Posts de LinkedIn"):
                         vacantes, salud[medicion_apify.SALUD_POSTS], posts_nuevos = refuerzo.rescate_posts(
-                            vacantes, entregadas, hoy, entrega.config(), familias.mapa(), buscar_posts, incorporar,
+                            vacantes, entregadas, hoy, entrega.config(), mapa_busqueda(), buscar_posts, incorporar,
                             iniciales=lote_previo.get("elegidas", {}) if lote_previo.get("fecha") == hoy else None,
                             max_consultas=cfg["apify"].get("posts_consultas", 12),
                             regiones=cfg["apify"].get("posts_region") or [])

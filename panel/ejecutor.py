@@ -214,7 +214,10 @@ def preparar(version, fecha, aprendidos=None, cortos=(), enfocar=None, huellas=N
     recibieron nada, como los nuevos). Sus lugares van primero en cada fuente y sus avisos reciben ficha primero.
     `enfocar` (contrato v45/v47, «Buscar ahora» para quien falta): ids de los perfiles que hoy no llegan a su meta. Solo
     ellos tienen turnos de búsqueda y sus lugares van primero; lo ya buscado hoy no se repite y la búsqueda es corta
-    (`MINUTOS_FALTANTES`). El mapa y los cargos son los de siempre: la clasificación y el lote del día no cambian."""
+    (`MINUTOS_FALTANTES`). El mapa y los cargos son los de siempre: la clasificación y el lote del día no cambian.
+    P-21.10: lo que se BUSCA sale solo de ellos. Un cargo sin ninguna persona enfocada queda `buscar: False` (clasifica
+    pero ninguna fuente lo busca); en los demás, lugares, países y títulos en español salen solo de las enfocadas, y
+    quien solo acepta español no tiene turnos con títulos en inglés (`cobertura.de_personas`)."""
     cfg = validar_version(version)
     # Con `enfocar`, solo ellos van primero y piden 30 días (no los cortos de la última búsqueda que ya cumplen).
     enfocar = None if enfocar is None else {str(x) for x in enfocar}
@@ -225,6 +228,7 @@ def preparar(version, fecha, aprendidos=None, cortos=(), enfocar=None, huellas=N
     nombres = {**{p["codigo"]: p["nombre"] for p in paises.mundo()["lista"]},
                **{p["codigo"]: p["nombre"] for p in paises.datos()["paises"]}}
     comunidades = {c.id for c in cfg.clientes if c.comunidad}
+    paises_activos = set()  # de TODOS los perfiles (la limpieza de la bodega no depende de a quién se enfoca)
     for c in cfg.cargos:
         perfiles = cfg.perfiles_activos(c.id) if c.activo else []
         comunidad = [p for p in perfiles if p.cliente_id in comunidades]
@@ -234,8 +238,12 @@ def preparar(version, fecha, aprendidos=None, cortos=(), enfocar=None, huellas=N
         # Contrato v49: el mismo cargo «rellenado» que usan la asignación, el rescate y el panel (nombres sugeridos,
         # títulos aprendidos, huella de funciones y señales de otro oficio heredadas del mapa).
         raw = contenido.cargo_operativo(c.model_dump(mode="json"), aprendidos.get(str(c.id)), huellas.get(str(c.id)))
+        # P-21.10: con `enfocar`, lugares, países e idiomas de búsqueda solo de las personas enfocadas.
+        buscan = perfiles if enfocar is None else [p for p in perfiles if str(p.id) in enfocar]
+        paises_activos |= {x for p in perfiles for x in p.paises_oficina} | {
+            f for p in perfiles for fila in p.filas if "remoto" in fila.modalidades for f in fila.paises}
         lugares = {}
-        for p in perfiles:
+        for p in buscan:
             lugares.update(lugares_perfil(p, nombres))
         rid = "cargo:" + str(c.id)
         for p in perfiles:  # contrato v40: cada persona con sus lugares y su peso
@@ -249,7 +257,7 @@ def preparar(version, fecha, aprendidos=None, cortos=(), enfocar=None, huellas=N
         # PR 1b: se buscan además los títulos en español del cargo en los lugares de quien acepta avisos en español.
         # Contrato v50: también para quien acepta español e inglés (antes solo para quien marcó solo español: 15 de
         # 112 búsquedas de LinkedIn y 6 de 72 de Indeed eran en español). El peso doble sigue siendo de solo español.
-        acepta_es = [p for p in perfiles if "es" in p.idiomas]
+        acepta_es = [p for p in buscan if "es" in p.idiomas]
         consultas_es = consultas_espanol(c, raw) if acepta_es else []
         lugares_es = {}
         for p in acepta_es:
@@ -269,19 +277,22 @@ def preparar(version, fecha, aprendidos=None, cortos=(), enfocar=None, huellas=N
             # Contrato v44/v50: países de quienes aceptan español (Indeed y Computrabajo buscan ahí con títulos en español).
             "paises_es": paises_de_lugares(lugares_es) if consultas_es else [],
             # Contrato v36: también el país donde vive quien acepta remoto (Indeed busca ahí; antes solo oficinas).
-            "paises_objetivo": sorted({x for p in perfiles for x in p.paises_oficina} |
-                                      {f for p in perfiles for fila in p.filas if "remoto" in fila.modalidades
+            "paises_objetivo": sorted({x for p in buscan for x in p.paises_oficina} |
+                                      {f for p in buscan for fila in p.filas if "remoto" in fila.modalidades
                                        for f in fila.paises}),
             # Contrato v40: países donde se busca (Indeed, Computrabajo): los de sus lugares, no los 30 de «Europa».
-            "paises_busqueda": sorted({x for p in perfiles for x in paises_de_lugares(lugares_perfil(p, nombres))}),
-            "solo_remoto": all(p.modalidades == ["remoto"] for p in perfiles)})
+            "paises_busqueda": sorted({x for p in buscan for x in paises_de_lugares(lugares_perfil(p, nombres))}),
+            "solo_remoto": all(p.modalidades == ["remoto"] for p in perfiles),
+            # P-21.10 («Buscar ahora» enfocado): ninguna fuente busca un cargo sin personas enfocadas (el idioma de
+            # cada una lo aplica el reparto: `cobertura.de_personas`).
+            **({"buscar": bool(buscan)} if enfocar is not None else {})})
         roles.append({"id": rid, "nombre": c.nombre, "familias": [rid], "cupo": c.cupo, "_cargo": raw,
                       "_perfiles": [p.model_dump(mode="json") for p in perfiles], "_hoy": fecha,
                       "_comunidad": [p.model_dump(mode="json") for p in comunidad]})
     configuracion = {"por_rol": 20, "roles": roles, "preferir_remotas": True, "max_por_empresa": 2,
                      "dias_frescura": 30, "idiomas": ["es", "en"], "techo": cfg.techo_diario}
     motor = bodega.config()
-    motor["paises_activos"] = sorted({p for x in mapa for p in x["paises_objetivo"]})
+    motor["paises_activos"] = sorted(paises_activos)
     # Contrato v27: la antigüedad del perfil solo ordena; la captura trae hasta el límite del sistema.
     from panel.afinidad import ANTIGUEDAD_SISTEMA
     motor["dias_maximos"] = ANTIGUEDAD_SISTEMA
@@ -426,9 +437,11 @@ class Completar:
     `ya_hoy` ({perfil: {vacantes}}): lo asignado en las pasadas anteriores de hoy (8:30, cada hora, «Buscar ahora»).
     Cuenta para la meta y para el techo: sin esto cada pasada volvía a completar desde cero (un perfil con meta 17
     quedaba con 17, 33, 49…)."""
-    def __init__(self, cfg, estrictas, filas, lote, ya_hoy=None):
+    def __init__(self, cfg, estrictas, filas, lote, ya_hoy=None, solo=None):
         comunidades = {c.id for c in cfg.clientes if c.comunidad}
         self.estrictas = estrictas
+        # P-21.10: en «Buscar ahora», ids de las personas enfocadas; solo ellas se completan en esa pasada.
+        self.solo = None if solo is None else {str(x) for x in solo}
         self.ya_hoy = ya_hoy or {}  # P-21.5: para el tope diario de posts «sin confirmar» entre pasadas
         self.metas = {p.id: MINIMO_POR_PERFIL if p.cliente_id in comunidades
                       else max(MINIMO_POR_PERFIL, int(p.meta_diaria or 0)) for p in cfg.perfiles}
@@ -453,8 +466,12 @@ class Completar:
     def falta(self, p):
         return max(0, self.objetivo(p) - self.estrictas.get(p.id, 0))
 
+    def toca(self, p):
+        return self.solo is None or str(p.id) in self.solo
+
     def bajos(self, cfg):
-        return [(c, p) for c in cfg.cargos if c.activo for p in cfg.perfiles_activos(str(c.id)) if self.falta(p)]
+        return [(c, p) for c in cfg.cargos if c.activo for p in cfg.perfiles_activos(str(c.id))
+                if self.falta(p) and self.toca(p)]
 
     def cabe(self, p, vacante_id):
         return self.estrictas.get(p.id, 0) < MINIMO_POR_PERFIL or vacante_id in self.usadas or self.libre > 0
@@ -755,7 +772,7 @@ def _posts(repo, cfg, fecha, estrictas, filas, fila, operativos, recibidas, comp
     from buscador import contrato, vacante as vacante_mod
     tope = completar.objetivo_posts
     bajos = [(c, p) for c in cfg.cargos if c.activo for p in cfg.perfiles_activos(str(c.id))
-             if estrictas.get(p.id, 0) < tope(p)]
+             if estrictas.get(p.id, 0) < tope(p) and completar.toca(p)]
     if not bajos:
         return 0
     # P-21.2: la ventana va con la vigencia de la lectura del post (`afinidad.HORAS_COMPARTIR_POST`): lo asignado aquí
@@ -819,14 +836,52 @@ def _sumar_busquedas(anteriores, nuevas):
     return salida
 
 
+def _informe_foco(cfg, enfocar, filas, ya_hoy, vacantes, nuevas, operativos, fecha):
+    """P-21.10: por persona enfocada de «Buscar ahora», cuántas vacantes nuevas de esta pasada le sirven (su cargo y
+    sus filtros: `grado` y `evaluar`), cuántas se le asignaron en esta pasada y cuántas tiene hoy, con su meta. Va solo
+    al resumen privado de Supabase (lleva identificadores de perfiles); al registro público, solo las sumas."""
+    nuevas_v = [v for v in vacantes or [] if v.get("id") in (nuevas or set()) and v.get("tipo") != "post"
+                and v.get("titulo")]
+    ya_hoy = ya_hoy or {}
+    perfiles = {}
+    for p in cfg.perfiles_activos():
+        pid = str(p.id)
+        if pid not in enfocar:
+            continue
+        raw = operativos.get(str(p.cargo_id)) or {}
+        sirven = sum(1 for v in nuevas_v if grado(v["titulo"], raw, cercanos=True)[0] in entrega.GRADOS
+                     and evaluar(v, p, fecha)["compatible"])
+        antes = set(ya_hoy.get(pid, ()))
+        suyas = {f["vacante_id"] for f in filas if f["perfil_id"] == pid}
+        perfiles[pid] = {"nuevas": sirven, "asignadas": len(suyas - antes), "hoy": len(suyas | antes),
+                         "meta": int(p.meta_diaria or 0)}
+    otras = sum(1 for f in filas if f["perfil_id"] not in enfocar
+                and f["vacante_id"] not in set(ya_hoy.get(f["perfil_id"], ())))
+    return {"perfiles": perfiles, "otras_asignadas": otras}
+
+
+def linea_foco(foco):
+    """Sumas del informe de «Buscar ahora» para el registro público (sin identificadores)."""
+    perfiles = list(foco["perfiles"].values())
+    return (f"Buscar ahora: {len(perfiles)} perfiles enfocados; {sum(x['nuevas'] for x in perfiles)} vacantes "
+            f"nuevas les sirven; {sum(x['asignadas'] for x in perfiles)} asignadas a ellos en esta pasada; "
+            f"{sum(x['hoy'] >= x['meta'] for x in perfiles)} ya llegan a su meta; "
+            f"{foco['otras_asignadas']} asignadas a otros (solo Comunidad)")
+
+
 def registrar(repo, version, fecha, reporte=None, reglas_info=None, vacantes=None, cache_enlaces=None,
               limites_rescate=(MAX_COMPROBAR_RESCATE, SEGUNDOS_RESCATE), revision_lote=None,
-              limites_pendientes=LIMITES_PENDIENTES):
+              limites_pendientes=LIMITES_PENDIENTES, enfocar=None, nuevas=None):
     """Reconstruible desde la selección confirmada, incluso tras perder el proceso anterior.
     Contrato v43: asigna con la versión confirmada más nueva (aunque la búsqueda empezara con otra); una vacante del
     lote llega también a perfiles de otros cargos que la aceptan; Comunidad recibe después de los clientes reales,
     prefiere lo que ellos no recibieron y se corta en su meta diaria.
-    Devuelve lo que Apify aportó hoy (`medicion_apify.contar_asignacion`, solo conteos) o None (8.2)."""
+    Devuelve lo que Apify aportó hoy (`medicion_apify.contar_asignacion`, solo conteos) o None (8.2).
+    P-21.10: `enfocar` (ids, «Buscar ahora»): en esta pasada solo esas personas reciben algo nuevo (del lote, al
+    reutilizar, al rescatar y en posts); quien ya cumple sigue recibiendo en las demás pasadas del día. La Comunidad
+    sigue recibiendo lo que sobra del lote, como siempre. `nuevas` (ids de la bodega que trajo esta pasada) alimenta
+    el informe por persona (`resumen.buscar_ahora`)."""
+    enfocar = None if enfocar is None else {str(x) for x in enfocar}
     version = vigente(repo, version, fecha)
     ejecucion = iniciar(repo, version, fecha)
     cfg = validar_version(version)
@@ -881,6 +936,8 @@ def registrar(repo, version, fecha, reporte=None, reglas_info=None, vacantes=Non
                     contenido.evidencia(row["snapshot"].get("titulo"), row["snapshot"].get("_descripcion"), cargo)):
                 candidatos += [(p, otro) for p in cfg.perfiles_activos(otro)]
         for p, cid in candidatos:
+            if enfocar is not None and str(p.id) not in enfocar and not de_comunidad(p):
+                continue  # P-21.10: en «Buscar ahora», nada nuevo para quien ya cumple
             match = evaluar(row["snapshot"], p, fecha)
             # P-12.15: nunca otra vez a quien ya la recibió en otra ejecución (rescate, posts, «Sirve», otro día). Se
             # cuenta solo si se le habría ofrecido (la cumple o es ampliable para ella).
@@ -926,7 +983,7 @@ def registrar(repo, version, fecha, reporte=None, reglas_info=None, vacantes=Non
             estrictas[p.id] = estrictas.get(p.id, 0) + 1
             filas.append(fila(row, p, cargo_id, match["pruebas"], [{"ampliacion": nivel}]))
     reutilizadas = posts = rescatadas = 0
-    completar = Completar(cfg, estrictas, filas, [r["vacante_id"] for r in seleccionadas], ya_hoy)
+    completar = Completar(cfg, estrictas, filas, [r["vacante_id"] for r in seleccionadas], ya_hoy, solo=enfocar)
     if ya_hoy is None:
         completar.metas = dict.fromkeys(completar.metas, MINIMO_POR_PERFIL)
     if recibidas is not None:
@@ -973,6 +1030,13 @@ def registrar(repo, version, fecha, reporte=None, reglas_info=None, vacantes=Non
                              **comprobacion}
         except Exception:  # noqa: BLE001 — la bandeja es una ayuda; nunca impide registrar lo del día
             por_confirmar = {}
+    foco = None
+    if enfocar is not None:
+        try:  # P-21.10: informe por persona de «Buscar ahora» (privado) y sus sumas en el registro
+            foco = _informe_foco(cfg, enfocar, filas, ya_hoy, vacantes, nuevas, operativos, fecha)
+            bodega.etapa(linea_foco(foco))
+        except Exception as e:  # noqa: BLE001 — el informe es una ayuda; nunca impide registrar lo del día
+            registro.aviso("ejecutor:informe-foco", e)
     faltantes = {c.nombre: max(0, c.cupo - conteos.get(str(c.id), 0)) for c in cfg.cargos if c.activo}
     from buscador.validacion import errores_catalogo, problemas
     # Contrato v52: una corrida CORTA ya no falla en GitHub, pero aquí sigue siendo «parcial» (averías + cortes).
@@ -998,6 +1062,9 @@ def registrar(repo, version, fecha, reporte=None, reglas_info=None, vacantes=Non
                               (ejecucion.get("resumen") or {}).get("busquedas_por_perfil"),
                               (reporte or {}).get("busquedas_por_perfil"))) else {}),
                           **({"reglas": reglas_info} if reglas_info else {}),
+                          # P-21.10: el último «Buscar ahora» del día (se conserva en las pasadas siguientes).
+                          **({"buscar_ahora": f} if (f := foco or (ejecucion.get("resumen") or {}).get("buscar_ahora"))
+                             else {}),
                           # P-11.3: aviso al operador con la meta (`cobertura.aviso_bajo`), no con el rescate. P-11.3b:
                           # min(meta, aviso_bajo) por persona (quien tiene meta propia baja cuenta al llegar a ella; la
                           # Comunidad, bajo 5).
@@ -1087,6 +1154,7 @@ def correr(salida, modo="diario", prueba=False, repo=None, enfoque=ENFOQUE_COMPL
                 except Exception as e:  # noqa: BLE001
                     registro.aviso("ejecutor:393", e)
             previas = bodega._leer_json(Path(salida) / "trabajo/bodega.json.gz", [])
+            ids_previas = {v.get("id") for v in previas} if enfocar else set()
             cargos = version["configuracion"]["cargos"]
             bodega._config_operativa["empresas_objetivo"] = sorted({v["empresa"] for v in previas
                 if any(c["activo"] and grado(v["titulo"],c)[0] for c in cargos)})[:120]
@@ -1108,7 +1176,9 @@ def correr(salida, modo="diario", prueba=False, repo=None, enfoque=ENFOQUE_COMPL
                       cache_enlaces=bodega._leer_json(trabajo / "verificacion_enlaces.json", {}),
                       limites_rescate=(30, 60) if modo == "incremental" else (MAX_COMPROBAR_RESCATE, SEGUNDOS_RESCATE),
                       limites_pendientes=(0, 0) if modo == "incremental" else LIMITES_PENDIENTES,
-                      revision_lote=version["revision"] if modo != "incremental" or arma_lote else None)
+                      revision_lote=version["revision"] if modo != "incremental" or arma_lote else None,
+                      enfocar=enfocar or None,
+                      nuevas={v.get("id") for v in vacantes} - ids_previas if enfocar else None)
             if aporte_apify:
                 try:  # 8.2: acumulado del mes en trabajo/apify_medicion.json; en el registro público, solo totales
                     from buscador import medicion_apify
