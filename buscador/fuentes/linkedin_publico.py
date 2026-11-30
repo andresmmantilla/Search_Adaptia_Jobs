@@ -47,7 +47,7 @@ DEVUELTO_429 = "muchos 429"
 
 def bloqueo_duro(r):
     """True si la respuesta es un bloqueo duro: 999, redirección a login/authwall o captcha (solo en una página sin
-    tarjetas ni ficha, para no confundir un texto cualquiera de la página con un captcha)."""
+    tarjetas ni ficha y con 200, para no confundir un texto cualquiera ni el cuerpo de un 429 con un captcha)."""
     if r is None:
         return False
     if r.status_code == 999:
@@ -56,7 +56,8 @@ def bloqueo_duro(r):
     if _RUTA_LOGIN.search(destino.split("linkedin.com", 1)[-1]) and "linkedin.com" in destino:
         return True
     texto = getattr(r, "text", "") or ""
-    return not any(m in texto for m in _CONTENIDO) and bool(_CAPTCHA.search(texto[:20000]))
+    return (r.status_code == 200 and not any(m in texto for m in _CONTENIDO)
+            and bool(_CAPTCHA.search(texto[:20000])))
 
 
 class Ritmo:
@@ -70,13 +71,21 @@ class Ritmo:
 
     def __init__(self, opciones=None):
         o = opciones if isinstance(opciones, dict) else {}
-        self.activo = o.get("activo") is True
-        self.pausa = tuple(o.get("pausa") or (0.5, 1.0))
-        self.espera_429 = tuple(o.get("espera_429") or (5, 10))
-        self.descanso = float(o.get("descanso", 150))
-        self.umbral = float(o.get("devolver_si_429", 0.6))
-        self.desde = int(o.get("devolver_desde", 20))
         self.devuelto, self.motivo = False, ""
+        try:
+            self.pausa = tuple(float(x) for x in o.get("pausa") or (0.5, 1.0))
+            self.espera_429 = tuple(float(x) for x in o.get("espera_429") or (5, 10))
+            self.descanso = float(o.get("descanso", 150))
+            self.umbral = float(o.get("devolver_si_429", 0.6))
+            self.desde = int(o.get("devolver_desde", 20))
+            if len(self.pausa) != 2 or len(self.espera_429) != 2:
+                raise ValueError("pausa y espera_429 van como [mínimo, máximo]")
+            self.activo = o.get("activo") is True
+        except (TypeError, ValueError) as e:  # un valor mal escrito a mano no tumba la Bodega: ritmo de siempre
+            from buscador import registro
+            registro.aviso("linkedin:ritmo", e)
+            self.pausa, self.espera_429, self.descanso, self.umbral, self.desde = (0.5, 1.0), (5, 10), 150.0, 0.6, 20
+            self.activo = False
         self.peticiones = self.bloqueos_429 = self.bloqueos_duros = 0  # de toda la corrida
 
     @property
@@ -122,9 +131,10 @@ class Ritmo:
             f"429 y {self.bloqueos_duros} bloqueos duros en {self.peticiones} peticiones). Qué hacer: "
             "docs/SI_ALGO_FALLA.md#linkedin-ritmo"))
 
-    def descansar(self, cliente, fase):
-        """Tras 4 429 seguidos: True si descansó (una sola vez por fase y solo con el ritmo nuevo); False = cortar."""
-        if not self.nuevo or fase.get("descansos"):
+    def descansar(self, cliente, fase, restante=None):
+        """Tras 4 429 seguidos: True si descansó (una sola vez por fase, solo con el ritmo nuevo y si a la fase le quedan
+        más de `descanso` segundos; `restante` None = sin límite de tiempo); False = cortar."""
+        if not self.nuevo or fase.get("descansos") or (restante is not None and restante <= self.descanso):
             return False
         fase["descansos"] = 1
         getattr(cliente, "dormir", time.sleep)(self.descanso)
@@ -242,12 +252,13 @@ def buscar(cliente, mapa, paises_activos, estado, presupuesto, hoy=None, max_fic
     hechas = fallidas = seguidas = seguidas_429 = 0
     por_familia, por_lugar = {}, {}
     for familia, consultas, lugar, params in todas:
-        if (seguidas_429 >= 4 and hechas < presupuesto
-                and not (limite_busqueda is not None and reloj() - inicio >= limite_busqueda)
-                and ritmo.descansar(cliente, fase_busqueda)):
-            seguidas = seguidas_429 = 0  # P-20.6: tras 4 429 seguidos, con el ritmo nuevo, un descanso en vez de cortar
-        if hechas >= presupuesto or seguidas >= 4 or (limite_busqueda is not None and reloj() - inicio >= limite_busqueda):
+        if hechas >= presupuesto or (limite_busqueda is not None and reloj() - inicio >= limite_busqueda):
             break
+        if seguidas >= 4:  # P-20.6: tras 4 429 seguidos, con el ritmo nuevo, un descanso por fase en vez de cortar
+            restante = None if limite_busqueda is None else limite_busqueda - (reloj() - inicio)
+            if seguidas_429 < 4 or not ritmo.descansar(cliente, fase_busqueda, restante):
+                break
+            seguidas = seguidas_429 = 0
         # Contrato v47: en modo faltantes, lo ya buscado hoy no se repite (otros términos o la página siguiente).
         b = cobertura.siguiente_busqueda(consultas, hoy, 4, f"{familia}@{lugar}", estado, desfase=desfase_terminos,
                                          max_dias=max_dias)
@@ -310,13 +321,14 @@ def buscar(cliente, mapa, paises_activos, estado, presupuesto, hoy=None, max_fic
                                turno[id(a)], "REMOTO" not in a["lugar_busqueda"],
                                -(int((a["fecha"] or "0000-00-00").replace("-", "")))))
     crudas, con_ficha, cerradas, fichas_del_cargo, fichas_hispanas = [], 0, 0, 0, 0
+    racha_429 = 0  # P-20.6: 429 seguidos de esta fase (`seguidas` viene de la búsqueda y cuenta cualquier fallo)
     for a in avisos:
         descripcion, cerrado, externo, remoto = "", False, "", None
-        if (seguidas >= 4 and con_ficha < max_fichas
-                and not (limite_fichas is not None and reloj() - inicio >= limite_fichas)
-                and ritmo.descansar(cliente, fase_fichas)):
-            seguidas = 0  # P-20.6: con el ritmo nuevo, un descanso por fase en vez de cortar
-        if con_ficha < max_fichas and seguidas < 4 and not (limite_fichas is not None and reloj() - inicio >= limite_fichas):
+        restante = None if limite_fichas is None else limite_fichas - (reloj() - inicio)
+        queda = con_ficha < max_fichas and (restante is None or restante > 0)
+        if queda and seguidas >= 4 and racha_429 >= 4 and ritmo.descansar(cliente, fase_fichas, restante):
+            seguidas = racha_429 = 0  # P-20.6: con el ritmo nuevo, un descanso por fase en vez de cortar
+        if queda and seguidas < 4:
             r, duro = ritmo.pedir(cliente, AVISO + a["id"])
             duros += duro
             if r is not None and r.status_code == 200:
@@ -325,9 +337,10 @@ def buscar(cliente, mapa, paises_activos, estado, presupuesto, hoy=None, max_fic
                 con_ficha += 1
                 fichas_del_cargo += a["id"] in del_cargo
                 fichas_hispanas += a["id"] in hispanas
-                seguidas = 0
+                seguidas = racha_429 = 0
             elif r is not None and r.status_code == 429:
                 seguidas += 1
+                racha_429 += 1
         if cerrado:
             cerradas += 1
             continue
@@ -383,12 +396,13 @@ def completar_descripciones(cliente, previas, max_fichas, hoy=None, max_dias=21,
     candidatas.sort(key=lambda v: id(v) not in primero)  # estable: dentro de cada tanda, el orden por necesidad
     crudas, leidas, cerradas, seguidas, peticiones, leidas_primero = [], 0, 0, 0, 0, 0
     for v in candidatas:
-        if (seguidas >= 4 and peticiones < max_fichas
-                and not (limite_segundos is not None and reloj() - inicio >= limite_segundos)
-                and ritmo.descansar(cliente, fase)):
-            seguidas = 0  # P-20.6: con el ritmo nuevo, un descanso por fase en vez de cortar
-        if peticiones >= max_fichas or seguidas >= 4 or (limite_segundos is not None and reloj() - inicio >= limite_segundos):
+        if peticiones >= max_fichas or (limite_segundos is not None and reloj() - inicio >= limite_segundos):
             break
+        if seguidas >= 4:  # P-20.6: con el ritmo nuevo, un descanso por fase en vez de cortar
+            restante = None if limite_segundos is None else limite_segundos - (reloj() - inicio)
+            if not ritmo.descansar(cliente, fase, restante):
+                break
+            seguidas = 0
         r, duro = ritmo.pedir(cliente, AVISO + aviso_id(v))
         duros += duro
         peticiones += 1

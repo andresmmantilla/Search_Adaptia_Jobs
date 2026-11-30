@@ -172,6 +172,32 @@ def test_con_el_ritmo_de_hoy_4_429_seguidos_cortan_sin_descanso(reloj):
     assert 150 not in esperas and stats["descansos"] == 0 and stats["fallidas"] == 4
 
 
+def test_no_descansa_si_a_la_fase_no_le_queda_tiempo_para_aprovecharlo(reloj):
+    _, esperas = reloj
+    ritmo = Ritmo(dict(NUEVO, devolver_desde=1000))
+    # El refuerzo: 3 min, 90 s de búsqueda. Tras 4 429 seguidos ya no quedan 150 s: corta como siempre.
+    stats, _, _ = _escenario(reloj, ritmo.cliente((1, 2.5)), ritmo, respuesta=lambda n: 429 if n > 4 else None,
+                             max_fichas=0, limite=180)
+    assert 150 not in esperas and stats["descansos"] == 0 and stats["fallidas"] == 4
+
+
+def test_las_fichas_no_descansan_por_fallos_de_la_busqueda_que_no_son_429(reloj):
+    _, esperas = reloj
+    ritmo = Ritmo(dict(NUEVO, devolver_desde=1000))
+    stats, sesion, _ = _escenario(reloj, ritmo.cliente((1.0, 2.5)), ritmo,
+                                  respuesta=lambda n: 500 if n > 6 else None)
+    assert 150 not in esperas and stats["descansos"] == 0
+    assert stats["con_descripcion"] == 0 and sesion.n == 10  # 6 páginas + 4 fallos; sin fichas, como antes
+
+
+@pytest.mark.parametrize("opciones", [{"activo": True, "descanso": None}, {"activo": True, "pausa": [1]},
+                                      {"activo": True, "espera_429": "rápido"}])
+def test_un_valor_mal_escrito_no_tumba_la_bodega_y_deja_el_ritmo_de_siempre(opciones, capsys):
+    ritmo = Ritmo(opciones)
+    assert not ritmo.nuevo and "linkedin:ritmo" in capsys.readouterr().err
+    assert ritmo.cliente((1.0, 2.5)).espera_429 == (45, 75)
+
+
 def test_la_relectura_cuenta_y_descansa_en_su_propia_fase(reloj):
     ahora, esperas = reloj
     ritmo = Ritmo(dict(NUEVO, devolver_desde=1000))
@@ -196,6 +222,7 @@ def test_la_relectura_cuenta_y_descansa_en_su_propia_fase(reloj):
     (_R(200, _tarjetas(1)), False),
     (_R(200, ""), False),                                      # fin de los resultados
     (_R(429), False),                                          # un freno pasajero, no un bloqueo duro
+    (_R(429, "<p>captcha</p>"), False),                        # el cuerpo de un 429 tampoco
     (_R(200, "", "https://example.com/login"), False),         # otro sitio
     (None, False),
 ])

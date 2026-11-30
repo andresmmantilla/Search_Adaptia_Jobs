@@ -212,7 +212,7 @@ def recoger(cfg, estado, hoy, trabajo, solo_mapa=None, control_apify=None, previ
                 limite_segundos=max(0, limite - (time.monotonic() - t0)), prioritarias=prioritarias,
                 estado=estado["linkedin"], ritmo=ritmo)
             crudas = crudas + extra
-        return crudas, dict(linkedin_publico.con_relectura(stats, cliente), **ritmo.resumen())
+        return crudas, linkedin_publico.con_relectura(stats, cliente)  # el ritmo final lo anota `_correr`
 
     def f_indeed():
         # Contrato v50: en la búsqueda de cada noche del panel, Indeed repasa la ventana completa (con su tope de
