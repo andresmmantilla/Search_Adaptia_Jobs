@@ -44,15 +44,17 @@ def clave_post(v):
     """P-21.14: la misma vacante publicada por dos personas (dos reclutadoras con la misma oferta) tiene enlaces e ids
     distintos; se reconoce por cargo + empresa. Con la empresa confidencial, por cargo + autor + lugar (dos
     confidenciales de distintos autores no son la misma vacante). '' si no hay con qué reconocerla."""
-    titulo = normalizar.titulo_base(v.get("titulo") or "")
+    # Con el nivel (Senior y Junior son vacantes distintas, como en `identidad`) y con el lugar (la misma empresa puede
+    # buscar el mismo cargo en dos países).
+    titulo = normalizar.texto(v.get("titulo") or "")
+    lugar = normalizar.texto(v.get("ubicacion") or "")
     if not titulo:
         return ""
     if es_confidencial(v.get("empresa")):
         autor = str((v.get("contacto") or {}).get("perfil") or "").rstrip("/").lower()
-        lugar = normalizar.texto(v.get("ubicacion") or "")
         return f"confidencial|{autor}|{titulo}|{lugar}" if autor else ""
     empresa = normalizar.empresa(v.get("empresa") or "")
-    return f"{empresa}|{titulo}" if empresa else ""
+    return f"{empresa}|{titulo}|{lugar}" if empresa else ""
 
 
 def crear(titulo, empresa, enlace, fuente, ubicacion="", descripcion="", fecha="", remoto=None, enlace_directo="",

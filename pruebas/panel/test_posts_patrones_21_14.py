@@ -249,6 +249,36 @@ def test_sin_lista_o_con_un_solo_pais_latam_sigue_igual():
     assert {"VE", "GT", "CO"} <= set(uno["paises"])
 
 
+@pytest.mark.parametrize("texto", [
+    # Una región no es una lista de países (medido en la bodega: una ficha formal de México se abría a 16 países).
+    "Fully remote working arrangement for candidates based in eligible Latin American countries such as Mexico.",
+    # Estados de EE. UU. («Georgia») no son países cubiertos.
+    "Remote employment is limited to approved U.S. states. Eligible locations include Alabama, Georgia, Florida.",
+])
+def test_una_region_o_estados_no_son_una_lista_de_paises(texto):
+    assert paises.lista_elegible(texto) == []
+
+
+def test_una_exclusion_no_es_la_lista():
+    assert paises.lista_elegible("Eligible countries: all of LATAM except Brazil and Venezuela") == []
+    assert paises.lista_elegible("Países elegibles: todos menos Venezuela y Cuba") == []
+
+
+def test_la_lista_no_toca_una_remota_de_fuera_ni_quita_el_pais_del_aviso():
+    eeuu = paises.elegibles("Product Manager", "Remote, United States",
+                            "Eligible locations: Arizona, California, New Mexico, Puerto Rico, Texas.", True)
+    assert eeuu["nota"] != paises.NOTA_LISTA_ELEGIBLE and "MX" not in eeuu["paises"]
+    chile = paises.elegibles("Product Manager", "Remoto, Chile",
+                             "Remoto desde LATAM.\nPaíses elegibles: Argentina, Uruguay.", True)
+    assert chile["nota"] != paises.NOTA_LISTA_ELEGIBLE
+
+
+def test_senior_y_junior_o_dos_paises_no_son_el_mismo_post():
+    base = {"empresa": "Acme", "titulo": "Senior UX Designer", "ubicacion": "Colombia"}
+    assert vacante.clave_post(base) != vacante.clave_post(dict(base, titulo="Junior UX Designer"))
+    assert vacante.clave_post(base) != vacante.clave_post(dict(base, ubicacion="México"))
+
+
 # 5. Siglas bien escritas en el título ─────────────────────────────────────────────────────────────────────────────
 
 def test_ui_designer_se_escribe_con_mayusculas():

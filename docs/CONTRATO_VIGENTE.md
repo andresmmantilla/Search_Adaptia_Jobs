@@ -555,12 +555,14 @@ puede comprobar (v50). Presupuestos en `datos/config.yaml`.
   postulación; sin forma de contacto sigue fuera. Con esa empresa no se busca la ficha en el catálogo ni en un portal
   (solo la ficha enlazada) ni se deduce el país por la empresa; los posts no tienen tope por empresa (el de 2 por
   empresa es de las vacantes formales). (4) **Repetidos:** la misma vacante publicada por dos personas cuenta una vez
-  en la noche (`vacante.clave_post`: cargo + empresa; con la confidencial, cargo + autor + lugar, así dos
-  confidenciales de autores distintos no se juntan). (5) Si el texto no nombra el cargo pero el post trae adjunta la
+  en la noche (`vacante.clave_post`: cargo con su nivel + empresa + lugar; con la confidencial, cargo + autor + lugar,
+  así dos confidenciales de autores distintos no se juntan). (5) Si el texto no nombra el cargo pero el post trae adjunta la
   oferta de LinkedIn, vale el título de esa oferta si es un cargo del mapa (después se lee y se entrega la ficha).
   (6) **Una lista explícita de países elegibles** («Países elegibles / habilitados: …», «Eligible countries: …», en la
-  línea o en viñetas, 2 o más) manda sobre «remoto desde LATAM» (`paises.lista_elegible`; antes se ampliaba a toda
-  LATAM). (7) Las siglas del cargo van en mayúsculas («UI Designer», no «Ui Designer»).
+  línea o en viñetas, 2 o más países cubiertos por su nombre; nunca una región, una exclusión «excepto…» ni estados
+  de EE. UU.) manda sobre «remoto desde LATAM» (`paises.lista_elegible`; antes se ampliaba a toda LATAM). Solo en una
+  remota que habla de LATAM, que no es de fuera y cuya ubicación no nombra un país que la lista no tiene; medido en
+  las bodegas del 29 y 30 nov: ninguna ficha formal cambia. (7) Las siglas del cargo van en mayúsculas («UI Designer», no «Ui Designer»).
 - **Medición de Apify** (8.2): por corrida (`apify` en el reporte) y acumulada en el mes (`trabajo/apify_medicion.json`),
   solo cifras: USD reservados y reportados por Apify, avisos traídos, vacantes de la selección que **solo** trajo
   Apify, las que llegaron a un cliente («útiles»), perfiles que llegan a 5 gracias a ellas y USD por vacante útil. En
