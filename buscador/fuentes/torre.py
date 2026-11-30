@@ -58,7 +58,7 @@ def _clave(x):
 
 def _patron(f):
     """Una expresión por cargo con todos sus títulos de 3 letras o más, en las dos formas (como en sitemaps_empleo)."""
-    crudos = [*cobertura.consultas(f), *(f.get("consultas_es") or [])]
+    crudos = cobertura.titulos_sitemap(f)  # P-21.11: solo en español si las enfocadas son de solo español
     terminos = sorted({c for c in [*map(_clave, crudos), *map(_forma_torre, crudos)] if len(c) >= 3},
                       key=len, reverse=True)
     if not terminos:

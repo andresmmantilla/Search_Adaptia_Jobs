@@ -6,6 +6,7 @@ import {
   MapPin,
   MessageCircle,
   Pencil,
+  Search,
 } from "lucide-react";
 import { api } from "../api";
 import type {
@@ -34,6 +35,7 @@ export function ClienteDetalle({
   onEditar,
   descargando,
   buscarAhora,
+  onBuscarPerfil,
 }: {
   cliente: ResumenCliente;
   cfg: Configuracion;
@@ -50,6 +52,8 @@ export function ClienteDetalle({
   descargando: boolean;
   // Contrato v49: «Buscar ahora» para este cliente (no aparece sin la llave de GitHub).
   buscarAhora?: React.ReactNode;
+  // P-21.11: «Buscar solo para este perfil» (solo si hay «Buscar ahora»).
+  onBuscarPerfil?: (perfilId: string, cargo: string) => void;
 }) {
   const [ocupado, setOcupado] = useState("");
   // Contrato v29: sus «por confirmar» se piden al servidor, con su total real.
@@ -189,16 +193,29 @@ export function ClienteDetalle({
             <h3>Sus perfiles</h3>
             <ul className="detalle-lista">
               {c.perfiles.map((p, i) => (
-                <li key={i}>
-                  {p.cargo} · meta de {p.meta} al día
-                  {p.sinCiudad && (
-                    <>
-                      {" "}
-                      <span className="falta-ciudad">
-                        <MapPin size={13} aria-hidden="true" />
-                        Falta la ciudad
-                      </span>
-                    </>
+                <li key={p.id || i} className="perfil-fila">
+                  <span>
+                    {p.cargo} · meta de {p.meta} al día
+                    {p.sinCiudad && (
+                      <>
+                        {" "}
+                        <span className="falta-ciudad">
+                          <MapPin size={13} aria-hidden="true" />
+                          Falta la ciudad
+                        </span>
+                      </>
+                    )}
+                  </span>
+                  {buscarAhora && onBuscarPerfil && (
+                    <button
+                      type="button"
+                      className="text-button"
+                      aria-label={`Buscar solo para este perfil: ${p.cargo}`}
+                      onClick={() => onBuscarPerfil(p.id, p.cargo)}
+                    >
+                      <Search size={14} aria-hidden="true" />
+                      Buscar solo para este perfil
+                    </button>
                   )}
                 </li>
               ))}

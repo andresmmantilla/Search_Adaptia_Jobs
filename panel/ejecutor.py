@@ -922,6 +922,18 @@ def registrar(repo, version, fecha, reporte=None, reglas_info=None, vacantes=Non
                 "explicacion": [*pruebas, evidencia or {"regla": "similitud textual"}, funciones, *extra],
                 "filtros": p.model_dump(mode="json"), "cargo_configuracion": c}
     comunidad, de_reales = [], set()
+    # P-21.11: en toda pasada enfocada de «Buscar ahora» (faltantes, cliente, «Para todos», un perfil), lo nuevo del lote
+    # tampoco pasa la meta de cada persona enfocada (la de Completar: mínimo 5), contando las pasadas anteriores de hoy.
+    hoy_de = {} if enfocar is None else {pid: set(v) for pid, v in (ya_hoy or {}).items()}
+
+    def lleno(p, vacante_id):
+        if enfocar is None:
+            return False
+        suyas = hoy_de.setdefault(str(p.id), set())
+        if vacante_id in suyas:
+            return False  # ya era suya hoy: se vuelve a registrar como siempre
+        tope = MINIMO_POR_PERFIL if ya_hoy is None else max(MINIMO_POR_PERFIL, int(p.meta_diaria or 0))
+        return len(suyas) >= tope
     for row in seleccionadas:
         if not row["role_id"].startswith("cargo:"):
             continue
@@ -953,9 +965,13 @@ def registrar(repo, version, fecha, reporte=None, reglas_info=None, vacantes=Non
                 if de_comunidad(p):  # después de los clientes reales (abajo)
                     comunidad.append((row, p, cid, match["pruebas"]))
                     continue
+                if lleno(p, row["vacante_id"]):
+                    continue
                 estrictas[p.id] = estrictas.get(p.id, 0) + 1
                 filas.append(fila(row, p, cid, match["pruebas"]))
                 de_reales.add(row["vacante_id"])
+                if enfocar is not None:
+                    hoy_de.setdefault(str(p.id), set()).add(row["vacante_id"])
             elif cid == cargo_id and row["snapshot"].get("_ampliacion") in AMPLIACIONES:
                 ampliables.append((row, p, cargo_id))
     # Contrato v43 (decisión de Oscar): Comunidad hasta su meta, primero con lo que no recibió ningún cliente real.

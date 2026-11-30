@@ -1,6 +1,6 @@
 // La sección Resumen: el aviso si la búsqueda falló, las tarjetas y el detalle del cliente
 // elegido, con su «Buscar ahora».
-import React from "react";
+import React, { useState } from "react";
 import type {
   Borrador,
   Cliente,
@@ -71,6 +71,12 @@ export function Resumen({
   pendienteDeAplicar: boolean;
   aplicarPendientes: () => Promise<boolean>;
 }) {
+  // P-21.11: «Buscar solo para este perfil» desde el detalle del cliente abre el diálogo de su «Buscar ahora».
+  const [perfilPedido, setPerfilPedido] = useState<{
+    id: string;
+    nombre: string;
+    n: number;
+  } | null>(null);
   return (
     <>
       <AvisoUltimaBusqueda ultima={runs?.[0]} soloFallo />
@@ -127,9 +133,17 @@ export function Resumen({
                 go("Por confirmar");
               }}
               onCsv={() => descargarBase(c.id)}
+              onBuscarPerfil={(id, cargo) =>
+                setPerfilPedido((v) => ({
+                  id,
+                  nombre: `${c.nombre} · ${cargo}`,
+                  n: (v?.n || 0) + 1,
+                }))
+              }
               buscarAhora={
                 <BuscarAhora
                   cliente={{ id: c.id, nombre: c.nombre }}
+                  pedirPerfil={perfilPedido}
                   sinAplicar={pendienteDeAplicar}
                   onAplicar={aplicarPendientes}
                   revision={estado?.publicada?.revision}

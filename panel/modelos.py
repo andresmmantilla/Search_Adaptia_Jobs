@@ -533,8 +533,12 @@ class Publicar(Modelo):
 
 
 class PedirBusqueda(Modelo):
-    """Contrato v49: «Buscar ahora» del Resumen (sin cliente) o del detalle de un cliente."""
+    """Contrato v49: «Buscar ahora» del Resumen (sin cliente) o del detalle de un cliente. P-21.11: o una de las tres
+    opciones explícitas: `opcion` «todos» o «bajos», o `perfil_id` («Para un perfil» y el botón del perfil). Sin nada,
+    el servidor decide como antes (v45)."""
     cliente_id: UUID | None = None
+    perfil_id: UUID | None = None
+    opcion: Literal["todos", "bajos"] | None = None
 
 
 class EnVivo(Modelo):
