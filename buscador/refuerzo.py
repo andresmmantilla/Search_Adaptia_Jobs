@@ -259,14 +259,15 @@ def rescate_posts(vacantes, entregadas, hoy, cfg_entrega, mapa, buscar_posts, in
     lo asigna después con su regla de siempre (cargo, lugar, idioma, contacto). Quién hace gastar sigue siendo el
     umbral del rescate."""
     from buscador import contrato, entrega
-    from panel.afinidad import RESCATE_BAJO, tope_posts
+    from panel.afinidad import tope_posts, umbral_rescate
     elegidas, _ = entrega.elegir(vacantes, entregadas, hoy, cfg_entrega, iniciales=iniciales)
     deficit = entrega.deficit_por_perfil(elegidas, cfg_entrega["roles"], hoy)
     if not deficit:
         return vacantes, {"perfiles_con_deficit": 0, "omitida": "todos los perfiles llegan al mínimo"}, []
     por_id = {f["id"]: f for f in mapa}
     sin_local = sin_fuente_local(cfg_entrega["roles"], deficit)
-    en_cero = {pid for pid, n in deficit.items() if n >= RESCATE_BAJO}  # hoy no tiene ninguna
+    umbrales = {p["id"]: umbral_rescate(p) for rol in cfg_entrega["roles"] for p in rol.get("_perfiles") or []}
+    en_cero = {pid for pid, n in deficit.items() if n >= umbrales.get(pid, n + 1)}  # hoy no tiene ninguna
     pedidos = sorted([((p["id"] not in en_cero, p["id"] not in sin_local, -deficit[p["id"]]), rol, p)
                       for rol in cfg_entrega["roles"] for p in rol.get("_perfiles") or [] if p["id"] in deficit],
                      key=lambda x: x[0])

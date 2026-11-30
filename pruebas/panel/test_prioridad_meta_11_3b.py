@@ -34,8 +34,8 @@ def test_el_umbral_es_la_meta_si_es_menor_que_el_aviso():
     assert afinidad.umbral_aviso({"meta_diaria": 17}) == afinidad.AVISO_BAJO == 10
     assert afinidad.umbral_aviso({"meta_diaria": None}) == afinidad.umbral_aviso({}) == afinidad.AVISO_BAJO
     assert afinidad.umbral_aviso({"meta_diaria": "x"}) == afinidad.AVISO_BAJO
-    # Opción A (Oscar, 29 nov): la Comunidad usa siempre el umbral del rescate (5), tenga la meta que tenga.
-    assert afinidad.umbral_aviso({"meta_diaria": 10}, comunidad=True) == afinidad.RESCATE_BAJO == 5
+    # Opción A (Oscar, 29 nov): la Comunidad usa 5 (`comunidad_bajo`, antes la cifra del rescate), tenga la meta que tenga.
+    assert afinidad.umbral_aviso({"meta_diaria": 10}, comunidad=True) == afinidad.COMUNIDAD_BAJO == 5
     assert afinidad.umbral_aviso({"meta_diaria": 3}, comunidad=True) == 3  # min(meta, 5): con meta 3 cumple con 3
 
 
@@ -185,8 +185,10 @@ def presencial(cfg_un_perfil):
     return cfg_un_perfil
 
 
-def test_con_6_de_10_ni_ampliadas_ni_posts_ni_apify(presencial):
-    """Ir «corta» con 6 de 10 solo adelanta su turno: ampliadas, posts y Apify siguen bajo 5 (como antes)."""
+def test_con_6_de_10_ni_ampliadas_ni_posts_ni_apify(presencial, monkeypatch):
+    """Ir «corta» con 6 de 10 solo adelanta su turno: ampliadas, posts y Apify siguen bajo 5 (como antes). Con el
+    rescate en 5 (P-20.5 lo sube a 10 en el archivo: ver test_rescate_10_20_5.py); las ampliadas, siempre en 5."""
+    monkeypatch.setattr(afinidad, "RESCATE_BAJO", 5)
     remotas = [(10 + n, ("Remote - Colombia", True)) for n in range(8)]
 
     def ampliadas(en_su_ciudad):

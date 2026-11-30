@@ -249,14 +249,16 @@ def completar_cupo_por_empresa(elegidas, candidatas, cuantas):
 def deficit_por_perfil(elegidas, roles, hoy, umbral=None):
     """{perfil_id: cuántas le faltan para el umbral del rescate} con lo elegido (estricto o ampliado). Uso interno:
     nunca se escribe en reportes públicos; ahí solo van conteos por cargo. P-11.3: decide el rescate (refuerzo, Apify y
-    posts), así que usa `cobertura.rescate_bajo` de datos/config.yaml, no la cifra de los avisos. `umbral(perfil)`
-    (P-20.2, opcional) cambia la cifra por persona: p. ej. hasta dónde la completan los posts."""
-    from panel.afinidad import RESCATE_BAJO, evaluar, evaluar_ampliada
+    posts), así que usa `cobertura.rescate_bajo` de datos/config.yaml (`umbral_rescate`: min(meta, esa cifra), nunca
+    menos de 5; P-20.5), no la cifra de los avisos. `umbral(perfil)` (P-20.2, opcional) cambia la cifra por persona:
+    p. ej. hasta dónde la completan los posts."""
+    from panel.afinidad import evaluar, evaluar_ampliada, umbral_rescate
+    umbral = umbral or umbral_rescate
     salida = {}
     for rol in roles:
         lista = elegidas.get(rol["id"], [])
         for p in rol.get("_perfiles") or []:
-            tope = umbral(p) if umbral else RESCATE_BAJO
+            tope = umbral(p)
             n = sum(1 for v, _ in lista if evaluar(v, p, hoy)["compatible"] or
                     (v.get("_ampliacion") and evaluar_ampliada(v, p, hoy, v["_ampliacion"])["compatible"]))
             if n < tope:
@@ -474,7 +476,7 @@ def elegir(vacantes, entregadas, hoy, cfg=None, iniciales=None, omitir_verificac
         }
         if panel:
             perfiles_rol = [p["id"] for p in rol.get("_perfiles") or []]
-            # P-11.3b: bajo el umbral del RESCATE (5), no del aviso (el panel cuenta bajo min(meta, 10) en su
+            # P-11.3b: bajo el umbral del RESCATE (`umbral_rescate`; P-20.5), no del aviso (el panel cuenta bajo min(meta, 10) en su
             # `perfiles_bajo_minimo`).
             # Antes se llamaba `perfiles_bajo_minimo`: quien lee reportes guardados acepta los dos (`bajo_rescate`).
             resumen[rol["id"]]["perfiles_bajo_rescate"] = sum(1 for pid in perfiles_rol if pid in deficit)
