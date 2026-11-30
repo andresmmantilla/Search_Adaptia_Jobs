@@ -60,7 +60,7 @@ def completar(vacantes, entregadas, hoy, cfg_entrega, cfg_refuerzo, mapa, recoge
         with medir(f"Refuerzo, ronda {numero}: evaluar faltantes"):
             _, evaluacion = entrega.elegir(vacantes, entregadas, hoy, cfg_entrega, iniciales=iniciales)
         # Contrato v11: también refuerza un cargo con cupo cubierto si alguno de sus perfiles no llega al umbral del
-        # rescate (`cobertura.rescate_bajo`; P-11.3).
+        # rescate (`afinidad.umbral_rescate`; P-11.3, P-20.5).
         faltantes = {rid: r["faltan"] or r.get("faltan_para_minimo", 0) for rid, r in evaluacion["roles"].items()
                      if r["faltan"] or r.get("perfiles_bajo_rescate")}
         if not faltantes:
@@ -107,7 +107,7 @@ def rescate_apify(vacantes, entregadas, hoy, cfg_entrega, mapa, buscar_apify, in
         return vacantes, {"perfiles_con_deficit": 0, "omitida": "todos los perfiles llegan al mínimo"}
     por_id = {f["id"]: f for f in mapa}
     sin_local = sin_fuente_local(cfg_entrega["roles"], deficit)
-    # 8.2: primero quien está bajo el umbral del rescate (`rescate_bajo`) sin fuente local; después el resto con déficit, el de más
+    # 8.2: primero quien está bajo el umbral del rescate (`umbral_rescate`) sin fuente local; después el resto con déficit, el de más
     # déficit primero.
     pedidos = sorted([((p["id"] not in sin_local, -deficit[p["id"]]), rol, p) for rol in cfg_entrega["roles"]
                       for p in rol.get("_perfiles") or [] if p["id"] in deficit], key=lambda x: x[0])
@@ -263,14 +263,15 @@ def rescate_posts(vacantes, entregadas, hoy, cfg_entrega, mapa, buscar_posts, in
     lo asigna después con su regla de siempre (cargo, lugar, idioma, contacto). Quién hace gastar sigue siendo el
     umbral del rescate."""
     from buscador import contrato, entrega
-    from panel.afinidad import RESCATE_BAJO, tope_posts
+    from panel.afinidad import tope_posts, umbrales_rescate
     elegidas, _ = entrega.elegir(vacantes, entregadas, hoy, cfg_entrega, iniciales=iniciales)
     deficit = entrega.deficit_por_perfil(elegidas, cfg_entrega["roles"], hoy)
     if not deficit:
         return vacantes, {"perfiles_con_deficit": 0, "omitida": "todos los perfiles llegan al mínimo"}, []
     por_id = {f["id"]: f for f in mapa}
     sin_local = sin_fuente_local(cfg_entrega["roles"], deficit)
-    en_cero = {pid for pid, n in deficit.items() if n >= RESCATE_BAJO}  # hoy no tiene ninguna
+    umbrales = umbrales_rescate(cfg_entrega["roles"])
+    en_cero = {pid for pid, n in deficit.items() if n >= umbrales.get(pid, n + 1)}  # hoy no tiene ninguna
     pedidos = sorted([((p["id"] not in en_cero, p["id"] not in sin_local, -deficit[p["id"]]), rol, p)
                       for rol in cfg_entrega["roles"] for p in rol.get("_perfiles") or [] if p["id"] in deficit],
                      key=lambda x: x[0])

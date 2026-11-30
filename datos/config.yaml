@@ -15,13 +15,16 @@ dias_maximos: 30
 # P-11.3 (decisión de Oscar, 28 nov): dos cifras por persona y día, independientes (cambiar una no mueve la otra).
 # - aviso_bajo: el operador ve a la persona como «va corta» si recibe menos que esto: cobertura por persona, tabla de
 #   huecos por país, aviso al guardar un perfil, «Cobertura limitada» y el conteo del resumen del panel. Es la meta.
-# - rescate_bajo: solo bajo esta cifra se gasta el rescate (refuerzo gratuito, Apify `rescate_busquedas` y
-#   `posts_rescate`). Al comprar Apify Starter (sección 8.2b) se sube a 10; antes, decidir si los posts asignados
-#   también completan hasta 10 (hoy solo hasta 5, como las ampliadas): si no, se pagarían posts que no se asignan.
+# - rescate_bajo: solo bajo min(su meta, esta cifra) —nunca menos de 5— se gasta el rescate (refuerzo gratuito, Apify
+#   `rescate_busquedas`, `posts_rescate` y el seguimiento de reclutadores). P-20.5 (Oscar, 30 nov): 5 → 10, con el
+#   ritmo de Starter (`apify.ritmo_diario_usd` 0,61); los posts ya completan hasta 10 (`posts_hasta`, P-20.2).
+# - comunidad_bajo: la Comunidad deja de «ir corta» para las prioridades con min(su meta, esta cifra) (opción A de la
+#   11.3b). Antes era `rescate_bajo`; es aparte para que subir el rescate no la ponga a competir con los clientes.
 # El mínimo de la selección (ampliadas hasta 5, decisión de la 7.A) no se cambia aquí.
 cobertura:
   aviso_bajo: 10
-  rescate_bajo: 5
+  rescate_bajo: 10
+  comunidad_bajo: 5
   posts_hasta: 10          # P-20.2: los posts completan a cada persona hasta min(su meta, 10) (antes 5; Comunidad, 5)
   posts_sin_confirmar: 4   # P-20.2: posts con país o modalidad perdonados por persona al día (antes 2)
 
@@ -74,7 +77,7 @@ linkedin_ritmo:
   devolver_desde: 20
 
 # Apify (P-16.2, idea de Oscar del 28 nov): el crédito va entero a POSTS de LinkedIn («estamos contratando…», el
-# mercado oculto) para los perfiles bajo `cobertura.rescate_bajo`, primero quien hoy va en 0. Las fichas formales de
+# mercado oculto) para los perfiles bajo min(meta, `cobertura.rescate_bajo`), primero quien hoy va en 0. Las fichas formales de
 # LinkedIn ya las trae gratis la búsqueda pública (el 28 nov, 147 de 154 del rescate formal ya se habían recibido).
 # Sin cookies ni sesión personal. Las reservas conservadoras se guardan (Supabase, SQL 023, y su espejo
 # trabajo/apify_presupuesto.json) antes de cada ejecución. Cifras:

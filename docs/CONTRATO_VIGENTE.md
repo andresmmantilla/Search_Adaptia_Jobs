@@ -6,7 +6,7 @@ no el país donde vive: si pide español, solo en español aunque viva en un pa�
 le llegan en inglés aunque viva en un país hispanohablante, en Brasil o en cualquier otro. El origen LATAM/España es
 histórico. Los idiomas de aviso aceptados siguen siendo solo español e inglés.
 
-Fuente principal de las reglas del proyecto (estado al 29 nov 2026, hasta v52 y las decisiones del 27 al 29 nov). Cada regla dice cómo es **hoy**; entre
+Fuente principal de las reglas del proyecto (estado al 30 nov 2026, hasta v52 y las decisiones del 27 al 30 nov). Cada regla dice cómo es **hoy**; entre
 paréntesis va el contrato de donde sale, por si hace falta el detalle. Si una versión posterior corrigió a otra, aquí
 solo queda la posterior. Los `docs/CONTRATO_DATOS_vNN.md` son históricos: se conservan porque el código y las pruebas
 los citan, pero no se editan ni se crean nuevos.
@@ -18,11 +18,13 @@ PR que el código, y se actualiza la fecha de arriba. Un campo nuevo se escribe 
 perfil · *techo* = máximo de vacantes nuevas del día · *lote* = las vacantes elegidas del día · *bodega* = todo lo
 guardado de los últimos 30 días · *va corto* = está bajo su umbral de aviso · *umbral de aviso* = `cobertura.aviso_bajo` de
 `datos/config.yaml` (**10**, la meta) o la meta del perfil si es menor (min(meta, 10), `afinidad.umbral_aviso`; P-11.3b);
-para la **Comunidad**, min(su meta, umbral del rescate `cobertura.rescate_bajo`, **5**; opción A de Oscar, 29 nov):
+para la **Comunidad**, min(su meta, `cobertura.comunidad_bajo`, **5**; opción A de Oscar, 29 nov; hasta la P-20.5 era la cifra del rescate):
 bajo él el operador ve avisos de cobertura y la persona va primero en las prioridades (orden de comprobación de
 enlaces y de relectura, doble turno y lugares primero, «Por confirmar») · *umbral del rescate pagado* =
-`cobertura.rescate_bajo` (**5**): solo bajo él se gastan el refuerzo por perfil, Apify y los posts (las dos cifras son
-independientes; P-11.3, decisión de Oscar del 28 nov) · *mínimo de 5* = el de la selección (ampliadas, Comunidad,
+min(meta, `cobertura.rescate_bajo`), nunca menos de 5 (`afinidad.umbral_rescate`; **10** desde el 30 nov, P-20.5,
+decisión de Oscar con el ritmo de Starter; antes 5): solo bajo él se gastan el refuerzo por perfil, Apify, los posts y
+el seguimiento de reclutadores; quien recibe 5–9 sin llegar a su meta también entra; la Comunidad sigue en 5 (las cifras son independientes;
+P-11.3, decisión de Oscar del 28 nov) · *mínimo de 5* = el de la selección (ampliadas, Comunidad,
 posts asignados, reparto del lote), fijo en el código · *rescate* = completar con vacantes de
 la bodega · *ampliación* = último recurso que relaja algo · *exacto / similar / cercano* = qué tan parecido es el
 título al cargo · *Comunidad* = el cliente que es el grupo de WhatsApp.
@@ -252,7 +254,7 @@ título al cargo · *Comunidad* = el cliente que es el grupo de WhatsApp.
   si solo acepta español; una búsqueda compartida cuenta para todas; sus lugares principales y los de quien va corto
   van primero (v37, v40, v49). «Va corta» aquí = en la última búsqueda recibió menos que min(su meta, 10) (la Comunidad, menos que min(su meta, 5))
   (`ejecutor.perfiles_cortos`; antes, menos de 5): una persona con 6 de 10 tiene el mismo doble turno que una con 3
-  (P-11.3b). Solo cambia el orden: ampliadas, posts, Apify y refuerzo siguen bajo 5. Una búsqueda repetida pide solo lo nuevo desde la vez anterior, salvo que esa vez no
+  (P-11.3b). Solo cambia el orden: las ampliadas siguen hasta 5; posts, Apify y refuerzo van bajo el umbral del rescate (min(meta, 10), P-20.5). Una búsqueda repetida pide solo lo nuevo desde la vez anterior, salvo que esa vez no
   dejara nada útil: entonces pide los 30 días; una combinación con 3 búsquedas seguidas sin nada útil pasa al final de
   los turnos de su persona hasta que vuelva a traer algo (`estado["rendimiento"]`) (v40). Los lugares salen de todas las filas del perfil y de las regiones de
   `datos/regiones_busqueda.yaml`; «remoto LATAM» solo para quien vive en LATAM (v40).
@@ -430,7 +432,7 @@ puede comprobar (v50). Presupuestos en `datos/config.yaml`.
   tope de posts por corrida (300): se piden los que caben en lo reservado del día (≈ USD 0,002 por post + 0,01 por
   corrida: 75 al día con la cuenta gratis, **300** con Starter), sin tocar la cifra al cambiar de plan;
   `posts_consultas` = consultas por cargo por corrida (12; cada una trae hasta posts ÷ consultas). Solo para perfiles bajo el
-  umbral del rescate pagado (`cobertura.rescate_bajo`, hoy 5; sube a 10 al comprar Starter): **primero quien hoy va
+  umbral del rescate pagado (min(meta, `cobertura.rescate_bajo`), nunca menos de 5; **10** desde el 30 nov, P-20.5): **primero quien hoy va
   en 0**, después quien vive (o acepta oficina) en un país sin fuente local (la regla de la 8.1; Indeed cuenta como
   local), después el de más déficit. Una clave rechazada detiene la fuente y avisa. **Si Apify dice que el plan no
   tiene crédito** (HTTP 402 o sus tipos de error de uso agotado; no `limit-reached`, que es genérico) es un **aviso, no
@@ -765,7 +767,7 @@ puede comprobar (v50). Presupuestos en `datos/config.yaml`.
   cuenta como logrado con al menos el umbral de aviso (`cobertura.aviso_bajo`, **10**; antes 5): «cubierto», «Días
   con 10», «3 o más días seguidos…», la causa y «Cobertura limitada» usan esa cifra (P-11.3). **Con la meta del perfil
   si es menor** (min(meta, 10), P-11.3b): quien tiene meta propia baja sale «cubierto» al cumplirla. La Comunidad
-  usa min(su meta, 5) (`cobertura.rescate_bajo`; opción A de Oscar, 29 nov), aquí y en todas las prioridades (doble turno,
+  usa min(su meta, 5) (`cobertura.comunidad_bajo`; opción A de Oscar, 29 nov; no sube con el rescate, P-20.5), aquí y en todas las prioridades (doble turno,
   orden de comprobación, cola por necesidad, «Por confirmar»): recibe lo que sobra y no compite con los clientes que
   van cortos; cada fila trae su `umbral` y el panel muestra «hoy / su umbral». El conteo `perfiles_bajo_minimo` del
   resumen del panel también. El del reporte de la Bodega (`entrega.roles`, público solo como total) se llama
