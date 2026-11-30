@@ -205,7 +205,8 @@ def buscar(cliente, mapa, paises_activos, estado, presupuesto, hoy=None, max_fic
     barrido = {"paises": 0, "paginas": 0, "avisos": 0, "del_cargo": 0, "fallidas": 0}
     tope_barrido = presupuesto // 3 if barrido_paginas > 0 else 0
     familia_de = es_del_cargo.familia_de  # el aviso entra a las fichas como si lo hubiera traído su cargo
-    for codigo in paises_remotos(mapa, nombres) if tope_barrido else []:
+    # P-21.22: en la pasada enfocada, primero el país de la persona más grave.
+    for codigo in cobertura.por_gravedad(paises_remotos(mapa, nombres)) if tope_barrido else []:
         if barrido["paginas"] >= tope_barrido or seguidas >= 4 or \
                 (limite_segundos is not None and reloj() - inicio >= limite_segundos):
             break

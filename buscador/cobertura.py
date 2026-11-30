@@ -54,10 +54,45 @@ CEROS_PARA_BAJAR = 3
 BUSQUEDAS = Counter()  # (fuente, familia, lugar) → páginas buscadas en esta búsqueda (contrato v40)  # búsquedas seguidas sin nada útil para que una combinación pase al final de su persona
 
 
+POSTS = {}  # P-21.22: perfil → {consultas, usd} de posts que fueron por esa persona en esta búsqueda
+
+
 def configurar_personas(personas=None):
     global _PERSONAS
     _PERSONAS = [dict(p, lugares=set(p["lugares"])) for p in (personas or []) if p.get("peso", 0) > 0]
     BUSQUEDAS.clear()
+    POSTS.clear()
+
+
+def prioridades():
+    """P-21.22: {perfil: prioridad} de las personas enfocadas con gravedad (`panel.gravedad`); {} fuera de ese modo."""
+    if not _FALTANTES:
+        return {}
+    return {p["perfil"]: p["prioridad"] for p in _PERSONAS if "prioridad" in p}
+
+
+def por_gravedad(claves, pais=lambda k: k):
+    """P-21.22: los barridos por país (P-21.21) en la pasada enfocada van primero donde vive o busca la persona más
+    grave (sus lugares «CO» o «REMOTO_CO»). Orden estable; fuera de ese modo o sin gravedad, igual."""
+    prio = [(p["prioridad"], p["lugares"]) for p in _PERSONAS if "prioridad" in p] if _FALTANTES else []
+    if not prio:
+        return list(claves)
+
+    def clave(k):
+        codigo = pais(k)
+        return -max((pr for pr, lugares in prio if codigo in lugares or "REMOTO_" + str(codigo) in lugares), default=-1)
+    return sorted(claves, key=clave)
+
+
+def anotar_posts(perfil, consultas, usd=0.0):
+    """P-21.22: consultas de posts elegidas por esa persona y su parte estimada del crédito de Apify."""
+    actual = POSTS.setdefault(str(perfil), {"consultas": 0, "usd": 0.0})
+    actual["consultas"] += int(consultas)
+    actual["usd"] = round(actual["usd"] + float(usd or 0), 6)
+
+
+def posts_por_persona():
+    return {k: dict(v) for k, v in POSTS.items()}
 
 
 def familias_solo_espanol():
@@ -400,9 +435,20 @@ def _por_personas(combinaciones, estado, hoy, prioritarias):
             if j in pase:
                 pase[j] += 1 / _PERSONAS[j]["peso"]
     if _FALTANTES:  # contrato v47: solo lo de quienes faltan; P-21.10: con más vueltas (`VUELTAS_FALTANTES`)
-        return salida * VUELTAS_FALTANTES
+        return _con_vueltas(salida, sirve)
     resto = [c for c in combinaciones if id(c) not in tomadas]
     return salida + (_repartir_familias(resto, estado, hoy, prioritarias) if resto else [])
+
+
+def _con_vueltas(salida, sirve):
+    """P-21.10: cada combinación de quienes faltan vuelve hasta `VUELTAS_FALTANTES` veces. P-21.22: cuántas, según la
+    persona más grave a la que sirve (`vueltas` de su gravedad: 3 en 0, 1 en su umbral); sin gravedad, todas. Cada
+    vuelta conserva el orden de turnos (la más grave primero), así quien ya tiene algunas busca después y menos, pero
+    nunca queda fuera de la primera vuelta."""
+    def vueltas(c):
+        return max((_PERSONAS[j].get("vueltas", VUELTAS_FALTANTES) for j in sirve[id(c)]), default=VUELTAS_FALTANTES)
+    cuantas = {id(c): min(VUELTAS_FALTANTES, max(1, vueltas(c))) for c in salida}
+    return [c for k in range(VUELTAS_FALTANTES) for c in salida if cuantas[id(c)] > k]
 
 
 def repartir(combinaciones, estado, hoy, prioritarias=()):
