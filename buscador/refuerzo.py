@@ -166,18 +166,31 @@ def consultas_de_perfil(familia, perfil, hoy):
     se prueban todos). En inglés, quien acepta remoto busca con una forma de decirlo («remote», «work from home») que
     rota por día y por consulta, sin sumar consultas, y quien acepta además oficina, también sin modalidad. En español
     la consulta no lleva la modalidad (`publicaciones_apify.REMOTO_POST` no tiene formas): con ella traía la sexta
-    parte de los posts, y la modalidad se lee después en el texto. Solo cargo, idioma y modalidad: nunca su país, su
-    ciudad ni nada suyo."""
+    parte de los posts, y la modalidad se lee después en el texto. P-21.8: en español, quien vive en LATAM y acepta
+    remoto lleva «latam» en sus dos términos fijos (`consulta_oficio_latam`). Solo cargo, idioma, modalidad y la
+    región LATAM (como `consultas_region`): nunca su país, su ciudad ni nada suyo."""
     idiomas = [i for i in ("es", "en") if i in (perfil.get("idiomas") or ("es", "en"))]
     modalidades = set(perfil.get("modalidades") or ())
     con_remoto = "remoto" in modalidades
     sin_modalidad = not modalidades or bool(modalidades - {"remoto"})  # acepta oficina (o no lo dice)
     modos = [True] * con_remoto + [False] * sin_modalidad
+    latam = con_remoto and perfil.get("vive_en") in set(
+        (paises.regiones_busqueda().get("latam") or {}).get("miembros") or ())
     por_idioma = []
     for idioma in idiomas:
         terminos = terminos_post(familia, idioma)
         fijos = 2 if idioma == "es" else 1
-        elegidos = terminos[:fijos] + cobertura.rotar(terminos[fijos:], hoy, 1)
+        rotado = cobertura.rotar(terminos[fijos:], hoy, 1)
+        if idioma == "es" and latam:
+            # P-21.8: quien vive en LATAM y acepta remoto busca sus dos términos fijos con «latam» (oficio + región)
+            # en lugar de sin modalidad; el que rota sigue sin modalidad. Si acepta además oficina, el segundo término
+            # va sin modalidad en lugar de con «latam». Mismo número de consultas que antes.
+            con_region = terminos[:1] if sin_modalidad else terminos[:fijos]
+            sueltos = terminos[1:fijos] * sin_modalidad + rotado
+            por_idioma.append([publicaciones_apify.consulta_oficio_latam(t) for t in con_region] +
+                              [publicaciones_apify.consulta_post(t, idioma) for t in sueltos])
+            continue
+        elegidos = terminos[:fijos] + rotado
         formas = publicaciones_apify.REMOTO_POST.get(idioma, ())
         modos_idioma = modos if formas else [False]
         por_idioma.append([publicaciones_apify.consulta_post(

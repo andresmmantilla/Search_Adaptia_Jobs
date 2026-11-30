@@ -1086,13 +1086,27 @@ def paises_por_nombre_entero(texto):
     return {m["pais_de"][h.group(1)] for h in m["patron_paises"].finditer(texto)}
 
 
-def paises_en_texto(texto):
+# P-21.8: regiones de la tabla mundial que también son palabras comunes del español o del inglés («como» → Como,
+# Italia; «marcas» → Marcas; «montaña» → Montana; «mayo», «laguna», «guarda», «sale»…) o nombres de persona
+# («Victoria», «Georgia», «Kent»). Medido en 521 posts sin país de LATAM: «como» salía en 123 (24 %) y los dejaba
+# «en otro país», incluso tapando «en Latam». En el texto de un post no cuentan como lugar (si el post nombra también
+# el país, «Como, Italia», el país ya cuenta por su nombre). En una ubicación o en una frase de residencia de una ficha
+# («must be based in Montana») siguen contando: ahí el contexto ya dice que es un lugar.
+AMBIGUOS_TEXTO_LIBRE = frozenset({
+    "como", "marcas", "latina", "montana", "palermo", "reading", "kent", "georgia", "mayo", "guarda", "jura",
+    "laguna", "alba", "abra", "sale", "victoria", "aurora", "isabela", "antique", "bury", "clare", "la union"})
+
+
+def paises_en_texto(texto, libre=False):
     """ISO2 de los países (de cualquier parte) que nombra un texto normalizado. La frase más larga gana («New Mexico»
-    es EE. UU., no México)."""
+    es EE. UU., no México). `libre` (P-21.8): el texto es el de un post, no una ubicación: las palabras comunes que
+    también son regiones (`AMBIGUOS_TEXTO_LIBRE`) no cuentan."""
     m = mundo()
     if not texto or m["patron"] is None:
         return set()
-    return {c for hallado in m["patron"].finditer(texto) for c in m["por_nombre"][hallado.group(1)]}
+    # Una palabra ambigua nunca suma un país que el texto no nombre ya por otra vía («Como, Italia» ya dice Italia).
+    return {c for h in m["patron"].finditer(texto) if not (libre and h.group(1) in AMBIGUOS_TEXTO_LIBRE)
+            for c in m["por_nombre"][h.group(1)]}
 
 
 # Contrato v38: siglas de provincias de Canadá y estados de Australia tras la ciudad («Toronto, ON», «Sydney NSW»).

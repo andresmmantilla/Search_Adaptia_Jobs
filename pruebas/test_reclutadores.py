@@ -51,6 +51,8 @@ def _sirve(post):
     ("https://www.linkedin.com/in/autor-ficticio-001?miniProfileUrn=abc", (PERSONA, "persona")),
     ("https://es.linkedin.com/in/autor-ficticio-001/", (PERSONA, "persona")),
     ("http://linkedin.com/company/empresa-ficticia-sa", (EMPRESA, "empresa")),
+    ("https://www.linkedin.com/company/empresa-ficticia-sa/posts", (EMPRESA, "empresa")),  # P-21.8: así la trae el actor
+    ("https://www.linkedin.com/in/autor-ficticio-001/posts", ("", "")),
     ("https://www.linkedin.com/in/ACoAAFicticio123/", ("https://www.linkedin.com/in/ACoAAFicticio123/", "persona")),
     ("https://www.linkedin.com/school/universidad-ficticia/", ("", "")),
     ("https://www.linkedin.com/in/autor-ficticio-001/details/experience/", ("", "")),
