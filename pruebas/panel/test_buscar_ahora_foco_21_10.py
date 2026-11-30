@@ -78,14 +78,14 @@ def test_rescate_y_posts_gastan_solo_en_los_enfocados():
         cobertura.configurar_faltantes()
 
 
-def _dos_iguales(cfg):
-    cfg["perfiles"][1].update(cfg["perfiles"][0], id=cfg["perfiles"][1]["id"], cliente_id=cfg["perfiles"][1]["cliente_id"],
+def _dos_iguales(c):
+    c["perfiles"][1].update(c["perfiles"][0], id=c["perfiles"][1]["id"], cliente_id=c["perfiles"][1]["cliente_id"],
                               activo=True)
-    return cfg["perfiles"][0], cfg["perfiles"][1]
+    return c["perfiles"][0], c["perfiles"][1]
 
 
-def _registrar_enfocado(repo, cfg, bodega_, enfocar, nuevas=None):
-    return ejecutor.registrar(repo, {"revision": 1, "configuracion": cfg}, hoy(), vacantes=bodega_, cache_enlaces={},
+def _registrar_enfocado(repo, c, bodega_, enfocar, nuevas=None):
+    return ejecutor.registrar(repo, {"revision": 1, "configuracion": c}, hoy(), vacantes=bodega_, cache_enlaces={},
                               enfocar=enfocar, nuevas=nuevas)
 
 
