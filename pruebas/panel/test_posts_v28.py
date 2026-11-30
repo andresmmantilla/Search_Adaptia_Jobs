@@ -105,7 +105,10 @@ def test_whatsapp_avisa_la_ubicacion_del_post():
     assert "ubicación deducida" in borradores._linea(1, dict(v, post_ubicacion="deducida"))
 
 
-def test_registrar_da_posts_sin_confirmar_solo_hasta_su_tope_y_marcados(cfg):
+@pytest.mark.parametrize("segunda_pasada", [False, True])
+def test_registrar_da_posts_sin_confirmar_solo_hasta_su_tope_y_marcados(cfg, segunda_pasada):
+    """P-21.5: el tope de «sin confirmar» es del día: en una segunda pasada (cada hora, «Buscar ahora») cuentan los
+    que ya recibió hoy (sin el techo, antes cada pasada podía dar 4 más)."""
     p = cfg["perfiles"][0]
     p["modalidades"] = ["remoto"]
     with ejecutor.activar({"configuracion": cfg}, hoy()):
@@ -122,9 +125,13 @@ def test_registrar_da_posts_sin_confirmar_solo_hasta_su_tope_y_marcados(cfg):
             posts.append(post)
     filas_catalogo = [catalogo.fila(x, x["vista_en"]) for x in posts]
     asignaciones = []
+    de_hoy = {x["id"] for x in posts[:4]} if segunda_pasada else set()
 
     class Repo:
         ejecucion = None
+
+        def asignadas_de(self, _ejecucion):
+            return {p["id"]: set(de_hoy)}
 
         @como_postgrest
         def pedir(self, metodo, ruta, **op):
@@ -141,8 +148,13 @@ def test_registrar_da_posts_sin_confirmar_solo_hasta_su_tope_y_marcados(cfg):
                 return filas_catalogo
             if ruta == "panel_asignaciones" and metodo == "POST":
                 asignaciones.extend(op["json"])
+            if ruta == "panel_asignaciones" and metodo == "GET":
+                return [{"perfil_id": p["id"], "vacante_id": v} for v in de_hoy]
             return []
     ejecutor.registrar(Repo(), {"revision": 1, "configuracion": cfg}, hoy())
     mias = [a for a in asignaciones if a["perfil_id"] == p["id"]]
+    if segunda_pasada:
+        assert mias == []  # ya recibió hoy sus 4 «sin confirmar»
+        return
     assert len(mias) == afinidad.TOPE_POSTS_SIN_CONFIRMAR == 4  # P-20.2: tope diario de «sin confirmar» (antes 2), aunque vaya corta
     assert all({"post_ubicacion": "sin_confirmar", "pista": ""} in a["explicacion"] for a in mias)
