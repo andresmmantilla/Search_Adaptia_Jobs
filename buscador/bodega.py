@@ -364,7 +364,8 @@ def recoger(cfg, estado, hoy, trabajo, solo_mapa=None, control_apify=None, previ
                                limite_segundos=limite, prioritarias=prioritarias)
 
     def f_sitemap(nombre):
-        # Contrato v44: portales en español con sitemap de ofertas y JobPosting (Hireline, Magneto).
+        # Contrato v44: portales en español con sitemap de ofertas y JobPosting (Hireline, Magneto; P-21.22: Trabajando y
+        # Tecoloco).
         def f():
             fichas = p.get(sitemaps_empleo.SITIOS[nombre]["presupuesto"], 0)
             if not fichas:
@@ -576,7 +577,8 @@ def limpiar(previas, crudas, hoy, dias_maximos, enlaces_ats, empresas_leidas, co
 
 PRUEBA = {"minutos_por_fuente": 3, "linkedin_busquedas": 6, "linkedin_fichas": 8, "indeed_busquedas": 2,
           "apify_busquedas": 2, "remotos_paginas": 8, "empresas_por_probar": 5,
-          "getonbrd_busquedas": 3, "getonbrd_paginas": 4, "hireline_fichas": 4, "magneto_fichas": 4, "torre_fichas": 4, "jobgether_fichas": 4, "jobint_busquedas": 6,
+          "getonbrd_busquedas": 3, "getonbrd_paginas": 4, "hireline_fichas": 4, "magneto_fichas": 4,
+          "trabajando_fichas": 4, "tecoloco_fichas": 4, "torre_fichas": 4, "jobgether_fichas": 4, "jobint_busquedas": 6,
           "infojobs_busquedas": 2, "tecnoempleo_busquedas": 2, "tecnoempleo_fichas": 4,
           "infojobs_api_busquedas": 2, "infojobs_api_fichas": 4}
 
