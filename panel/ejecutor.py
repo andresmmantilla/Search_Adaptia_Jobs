@@ -391,6 +391,19 @@ def faltan_hoy(repo, version, fecha, ejecuciones=None):
     return salida
 
 
+def bajo_meta_hoy(repo=None, fecha=None):
+    """P-21.15: cuántos perfiles siguen hoy bajo su meta (`faltan_hoy`), para que la segunda pasada enfocada no corra
+    si nadie lo está. None si no se sabe: no hay versión operativa o hoy aún no hay lote (entonces la Bodega busca como
+    siempre). Solo lee Supabase; no cambia nada."""
+    fecha = fecha or hoy()
+    repo = repo or RepositorioSupabase()
+    version = repo.operativa(fecha)
+    if not version:
+        return None
+    faltan = faltan_hoy(repo, version, fecha)
+    return None if faltan is None else len(faltan)
+
+
 def iniciar(repo, version, fecha):
     """Fija una versión diaria y permite releer la misma ejecución al reintentar.
     Contrato v43: si la configuración se confirmó mientras la búsqueda corría, la fila del día pasa a la versión más
@@ -1229,7 +1242,9 @@ def correr(salida, modo="diario", prueba=False, repo=None, enfoque=ENFOQUE_COMPL
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--salida", required=True)
+    parser.add_argument("--salida")
+    parser.add_argument("--faltan-hoy", action="store_true",
+                        help="P-21.15: solo imprime bajo_meta=N (perfiles bajo su meta hoy) o bajo_meta=? si no se sabe")
     parser.add_argument("--modo", choices=["diario", "incremental", "inicial"], default="diario")
     parser.add_argument("--prueba", action="store_true")
     parser.add_argument("--enfoque", choices=[ENFOQUE_COMPLETO, ENFOQUE_FALTANTES, ENFOQUE_PEDIDO],
@@ -1238,6 +1253,16 @@ def main():
                              "los perfiles que el panel guardó para un cliente (contrato v49)")
     parser.add_argument("--config", help="Versión ficticia para ensayo dirigido; requiere --prueba")
     args = parser.parse_args()
+    if args.faltan_hoy:
+        try:
+            n = bajo_meta_hoy()
+        except Exception as e:  # noqa: BLE001 — sin el dato, la segunda pasada busca (lo prudente)
+            registro.aviso("ejecutor:faltan-hoy", e)
+            n = None
+        print(f"bajo_meta={'?' if n is None else n}")
+        return
+    if not args.salida:
+        parser.error("--salida es obligatorio")
     if args.config:
         if not args.prueba: parser.error("--config requiere --prueba; producción lee únicamente Supabase")
         import json

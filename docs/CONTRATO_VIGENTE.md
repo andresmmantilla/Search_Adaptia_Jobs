@@ -808,6 +808,16 @@ puede comprobar (v50). Presupuestos en `datos/config.yaml`.
   cancela en la cola; en ese relevo no se pide la captura. La pide con `bodega.yml -f pasada=segunda`, y «Decidir»
   aplica la misma regla que el horario (`hace_falta_pasada`). Es la misma corrida que la de las 8:30: completa el
   mismo lote del día y respeta el tope diario de Apify ya reservado (nada en la Bodega depende del evento).
+- **Segunda pasada enfocada** (P-21.15, 30 nov, decisión de Oscar): la segunda pasada (la que pide el Reloj, con
+  `-f pasada=segunda -f enfoque=faltantes`, y la de los horarios de las 8:30/9:30, `arranque.enfoque_de`) busca **solo
+  para quienes siguen bajo su meta** (`enfoque=faltantes`, v45/v47 y P-21.10: solo sus cargos, lugares e idiomas, y en
+  esa pasada solo ellos reciben algo nuevo; el lote del día y lo ya entregado no se repiten). Si nadie sigue bajo su
+  meta y la entrega de hoy quedó confirmada en Supabase sin pendientes (`arranque.registro_al_dia`; si no, corre
+  igual para reintentarlo), «Decidir» no la hace (`panel.ejecutor --faltan-hoy` da `bajo_meta=0`: termina en verde, sin buscar ni avisar, y
+  el Reloj no la vuelve a pedir); si no se puede saber, busca. La primera (6:30), el reintento tras una avería y lo
+  pedido a mano siguen con su enfoque de siempre. Con `--ref ultima-buena` la segunda también va enfocada (esa
+  versión acepta `enfoque` desde v45). Una segunda enfocada no mueve `ultima-buena`. En el panel, lo que
+  pide el Reloj (usuario `github-actions[bot]`) ya no sale como «última pedida a mano».
 - **Horarios tardíos sin daño** (P-18.1): la primera (6:30 y respaldos) solo trabaja si hoy no terminó ninguna y entre
   las 6:30 a. m. y las 7:00 p. m.; la segunda y su respaldo, solo entre las 8:30 y las 12:00 y con menos de dos hechas.
   A mano («Buscar ahora», `pasada=manual` o vacía) trabaja siempre. Desde la P-18.2 un horario **no trabaja si hoy ya

@@ -216,7 +216,7 @@ def test_verde_o_corta_mueve_la_marca_y_la_averia_no():
     assert orden.index("Comprobar meta y sincronización") < orden.index("Marcar la última versión buena")
     condicion = marcar["if"]
     for parte in ("success()", "steps.decidir.outputs.ejecutar == 'true'", "!inputs.prueba",
-                  "(inputs.modo || 'diario') == 'diario'", "(inputs.enfoque || 'completo') == 'completo'"):
+                  "(inputs.modo || 'diario') == 'diario'", "(steps.decidir.outputs.enfoque || 'completo') == 'completo'"):
         assert parte in condicion
     assert marcar["continue-on-error"] is True
     assert 'refs/heads/$rama' in marcar["run"] and "refs/tags/ultima-buena" in marcar["run"]

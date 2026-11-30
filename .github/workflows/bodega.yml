@@ -83,9 +83,13 @@ jobs:
         id: decidir
         env:
           PASADA: ${{ inputs.pasada }}
+          ENFOQUE: ${{ inputs.enfoque }}
           HORARIO: ${{ github.event.schedule }}
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
+          # P-21.15: solo para leer cuántos perfiles siguen bajo su meta (segunda pasada enfocada); no escribe nada.
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
         run: |
           # Cada horario dice qué pasada es en buscador/arranque.py (HORARIOS); vacío = a mano, que siempre trabaja.
           # P-18.1: lo pedido con `pasada=segunda` (el Reloj) decide con la misma regla que el horario de las 8:30.
@@ -97,8 +101,21 @@ jobs:
             gh run list --workflow bodega.yml --limit 40 \
               --json databaseId,status,conclusion,createdAt,event,headBranch,headSha > "$corridas" || corridas=""
           fi
+          # P-21.15: la segunda pasada (horario de las 8:30/9:30 o pedida por el Reloj) va con enfoque=faltantes
+          # (`enfoque_de`) y, si nadie sigue bajo su meta, no trabaja (termina en verde, sin aviso). Si no se puede
+          # saber (bajo_meta=?), busca, como siempre.
+          decision="$RUNNER_TEMP/decision.txt"
           python -m buscador.arranque --trabajo salida/trabajo --horario "$HORARIO" --pasada "$PASADA" \
-            --corridas "$corridas" --rama "$GITHUB_REF_NAME" >> "$GITHUB_OUTPUT"
+            --enfoque "$ENFOQUE" --corridas "$corridas" --rama "$GITHUB_REF_NAME" > "$decision"
+          if grep -qx 'consultar_meta=true' "$decision"; then
+            bajo=$( (python -m panel.ejecutor --faltan-hoy || echo "bajo_meta=?") | tail -n 1 )
+            echo "::notice::Segunda pasada enfocada: $bajo"
+            if [ "$bajo" = "bajo_meta=0" ]; then
+              echo "::notice::Nadie sigue bajo su meta: la segunda pasada no hace falta."
+              sed -i 's/^ejecutar=true$/ejecutar=false/' "$decision"
+            fi
+          fi
+          cat "$decision" >> "$GITHUB_OUTPUT"
           cat "$GITHUB_OUTPUT"
       - name: Decir si corre con la versión anterior
         # P-18.2: lo pidió el Reloj con `--ref ultima-buena` porque la búsqueda de hoy con la versión nueva terminó en
@@ -139,7 +156,7 @@ jobs:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
           GITHUB_REPOSITORY: ${{ github.repository }}
-        run: python -m panel.ejecutor --salida salida --modo "${{ inputs.modo || 'diario' }}" --enfoque "${{ inputs.enfoque || 'completo' }}" ${{ inputs.prueba && '--prueba' || '' }}
+        run: python -m panel.ejecutor --salida salida --modo "${{ inputs.modo || 'diario' }}" --enfoque "${{ steps.decidir.outputs.enfoque || 'completo' }}" ${{ inputs.prueba && '--prueba' || '' }}
       - name: Separar el detalle por cargo (privado, en Supabase) antes de publicar
         id: separar
         # Auditoría de exposición (#2, #4): la rama publicado y el artefacto quedan solo con cifras agregadas.
@@ -180,7 +197,7 @@ jobs:
         # pasos anteriores, incluida la comprobación, terminaran bien) en la rama principal mueve la etiqueta
         # `ultima-buena` a su commit. Con el GITHUB_TOKEN de siempre (contents: write); no lanza ningún flujo. Si
         # GitHub no deja moverla, se borra y se vuelve a crear; un tropiezo aquí no pone la búsqueda en rojo.
-        if: ${{ success() && steps.decidir.outputs.ejecutar == 'true' && !inputs.prueba && (inputs.modo || 'diario') == 'diario' && (inputs.enfoque || 'completo') == 'completo' }}
+        if: ${{ success() && steps.decidir.outputs.ejecutar == 'true' && !inputs.prueba && (inputs.modo || 'diario') == 'diario' && (steps.decidir.outputs.enfoque || 'completo') == 'completo' }}
         continue-on-error: true
         run: |
           rama=$(git ls-remote --symref origin HEAD | awk '$1 == "ref:" && $3 == "HEAD" { sub("^refs/heads/", "", $2); print $2 }')
