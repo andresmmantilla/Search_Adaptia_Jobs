@@ -12,7 +12,15 @@ P-17.8: la API acepta el filtro de modalidad que usa la web al elegir «Remoto»
 cada cargo suma turnos «AR:REMOTO» donde alguien del cargo acepta remoto; la búsqueda general solo ve la primera página
 de 100 y las remotas quedaban fuera cuando el cargo tiene muchos avisos. Por eso el turno remoto de un cargo y país
 solo se pide si su búsqueda general llegó a la página llena (truncada) en la última corrida o en esta misma: si no, la
-general ya trae las remotas y el turno remoto le quitaría presupuesto a otra búsqueda."""
+general ya trae las remotas y el turno remoto le quitaría presupuesto a otra búsqueda.
+
+P-21.21: (1) un país puede tener más de un portal: Argentina tiene Bumeran y ZonaJobs (misma API con `x-site-id: ZJAR`,
+otros avisos). Cada portal tiene su clave («AR» es el primero; «AR/ZJAR», el segundo), su descanso y su rotación.
+(2) Barrido remoto: antes de los turnos por cargo, cada portal donde alguien acepta remoto pide su inventario remoto
+completo sin palabra clave (`query` vacía + filtro «Remoto»; AR ≈ 150, MX ≈ 110 avisos: 2 páginas) y se quedan solo los
+avisos cuyo título es de un cargo buscado. Si el barrido leyó todo el inventario, los turnos remotos por cargo de ese
+portal sobran y no se piden. (3) Una búsqueda que llena la página (100) lee las páginas siguientes, con tope
+(`PAGINAS_MAX`), mientras el aviso más viejo de la página siga dentro de los días pedidos."""
 import re
 import time
 from datetime import date, datetime, timedelta, timezone
@@ -21,24 +29,30 @@ from html import unescape
 from buscador import cobertura, normalizar, paises, registro
 from buscador.http import motivo_del_fallo
 
-# país → (dominio, identificador del sitio en la API, nombre de la fuente)
+# país → portales: (dominio, identificador del sitio en la API, nombre de la fuente). P-21.21: más de uno por país.
 SITIOS = {
-    "AR": ("www.bumeran.com.ar", "BMAR", "Bumeran"),
-    "MX": ("www.bumeran.com.mx", "BMMX", "Bumeran"),
-    "PE": ("www.bumeran.com.pe", "BMPE", "Bumeran"),
-    "VE": ("www.bumeran.com.ve", "BMVE", "Bumeran"),
-    "CL": ("www.laborum.cl", "BMCL", "Laborum"),
-    "EC": ("www.multitrabajos.com", "BMEC", "Multitrabajos"),
-    "PA": ("www.konzerta.com", "BMPA", "Konzerta"),
+    "AR": (("www.bumeran.com.ar", "BMAR", "Bumeran"), ("www.zonajobs.com.ar", "ZJAR", "ZonaJobs")),
+    "MX": (("www.bumeran.com.mx", "BMMX", "Bumeran"),),
+    "PE": (("www.bumeran.com.pe", "BMPE", "Bumeran"),),
+    "VE": (("www.bumeran.com.ve", "BMVE", "Bumeran"),),
+    "CL": (("www.laborum.cl", "BMCL", "Laborum"),),
+    "EC": (("www.multitrabajos.com", "BMEC", "Multitrabajos"),),
+    "PA": (("www.konzerta.com", "BMPA", "Konzerta"),),
 }
+# clave del portal → (dominio, sitio, nombre). El primero de cada país usa el código del país («AR»): así su rotación,
+# sus truncadas y sus avisos de salud siguen con la clave de siempre; los demás, «AR/ZJAR».
+PORTALES = {(pais if i == 0 else f"{pais}/{datos[1]}"): datos for pais, lista in SITIOS.items()
+            for i, datos in enumerate(lista)}
 NOMBRE = "Bumeran y portales hermanos"  # nombre de la fuente en el reporte; cada vacante lleva el de su portal
 POR_PAGINA = 100
 NOMBRES, NOMBRES_ES = 3, 6  # nombres del cargo que se buscan por turno (generales y en español)
 FALLOS_SEGUIDOS = 3         # tras tantos fallos seguidos de un portal, ese portal descansa el resto de la corrida
 REMOTO = ":REMOTO"
 FILTRO_REMOTO = {"id": "modalidad_trabajo", "value": "remoto"}
-TRUNCADAS = "~truncadas"  # {«familia@país»: ¿la búsqueda general llenó la página (≥ 100 avisos)?} en el estado de la fuente
-_POR_DOMINIO = {dominio: (pais, sitio, nombre) for pais, (dominio, sitio, nombre) in SITIOS.items()}
+TRUNCADAS = "~truncadas"  # {«familia@portal»: ¿la búsqueda general llenó la página (≥ 100 avisos)?} en el estado de la fuente
+PAGINAS_MAX = 3      # P-21.21: páginas por búsqueda como máximo (la primera y, si se llenó, dos más)
+BARRIDO_PAGINAS = 2  # P-21.21: páginas del barrido remoto sin palabra clave por portal (100 avisos cada una)
+_POR_DOMINIO = {dominio: (portal.partition("/")[0], sitio, nombre) for portal, (dominio, sitio, nombre) in PORTALES.items()}
 _AVISO = re.compile(r"^https://([a-z.]+)/empleos/[^/?#]*?-?(\d{6,})\.html$")
 
 # Estados de la ficha que dicen que el aviso ya no recibe postulaciones. Cualquier otro (o ninguno) no decide nada.
@@ -79,9 +93,21 @@ def _cabeceras(dominio, sitio):
     return {"x-site-id": sitio, "Accept": "application/json", "Referer": f"https://{dominio}/"}
 
 
-def vacante(a, pais, nombres, hoy=""):
-    """Vacante cruda desde un aviso de la búsqueda. La ubicación lleva el país del portal y la modalidad que declara."""
-    dominio, _, nombre = SITIOS[pais]
+def pais_de(portal):
+    """«AR/ZJAR» → «AR»."""
+    return portal.split("/")[0]
+
+
+def portales_de(pais):
+    """Claves de los portales de un país, el principal primero: «AR» → ["AR", "AR/ZJAR"]."""
+    return [k for k in PORTALES if pais_de(k) == pais]
+
+
+def vacante(a, portal, nombres, hoy=""):
+    """Vacante cruda desde un aviso de la búsqueda. La ubicación lleva el país del portal y la modalidad que declara.
+    `portal`: la clave del portal («AR», «AR/ZJAR»)."""
+    dominio, _, nombre = PORTALES[portal]
+    pais = pais_de(portal)
     modalidad = normalizar.texto(a.get("modalidadTrabajo") or "")
     remoto = True if modalidad == "remoto" else None
     sufijo = " (Remoto)" if remoto else " (Híbrido)" if modalidad == "hibrido" else " (Presencial)" if modalidad == "presencial" else ""
@@ -130,71 +156,147 @@ def combinaciones(mapa, nombres):
     return salida
 
 
+def _portales_remotos(mapa, nombres):
+    """P-21.21: claves de los portales donde alguien de algún cargo acepta remoto en ese país (los del barrido)."""
+    paises_r = set()
+    for f in mapa:
+        paises_r |= (_remoto_en(f.get("lugares")) | _remoto_en(f.get("lugares_es"))) & set(f.get("paises_objetivo", nombres))
+    return [k for k in PORTALES if pais_de(k) in paises_r]
+
+
 def buscar(cliente, mapa, paises_activos, estado, presupuesto, hoy=None, max_dias=30, reloj=time.monotonic,
-           limite_segundos=None, prioritarias=(), pausa=0.6, dormir=time.sleep):
+           limite_segundos=None, prioritarias=(), pausa=0.6, dormir=time.sleep, paginas_max=PAGINAS_MAX,
+           barrido_paginas=BARRIDO_PAGINAS):
     """Recorre (cargo, país) menos recientes hasta gastar el presupuesto de búsquedas. `paises_activos`: [(código,
-    nombre)]. Devuelve (vacantes crudas, estadísticas)."""
+    nombre)]. Antes, el barrido remoto sin palabra clave de cada portal donde alguien acepta remoto (P-21.21). Devuelve
+    (vacantes crudas, estadísticas)."""
     hoy = hoy or datetime.now(timezone.utc).date().isoformat()
     inicio = reloj()
     desde = (datetime.fromisoformat(hoy) - timedelta(days=max_dias)).date().isoformat()
     nombres = dict(paises_activos)
     todas = cobertura.repartir(combinaciones(mapa, nombres), estado, hoy, prioritarias)
     # La búsqueda es estricta (casi solo trae avisos con ese nombre) y barata: varios nombres por combinación, cada uno
-    # con su clave. Primero el primer nombre de cada combinación, luego el segundo…
-    turnos = [(k, familia, consultas, lugar, lugar.split(":")[0]) for familia, consultas, lugar, _ in todas
-              for k in range(min(len(consultas), NOMBRES_ES if cobertura.es_espanol(lugar) else NOMBRES))]
+    # con su clave. Primero el primer nombre de cada combinación, luego el segundo… P-21.21: un turno por portal del país.
+    turnos = [(k, familia, consultas, lugar, portal) for familia, consultas, lugar, _ in todas
+              for k in range(min(len(consultas), NOMBRES_ES if cobertura.es_espanol(lugar) else NOMBRES))
+              for portal in portales_de(lugar.split(":")[0])]
     turnos.sort(key=lambda t: t[0])  # estable: dentro de cada vuelta, el orden del reparto
     crudas, vistos, hechas, fallidas, por_pais = [], set(), 0, 0, {}
-    busquedas_remoto = avisos_remoto = omitidas_remoto = 0
+    busquedas_remoto = avisos_remoto = omitidas_remoto = paginas_extra = 0
     antes = estado.get(TRUNCADAS) if isinstance(estado.get(TRUNCADAS), dict) else {}
-    ahora = {}  # «familia@país» → ¿alguna búsqueda general de esta corrida llenó la página?
+    ahora = {}  # «familia@portal» → ¿alguna búsqueda general de esta corrida llenó la página?
 
-    def truncada(familia, pais):
-        clave = f"{familia}@{pais}"
+    def truncada(familia, portal):
+        clave = f"{familia}@{portal}"
         return ahora[clave] if clave in ahora else bool(antes.get(clave))
-    seguidas = {}  # país → fallos seguidos: un portal caído (son siete sitios distintos) no corta a los demás
-    motivos = {}   # país → por qué falló su última búsqueda (contrato v51: «HTTP 403», «ConnectTimeout»…)
-    ultima_oportunidad = set()  # países en descanso que aún pueden intentar una búsqueda más
+    seguidas = {}  # portal → fallos seguidos: un portal caído (son ocho sitios distintos) no corta a los demás
+    motivos = {}   # portal → por qué falló su última búsqueda (contrato v51: «HTTP 403», «ConnectTimeout»…)
+    ultima_oportunidad = set()  # portales en descanso que aún pueden intentar una búsqueda más
+    barrido_completo = set()    # portales cuyo inventario remoto entero (lo que sirve) se leyó en el barrido
 
-    def buscar_turno(k, familia, consultas, lugar, pais):
-        """Hace la búsqueda del turno. False si no había nada que pedir (nombres ya buscados hoy)."""
-        nonlocal hechas, fallidas, busquedas_remoto, avisos_remoto, omitidas_remoto
-        b = cobertura.siguiente_busqueda(consultas, hoy, 1, f"{familia}@{lugar}", estado, desfase=k, paginada=False)
-        if b is None:  # contrato v47: ya se buscaron hoy todos sus nombres ahí
-            return False
-        en_remoto = lugar.endswith(REMOTO)
-        if en_remoto and not truncada(familia, pais):  # la general no se llenó: ya trae las remotas; sin gastar turno
-            omitidas_remoto += 1
-            return False
-        dominio, sitio, _ = SITIOS[pais]
+    def sin_tiempo():
+        return limite_segundos is not None and reloj() - inicio >= limite_segundos
+
+    def pedir(portal, consulta, en_remoto, pagina, contar_fallo=True):
+        """Una petición a la API del portal; cuenta en el presupuesto. La lista de avisos, o None si falló. Con
+        `contar_fallo=False` (el barrido) un fallo no suma para el descanso del portal: es otra búsqueda."""
+        nonlocal hechas, fallidas
+        dominio, sitio, _ = PORTALES[portal]
         hechas += 1
+        pais = pais_de(portal)
         por_pais[pais] = por_pais.get(pais, 0) + 1
-        cobertura.anotar_busqueda("jobint", familia, lugar)
-        busquedas_remoto += en_remoto
-        datos = cliente.post_json(f"https://{dominio}/api/avisos/searchV2?pageSize={POR_PAGINA}&page=0&sort=RECIENTES",
-                                  {"filtros": [FILTRO_REMOTO] if en_remoto else [], "query": b.terminos[0]},
+        datos = cliente.post_json(f"https://{dominio}/api/avisos/searchV2?pageSize={POR_PAGINA}&page={pagina}&sort=RECIENTES",
+                                  {"filtros": [FILTRO_REMOTO] if en_remoto else [], "query": consulta},
                                   headers=_cabeceras(dominio, sitio))
         dormir(pausa)
         if not isinstance(datos, dict) or not isinstance(datos.get("content"), list):
             fallidas += 1
-            seguidas[pais] = seguidas.get(pais, 0) + 1
-            motivos[pais] = "respuesta sin avisos" if datos is not None else motivo_del_fallo(cliente)
-            return True
-        seguidas[pais] = 0
-        motivos.pop(pais, None)
-        cobertura.anotar_hecha(estado, b, hoy)
-        if not en_remoto:
-            clave_t = f"{familia}@{pais}"
-            ahora[clave_t] = ahora.get(clave_t, False) or len(datos["content"]) >= POR_PAGINA
-        for a in datos["content"]:
+            seguidas[portal] = seguidas.get(portal, 0) + contar_fallo
+            motivos[portal] = "respuesta sin avisos" if datos is not None else motivo_del_fallo(cliente)
+            return None
+        seguidas[portal] = 0
+        motivos.pop(portal, None)
+        return datos["content"]
+
+    def guardar(avisos, portal, en_remoto, filtro=None):
+        """Guarda los avisos nuevos y dentro de los días pedidos. (guardados, fecha del aviso más viejo o "")."""
+        nonlocal avisos_remoto
+        guardados, mas_viejo = 0, ""
+        for a in avisos:
             if not isinstance(a, dict) or not a.get("id") or not a.get("titulo"):
                 continue
-            v = vacante(a, pais, nombres, hoy)
-            if v["enlace"] in vistos or (v["fecha"] and v["fecha"] < desde):
+            v = vacante(a, portal, nombres, hoy)
+            if v["fecha"]:
+                mas_viejo = min(mas_viejo or v["fecha"], v["fecha"])
+            if v["enlace"] in vistos or (v["fecha"] and v["fecha"] < desde) or (filtro and not filtro(v["titulo"])):
                 continue
             vistos.add(v["enlace"])
             avisos_remoto += en_remoto  # la modalidad sale del aviso (`modalidadTrabajo`), nunca del filtro pedido
             crudas.append(v)  # sin `_busqueda`: el rendimiento por combinación (v40) mide solo LinkedIn e Indeed
+            guardados += 1
+        return guardados, mas_viejo
+
+    # P-21.21: barrido remoto sin palabra clave. Pocas peticiones (≤ 2 por portal) y como mucho un cuarto del presupuesto.
+    barrido = {"portales": 0, "peticiones": 0, "avisos": 0, "del_cargo": 0, "completos": 0, "fallidas": 0}
+    tope_barrido = presupuesto // 4 if barrido_paginas > 0 else 0
+    # Solo lo de un cargo buscado, con la regla que decide qué fichas lee Computrabajo (v49/v50).
+    del_cargo = cobertura.titulos_del_cargo(mapa).familia_de if tope_barrido else None
+    for portal in _portales_remotos(mapa, nombres) if tope_barrido else []:
+        if barrido["peticiones"] >= tope_barrido or sin_tiempo():
+            break
+        barrido["portales"] += 1
+        for pagina in range(barrido_paginas):
+            if barrido["peticiones"] >= tope_barrido or sin_tiempo():
+                break
+            barrido["peticiones"] += 1
+            busquedas_remoto += 1
+            avisos = pedir(portal, "", True, pagina, contar_fallo=False)
+            if avisos is None:
+                barrido["fallidas"] += 1
+                break
+            barrido["avisos"] += len(avisos)
+            n, mas_viejo = guardar(avisos, portal, True, del_cargo)
+            barrido["del_cargo"] += n
+            if len(avisos) < POR_PAGINA or (mas_viejo and mas_viejo < desde):  # leyó todo lo que sirve
+                barrido_completo.add(portal)
+                barrido["completos"] += 1
+                break
+
+    def buscar_turno(k, familia, consultas, lugar, portal, *, tope):
+        """Hace la búsqueda del turno. False si no había nada que pedir (nombres ya buscados hoy)."""
+        nonlocal busquedas_remoto, omitidas_remoto, paginas_extra
+        sitio = PORTALES[portal][1]
+        clave = f"{familia}@{lugar}" + (f"@{sitio}" if "/" in portal else "")  # el portal principal, la de siempre
+        b = cobertura.siguiente_busqueda(consultas, hoy, 1, clave, estado, desfase=k, paginada=False)
+        if b is None:  # contrato v47: ya se buscaron hoy todos sus nombres ahí
+            return False
+        en_remoto = lugar.endswith(REMOTO)
+        if en_remoto and (not truncada(familia, portal) or portal in barrido_completo):
+            # La general no se llenó (ya trae las remotas) o el barrido ya leyó todas las remotas: sin gastar turno.
+            omitidas_remoto += 1
+            return False
+        cobertura.anotar_busqueda("jobint", familia, lugar)
+        busquedas_remoto += en_remoto
+        avisos = pedir(portal, b.terminos[0], en_remoto, 0)
+        if avisos is None:
+            return True
+        cobertura.anotar_hecha(estado, b, hoy)
+        llena = len(avisos) >= POR_PAGINA
+        if not en_remoto:
+            clave_t = f"{familia}@{portal}"
+            ahora[clave_t] = ahora.get(clave_t, False) or llena
+        mas_viejo = guardar(avisos, portal, en_remoto)[1]
+        # P-21.21: la página se llenó y lo más viejo sigue dentro de los días pedidos: hay más en las siguientes.
+        for pagina in range(1, paginas_max):
+            if not llena or (mas_viejo and mas_viejo < desde) or hechas >= tope or sin_tiempo():
+                break
+            paginas_extra += 1
+            busquedas_remoto += en_remoto
+            avisos = pedir(portal, b.terminos[0], en_remoto, pagina)
+            if avisos is None:
+                break
+            llena = len(avisos) >= POR_PAGINA
+            mas_viejo = guardar(avisos, portal, en_remoto)[1]
         return True
 
     reintentados = set()
@@ -205,16 +307,16 @@ def buscar(cliente, mapa, paises_activos, estado, presupuesto, hoy=None, max_dia
         saltados = []
         for i, turno in enumerate(lista):
             guardadas = sum(n >= FALLOS_SEGUIDOS for n in seguidas.values()) if reserva else 0
-            if hechas >= presupuesto - guardadas or (limite_segundos is not None and reloj() - inicio >= limite_segundos):
+            if hechas >= presupuesto - guardadas or sin_tiempo():
                 # Los turnos que quedan de un portal en descanso también esperan su oportunidad final.
                 saltados += [t for t in lista[i:] if seguidas.get(t[4], 0) >= FALLOS_SEGUIDOS]
                 break
-            pais = turno[4]
-            if seguidas.get(pais, 0) >= FALLOS_SEGUIDOS and pais not in ultima_oportunidad:
+            portal = turno[4]
+            if seguidas.get(portal, 0) >= FALLOS_SEGUIDOS and portal not in ultima_oportunidad:
                 saltados.append(turno)
-            elif buscar_turno(*turno) and pais in ultima_oportunidad:
-                ultima_oportunidad.discard(pais)  # se gasta al pedir: si vuelve a fallar, descansa hasta mañana
-                reintentados.add(pais)
+            elif buscar_turno(*turno, tope=presupuesto - guardadas) and portal in ultima_oportunidad:
+                ultima_oportunidad.discard(portal)  # se gasta al pedir: si vuelve a fallar, descansa hasta mañana
+                reintentados.add(portal)
         return saltados
 
     # El turno remoto de un cargo y país cuya general no se llenó la última vez espera a que la general de esta corrida
@@ -232,7 +334,9 @@ def buscar(cliente, mapa, paises_activos, estado, presupuesto, hoy=None, max_dia
     stats = {"busquedas": hechas, "fallidas": fallidas, "avisos": len(crudas), "por_pais": por_pais,
              "portales_caidos": caidos, "combinaciones_total": len(todas),
              "busquedas_remoto": busquedas_remoto, "avisos_remoto": avisos_remoto,
-             "remoto_omitidas": omitidas_remoto}
+             "remoto_omitidas": omitidas_remoto, "paginas_extra": paginas_extra}
+    if barrido["portales"]:
+        stats["barrido_remoto"] = barrido
     if motivos:
         stats["motivos_por_pais"] = dict(sorted(motivos.items()))
     if reintentados:
@@ -241,7 +345,7 @@ def buscar(cliente, mapa, paises_activos, estado, presupuesto, hoy=None, max_dia
         # Siempre que un portal terminó fallando, aunque no llegara a descansar: en una corrida corta (6 búsquedas
         # repartidas entre portales) ninguno suma tres fallos y el motivo no quedaba en el registro.
         registro.aviso("jobint", RuntimeError("portales sin respuesta: " + ", ".join(
-            f"{p} ({SITIOS[p][0]}): {motivo}{' — en descanso' if p in caidos else ''}"
+            f"{p} ({PORTALES[p][0]}): {motivo}{' — en descanso' if p in caidos else ''}"
             for p, motivo in sorted(motivos.items()))))
     return crudas, stats
 

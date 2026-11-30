@@ -178,7 +178,7 @@ presupuestos:
   infojobs_api_fichas: 150     # v50: fichas de la API que se leen (solo de títulos de un cargo buscado)
   tecnoempleo_busquedas: 20    # v50: búsquedas en Tecnoempleo (España, tecnología; se postula en el mismo portal)
   tecnoempleo_fichas: 80       # v50: fichas de Tecnoempleo que se leen (solo de títulos de un cargo buscado)
-  jobint_busquedas: 120        # v50: búsquedas en Bumeran (AR, MX, PE, VE), Laborum (CL), Multitrabajos (EC) y Konzerta (PA)
+  jobint_busquedas: 120        # v50: búsquedas en Bumeran (AR, MX, PE, VE), ZonaJobs (AR), Laborum (CL), Multitrabajos (EC) y Konzerta (PA)
   hireline_fichas: 60          # v44: fichas de Hireline (México y Colombia, tecnología; sitemap + JobPosting)
   magneto_fichas: 60           # v44: fichas de Magneto (Colombia; sitemap + JobPosting)
   trabajando_fichas: 80        # P-21.22: fichas de Trabajando.com (Chile; sitemap + JobPosting; ~450 avisos nuevos al día)
