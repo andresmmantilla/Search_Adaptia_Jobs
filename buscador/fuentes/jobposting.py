@@ -7,7 +7,8 @@ import re
 
 from buscador import normalizar, paises
 
-_LDJSON = re.compile(r'<script[^>]*type="application/ld\+json"[^>]*>(.*?)</script>', re.S)
+# P-21.9: Pandapé (ATS de Computrabajo) escribe el «+» del tipo como entidad HTML (`ld&#x2B;json`).
+_LDJSON = re.compile(r'<script[^>]*type="application/ld(?:\+|&#x2B;|&#43;)json"[^>]*>(.*?)</script>', re.S | re.I)
 _PERIODO = {"MONTH": "mensual", "YEAR": "anual", "HOUR": "por hora"}
 
 

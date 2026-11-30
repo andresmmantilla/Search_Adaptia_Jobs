@@ -19,7 +19,7 @@ from pathlib import Path
 import yaml
 
 from buscador import calidad, contrato, cobertura, enlaces, estado_privado, familias, medicion, medicion_apify, normalizar, paises, posts_completar, tiempos, vacante
-from buscador.fuentes import (ats, computrabajo, elempleo, getonbrd, infojobs, jobint, sitemaps_empleo, tecnoempleo, tableros_latam, torre, indeed, linkedin_apify, linkedin_publico, open_seat,
+from buscador.fuentes import (ats, computrabajo, elempleo, getonbrd, infojobs, jobgether, jobint, sitemaps_empleo, tecnoempleo, tableros_latam, torre, indeed, linkedin_apify, linkedin_publico, open_seat,
                               publicaciones_apify, remotos)
 from buscador.http import Cliente
 
@@ -368,6 +368,20 @@ def recoger(cfg, estado, hoy, trabajo, solo_mapa=None, control_apify=None, previ
                             dias=cfg["dias_maximos"], conocidos=conocidos, limite_segundos=limite,
                             prioritarias=prioritarias)
 
+    def f_jobgether():
+        # P-21.9: agregador de la lista blanca. Solo descubre: entrega el enlace original (Pandapé, Sólides, Comeet…),
+        # con los datos de la ficha original, y la comprobación normal decide si se comparte.
+        if not p.get("jobgether_fichas", 0):
+            return [], {"omitida": "sin presupuesto"}
+        conf = cfg.get("jobgether") or {}
+        conocidos = {contrato.url_limpia(u) for v in previas or []
+                     for u in (v.get("enlace"), v.get("enlace_directo"), *v.get("_enlaces", [])) if u}
+        return jobgether.buscar(Cliente(pausa=(1.0, 2.0)), conf.get("consultas") or [], hoy=hoy,
+                                paginas=conf.get("paginas", 1), max_fichas=p["jobgether_fichas"],
+                                dias=cfg["dias_maximos"], tope_empresa=conf.get("tope_empresa", 3),
+                                cache=estado.setdefault("jobgether", {}), conocidos=frozenset(conocidos),
+                                prioritarias=prioritarias, limite_segundos=min(limite, conf.get("minutos", 20) * 60))
+
     filas_ats = ats.leer_lista(ats.RUTA, trabajo / "empresas_ats.csv")
     # Open Seat (17 nov) y, desde v44, RemotosLatam y WeRemoto: listas de empresas que contratan en LATAM con su portal.
     # Solo se toman las empresas (sus avisos nunca); sus portales se leen con ats.py (ficha completa y cierres).
@@ -417,7 +431,8 @@ def recoger(cfg, estado, hoy, trabajo, solo_mapa=None, control_apify=None, previ
                (medicion_apify.SALUD_PUBLICACIONES, f_publicaciones), ("Computrabajo", f_computrabajo),
                ("Elempleo", f_elempleo), (jobint.NOMBRE, f_jobint), (infojobs.NOMBRE, f_infojobs),
                (tecnoempleo.NOMBRE, f_tecnoempleo),
-               *[(n, f_sitemap(n)) for n in sitemaps_empleo.SITIOS], (torre.NOMBRE, f_torre)]
+               *[(n, f_sitemap(n)) for n in sitemaps_empleo.SITIOS], (torre.NOMBRE, f_torre),
+               (jobgether.NOMBRE, f_jobgether)]
     if faltantes:
         for n in OMITIDAS_FALTANTES:
             salud[n] = {"omitida": MOTIVO_FALTANTES}
@@ -545,7 +560,7 @@ def limpiar(previas, crudas, hoy, dias_maximos, enlaces_ats, empresas_leidas, co
 
 PRUEBA = {"minutos_por_fuente": 3, "linkedin_busquedas": 6, "linkedin_fichas": 8, "indeed_busquedas": 2,
           "apify_busquedas": 2, "remotos_paginas": 8, "empresas_por_probar": 5,
-          "getonbrd_busquedas": 3, "getonbrd_paginas": 4, "hireline_fichas": 4, "magneto_fichas": 4, "torre_fichas": 4, "jobint_busquedas": 6,
+          "getonbrd_busquedas": 3, "getonbrd_paginas": 4, "hireline_fichas": 4, "magneto_fichas": 4, "torre_fichas": 4, "jobgether_fichas": 4, "jobint_busquedas": 6,
           "infojobs_busquedas": 2, "tecnoempleo_busquedas": 2, "tecnoempleo_fichas": 4,
           "infojobs_api_busquedas": 2, "infojobs_api_fichas": 4}
 

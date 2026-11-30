@@ -456,6 +456,25 @@ una prueba **con vuelta atrás**: si LinkedIn bloquea más, se devuelve.
 - **No hagas:** no bajes `espera_429` ni `descanso`, ni pongas cookies o sesión de LinkedIn. Para volver a probar el
   ritmo nuevo más adelante, [llama a un desarrollador](#llamar-desarrollador).
 
+<a id="agregador-jobgether"></a>
+### Jobgether (agregador de la lista blanca) deja de traer vacantes o se bloquea
+
+- **Qué es:** Jobgether es un sitio que junta avisos de otros. Solo se usa para **descubrir** el aviso original de la
+  empresa (Pandapé de Computrabajo, Workable, Gupy…); nunca se entrega su enlace. Trae sobre todo atención al cliente,
+  ventas y cobranza remotas en español (Perú, Colombia, México).
+- **Cómo se reconoce:** el aviso del Vigía [«La fuente … no trajo ninguna vacante»](#fuente-en-cero) con el nombre
+  **Jobgether**, o en la salud de la Bodega (`reportes/salud_bodega.json` → «Jobgether») `consultas_fallidas` igual a
+  `consultas`, o `descartadas.bloqueos` alto y `avisos` en 0.
+- **¿Afecta al cliente?** Poco: las demás fuentes siguen. Si se cae, se pierden unas pocas vacantes en español al día.
+- **Qué hace el sistema solo:** ante 4 bloqueos seguidos (403/429) deja de abrir fichas esa noche, sin avería; la
+  noche siguiente vuelve a intentar. Una oferta ya abierta no se reabre en 45 días.
+- **El paso:** no hay que hacer nada si pasa un día. Si sigue 3 días o más, [llama a un desarrollador](#llamar-desarrollador):
+  debe mirar si su robots.txt sigue permitiendo `/astroapi/ai/jobs.json` y `/offer/`, y si la ficha sigue trayendo el
+  enlace original (`data-offer` → `applyUrl`). **Si el robots.txt ya no lo permite o aparece un desafío anti-bot, se
+  apaga** poniendo `jobgether_fichas: 0` en `datos/config.yaml` (no se intenta saltar el bloqueo).
+- **IxDF** (otro agregador aprobado) no se lee: su robots.txt prohíbe el camino al aviso original. No hay nada que
+  vigilar ahí.
+
 <a id="vigia-callado"></a>
 ### Si el Vigía deja de funcionar (correo «Run failed: Vigía de avisos»)
 

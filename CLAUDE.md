@@ -26,8 +26,11 @@ Panorama para el operador: `docs/COMO_FUNCIONA_AHORA.md`. `docs/PLAN.md` es dise
   teléfono ni dato de clientes en el repositorio, en registros de Actions, en reportes públicos, `trabajo/` ni la rama
   `publicado`; las claves van en los secretos. `pruebas/test_repositorio.py` lo revisa. La credencial de servicio y la
   clave administrativa nunca llegan al navegador, a las fuentes ni a los logs.
-- **Solo enlaces donde se postula de verdad** (portal de la empresa o portal donde se postula ahí mismo); nunca
-  agregadores ni sitios de pago. Sin comprobación vigente no se entrega ni se comparte; un bloqueo no es cierre.
+- **Solo enlaces donde se postula de verdad** (portal de la empresa o portal donde se postula ahí mismo). Un agregador
+  nunca se entrega: solo puede **descubrir** el enlace original, y solo si está en la lista blanca de
+  `docs/CONTRATO_VIGENTE.md` §8 (original visible por máquina y que pase la comprobación, sin registro ni pago,
+  robots.txt OK y sin desafío anti-bot, idioma original y aporte medido). Nunca sitios de pago. Sin comprobación
+  vigente no se entrega ni se comparte; un bloqueo no es cierre.
 - **No inventar datos:** lo que el aviso no dice queda vacío (ni la moneda de un «$» solo, ni la modalidad).
 - **No borrar para arreglar:** ni lo entregado, ni el historial, snapshots, reservas o colas; no ocultar déficit.
 - **Prohibido reintroducir:** la web de Pages/Cloudflare, Excel, el envío automático de WhatsApp y el seguimiento de
