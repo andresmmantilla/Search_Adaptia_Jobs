@@ -78,6 +78,9 @@ def _linea(i, v):
         # Contrato v28: si la ubicación se dedujo o no se pudo confirmar, el mensaje lo dice.
         nota = {"deducida": " (ubicación deducida, confírmala)",
                 "sin_confirmar": " (no dice dónde es: pregúntalo)"}.get(v.get("post_ubicacion", ""), "")
+        # P-20.7: lo demás que el post no dice (el país ya lo cubre la nota de ubicación).
+        faltan = [d for d in v.get("post_sin_dato") or [] if not (nota and d == "país")]
+        nota += f" (no dice {', '.join(faltan)}: pregúntalo)" if faltan else ""
         return (f"{i}. 📣 Post · {titulo} · {empresa}{nota}{numero}\nEscríbele por mensaje a quien publicó: {v['enlace']}"
                 + (f"\nO al correo: {correo}" if correo else ""))
     modo = MODOS.get(v.get("modalidad", ""), "")

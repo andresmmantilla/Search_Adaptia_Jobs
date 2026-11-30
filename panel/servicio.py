@@ -480,7 +480,8 @@ def _calcular_resultados(repo, cliente_id, fecha):
             "entregada_el": dia if pasada else "",
             "motivos": filtros["motivos"], "avisos": filtros.get("avisos", []), "ampliacion": ETIQUETAS_AMPLIACION.get(ampliacion, "") if not es_post else "",
             "tipo": "post" if es_post else "", "contacto": (datos.get("contacto") or {}) if es_post else {},
-            "post_ubicacion": post_ubicacion(actual)}
+            "post_ubicacion": post_ubicacion(actual),
+            "post_sin_dato": filtros.get("faltan", []) if es_post else []}  # P-20.7: lo que el post no dice
         if ficha["estado"] == "entregada" and enlaces.sirve(datos.get("enlace") or ""):
             ficha["enlace"] = datos["enlace"]  # para consultarla; no cuenta como lista ni va al WhatsApp
         if clave in vistas:

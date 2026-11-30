@@ -773,7 +773,7 @@ def _posts(repo, cfg, fecha, estrictas, filas, fila, operativos, recibidas, comp
     for cargo, p in bajos:
         raw = operativos[str(cargo.id)]
         vistas = vistas_por_perfil.setdefault(str(p.id), set())
-        toleradas = 0  # contrato v49: posts a los que se les perdonó el país o la modalidad (sin confirmar o deducidos)
+        toleradas = 0  # P-20.7: posts que se admiten solo por lo que no dicen (país, modalidad, ciudad o idioma)
         for row in candidatos:
             if estrictas.get(p.id, 0) >= tope(p):
                 break
@@ -788,6 +788,8 @@ def _posts(repo, cfg, fecha, estrictas, filas, fila, operativos, recibidas, comp
                 continue  # P-20.2: de 5 a su tope, un post que hoy no usa nadie solo si cabe en el techo del día
             if marca:
                 extra.append({"post_ubicacion": marca, "pista": row["snapshot"].get("ubicacion_deducida", "")})
+            if match["faltan"]:  # P-20.7: lo que el post no dice (va «sin confirmar»)
+                extra.append({"post_sin_dato": match["faltan"]})
             toleradas += match["tolerada"]
             vistas.add(row["vacante_id"])
             completar.anotar(p, row["vacante_id"])  # suma a `estrictas` y descuenta del techo

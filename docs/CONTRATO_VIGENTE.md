@@ -140,7 +140,8 @@ título al cargo · *Comunidad* = el cliente que es el grupo de WhatsApp.
   español nunca le llega un aviso en inglés (v12, v27, v44). **El idioma lo decide el perfil, no el país donde vive**
   (decisión 27 nov).
 - `es` o `en` solo con **evidencia positiva**: palabras exclusivas, proporción mínima y ventaja frente a 14 idiomas de
-  referencia. Sin evidencia, el idioma queda vacío y no se entrega. Un bilingüe español-inglés pasa (v15).
+  referencia. Sin evidencia, el idioma queda vacío y no se entrega (salvo un post, que va «sin dato»: P-20.7, §10).
+  Un bilingüe español-inglés pasa (v15).
 - Sin descripción no se sabe el idioma y la vacante no se entrega (v40, v50).
 - Un título cuenta como español con `datos/titulos_idioma.yaml` (editable); títulos con palabras del portugués no
   cuentan (v44, v49).
@@ -192,7 +193,8 @@ título al cargo · *Comunidad* = el cliente que es el grupo de WhatsApp.
 - **Solo ordenan y dejan etiqueta** (nunca descartan): años de experiencia, nivel (junior/prácticas), **nivel de inglés
   exigido** («Pide inglés C1»), salario menor, palabras que el perfil no acepta, tipo de contrato, la antigüedad pedida
   por el perfil, la restricción «otra…» y la evidencia de funciones. Cada cosa que no cumple pesa como un grado menos;
-  primero llegan las que encajan en todo (v27, v33, v35, v49).
+  primero llegan las que encajan en todo (v27, v33, v35, v49). En un post, lo que dice y no encaja sí descarta y lo
+  que no dice es «sin dato» (P-20.7, §10).
 - Lo **no informado** (años, inglés) no descarta ni avisa (v27).
 - **Experiencia:** un solo campo «Años de experiencia»; el rango es de N menos a N más con margen 3 o 4 (por defecto 3).
   Los perfiles antiguos sin ese campo conservan su mínimo y máximo. Con 5 años o más se etiqueta lo junior/prácticas;
@@ -547,15 +549,41 @@ puede comprobar (v50). Presupuestos en `datos/config.yaml`.
   nunca menos de 5, la Comunidad hasta 5; si no se pudo leer lo de hoy, hasta 5; P-20.2, antes 5); filtro estricto contra basura; nunca van a `ofertas`, al cupo ni a `trabajo/`. Si enlazan una ficha formal
   legible, se entrega esa ficha (v11).
 - Ubicación de posts por pistas (autor, prefijo, moneda, dominio, empresa, ficha enlazada). Un post sin pistas puede
-  completar con «ubicación sin confirmar»; máximo `cobertura.posts_sin_confirmar` = 4 posts con país o modalidad
-  perdonados por perfil al día (v28, v49; P-20.2, antes 2). Las reglas de cargo, lugar, idioma, contacto y fecha no se
-  relajan. **Un post «remoto» sin región** también queda «ubicación sin confirmar» (antes se descartaba como
+  completar con «ubicación sin confirmar» (v28). **Un post «remoto» sin región** también queda «ubicación sin confirmar» (antes se descartaba como
   «elegibilidad regional por confirmar»: 8 de 23 el 28 nov), pero solo si dice remoto sin negarlo y no nombra ningún
   país (de cualquier parte, también dicho sin nombrarlo: P-20.1), región, zona horaria, restricción de residencia,
   oficina ni presencialidad: ante cualquier duda, no. Si nombra un país, se evalúa con él como cualquier post. Las pistas de dónde está la empresa no se usan
-  para él (no dicen a quién contrata en remoto) y, si la ficha enlazada dice la región, manda eso. A un post «sin
-  confirmar» la modalidad solo se le perdona si no la dice y la persona acepta remoto: **si el perfil no acepta
-  remoto, no le llega** (y si el post dice remoto, presencial o híbrido, se compara como en cualquier vacante) (P-16.2).
+  para él (no dicen a quién contrata en remoto) y, si la ficha enlazada dice la región, manda eso.
+- **Posts «sin dato» (P-20.7, decisión de Oscar del 30 nov: «los posts probablemente no tengan toda la información,
+  hay que flexibilizarlos frente a los requerimientos del perfil»; reemplaza la tolerancia de v28, v49 y P-16.2, que
+  solo perdonaba el país y la modalidad).** Al asignar un post (`panel.afinidad.evaluar_post`, la misma regla en el
+  panel, en «ya no encaja» de la Bodega y en el registro de reclutadores):
+  - **Lo que el post no dice es «sin dato»** y no lo descarta: el país (si la ubicación es deducida o sin confirmar, y
+    solo como remota: una oficina sin país no le sirve a nadie), la modalidad (la presencial por defecto de la
+    etiqueta no cuenta como dicha; «presencial», «onsite» o «in office» en el texto, sí: se prueba remoto, híbrido y
+    presencial con lo demás que dice; si tampoco dice dónde es, solo remoto: **si el perfil no acepta remoto, no le
+    llega**), la ciudad de una oficina en su país, el idioma cuando no se puede saber (ni español ni inglés ni otro
+    claro, y en letras latinas: `contrato.entregable_post` ya no lo rechaza) y, si el perfil los pide y no acepta «sin
+    dato» (`aceptar_experiencia_sin_dato`, `aceptar_ingles_sin_dato`), los años de experiencia, el nivel de inglés,
+    el salario (con una restricción de salario) y el contrato o la jornada (con una restricción de contrato). No se
+    inventa nada: el campo queda vacío y el post va **«sin confirmar»** con la lista de lo que no dice
+    (`faltan`; en el panel «No dice: …», en la explicación «Post · sin confirmar: no dice …», en el WhatsApp «(no dice
+    …: pregúntalo)» y en la asignación `post_sin_dato`).
+  - **Lo que el post sí dice y contradice el perfil lo descarta**, también lo que en una vacante normal solo ordena
+    (§5): pide más años que el máximo del perfil (también a quien tiene 2 años o menos: «Senior, 8 años» no le llega
+    a un junior; pedir menos años sigue solo ordenando), nivel junior o prácticas para 5 años o más, inglés exigido
+    mayor, salario menor, palabras que no acepta, tipo de contrato que no acepta, otra modalidad («solo presencial en
+    Lima» a quien solo acepta remoto), otro país, otra ciudad u otro idioma.
+  - **No se relaja:** el cargo (el post debe nombrarlo, P-20.1), la empresa, la forma de postular o contacto, la fecha
+    (24–48 h) ni nada de las vacantes normales.
+  - **Tope diario:** máximo `cobertura.posts_sin_confirmar` = 4 posts por persona al día que la regla de cualquier
+    vacante descartaba y entran solo por lo que no dicen (país, modalidad, ciudad o idioma) (v49; P-20.2, antes 2).
+    La experiencia, el inglés, el salario y el contrato no informados nunca descartaron (§5): se marcan «sin
+    confirmar» pero no gastan el tope.
+  - **Medición** (salud «LinkedIn (Apify) posts», solo cifras y motivos fijos del código; en la copia privada): de
+    cada par post–persona del cargo que el post nombra, `posts_pares`, `posts_aptos_antes` / `posts_aptos` y
+    `posts_motivos_antes` / `posts_motivos` ({motivo: n}, con la regla de cualquier vacante y con la de los posts), y
+    de los aptos, `posts_aptos_sin_confirmar` y `posts_sin_dato` ({dato: n}).
 - **Completar posts gratis (P-16.6):** antes de dejar un post como post se busca su ficha formal, sin Apify ni IA y
   en este orden: (1) sus enlaces `lnkd.in` se expanden (GET acotado solo a lnkd.in); (2) una oferta de LinkedIn o una
   ficha con `JobPosting` en un dominio de la lista fija (`ficha.dominio_conocido`), del mismo cargo (misma familia y

@@ -67,6 +67,11 @@ def _no_latino(texto):
     return bool(letras) and sum(ord(c) > 0x24F for c in letras) / len(letras) > 0.5  # mayoría en otro alfabeto
 
 
+def otro_alfabeto(texto):
+    """P-20.7: la mayoría de las letras son de otro alfabeto (ni español ni inglés): el idioma no es «sin dato»."""
+    return _no_latino(texto or "")
+
+
 def idioma(texto):
     """Contrato v15: 'es' o 'en' solo con evidencia positiva y clara; si gana otro idioma, su código; si nada es claro,
     '' (no confirmado). Solo 'es' y 'en' se pueden entregar, así que cualquier otro idioma queda fuera por defecto."""
