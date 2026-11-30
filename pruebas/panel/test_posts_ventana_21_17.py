@@ -52,10 +52,11 @@ def test_reserva_aparte_no_toca_el_ritmo_del_dia():
     assert control.reservar(0.2) == 0.2
     with apify.ReservaAparte(control, 0.5) as aparte:
         assert aparte.libre_hoy() == 0.5  # nunca más que su tope, aunque al día le quede 0,41
-        assert aparte.reservar(0.3) == 0.3 and aparte.reservar(0.4) == 0.2 and aparte.reservar(0.1) == 0.0
-    assert aparte.usado == 0.5
+        assert aparte.reservar(0.3) == 0.3 and aparte.reservar(0.4) == pytest.approx(0.2, abs=1e-5)
+        assert aparte.reservar(0.1) == 0.0
+    assert aparte.usado == pytest.approx(0.5, abs=1e-5)
     assert control.reservar(1) == pytest.approx(0.41, abs=1e-5)  # el día sigue con su 0,61 completo
-    assert estado["reservas"][hoy()] == pytest.approx(1.11)
+    assert estado["reservas"][hoy()] == pytest.approx(1.11, abs=1e-5)
 
 
 def test_reserva_aparte_respeta_el_tope_del_mes():
@@ -222,3 +223,55 @@ def test_post_vale_para_compartir_mientras_siga_en_la_ventana_de_la_persona():
     assert not enlace_utilizable(fila, ahora)  # fuera de los 7 días de esa persona
     fila, ahora = _fila_post(1, 1, ventana=7)
     assert enlace_utilizable(fila, ahora)
+
+
+# ── Fallo en vivo del 30 nov («Buscar ahora» 46527163635): ritmo del día gastado → la recuperación no corría ─────────
+
+class CentralFalsa:
+    """Imita `apify_reservar_ritmo` (SQL 023): least(monto, mes, día, corrida) y exige día ≤ mes."""
+
+    def __init__(self, reservado_hoy):
+        self.presupuesto = {"mes": hoy()[:7], "reservas": {hoy(): reservado_hoy}}
+        self.ejecucion, self.corridas = "e1", 0.0
+
+    def _validar_presupuesto(self, estado):
+        assert isinstance(estado.get("reservas"), dict)
+
+    def guardar_presupuesto(self, estado):
+        pass
+
+    def rpc(self, nombre, cuerpo):
+        assert nombre == "apify_reservar_ritmo" and cuerpo["p_diario"] <= cuerpo["p_mensual"]
+        reservas = self.presupuesto["reservas"]
+        micro = lambda x: int(round(x * 1_000_000))  # noqa: E731
+        n = max(0, min(cuerpo["p_monto"], cuerpo["p_mensual"] - micro(sum(reservas.values())),
+                       cuerpo["p_diario"] - micro(reservas.get(hoy(), 0)), cuerpo["p_corrida"] - micro(self.corridas)))
+        reservas[hoy()] = reservas.get(hoy(), 0) + n / 1_000_000
+        self.corridas += n / 1_000_000
+        return {"monto_micro": n, "estado": dict(self.presupuesto, reservas=dict(reservas))}
+
+
+def _control(tipo, reservado_hoy):
+    if tipo == "local":
+        return apify.Presupuesto({"mes": hoy()[:7], "reservas": {hoy(): reservado_hoy}}, hoy(), mensual=19, corrida=3,
+                                 diario=0.61)
+    from buscador.estado_operativo import PresupuestoCentral
+    return PresupuestoCentral(CentralFalsa(reservado_hoy), hoy(), 19, 3, 0.61)
+
+
+@pytest.mark.parametrize("tipo", ["local", "central"])
+@pytest.mark.parametrize("reservado_hoy", [0.61, 1.5])
+def test_con_el_ritmo_del_dia_agotado_la_recuperacion_corre_con_su_reserva(tipo, reservado_hoy):
+    control = _control(tipo, reservado_hoy)
+    assert control.libre_hoy() == 0  # el ritmo del día (0,61) ya está gastado: la búsqueda diaria no corre
+    marca, cliente = refuerzo.MarcaRecuperacion({}), ClienteCuerpo([_post(BUENO)])
+
+    def correr(aparte):  # como `bodega`: consultas por región con su mínimo por consulta, con la reserva aparte
+        _, posts, stats = pa.buscar_posts(cliente, "harvestapi/linkedin-post-search", ["q1", "q2"], VALIDAS, hoy(),
+                                          maximo=120, token="t", control_gasto=aparte, por_consulta=20,
+                                          minimo_por_consulta=5, dias=14)
+        return [], stats, posts
+    _, stats, posts = refuerzo.recuperar_posts(marca, control, hoy(), _opciones(), correr)
+    assert "omitida" not in stats and stats["hecha"] and len(posts) == 1
+    assert 0 < marca.valor["usd_reservado"] <= 0.5 and cliente.cuerpo["postedLimitDate"] == _hace(14)
+    assert control.libre_hoy() == 0  # al salir, el ritmo del día sigue agotado (lo aparte no le suma ni le quita)
