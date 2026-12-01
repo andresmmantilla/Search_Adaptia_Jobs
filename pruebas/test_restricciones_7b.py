@@ -1,9 +1,7 @@
 """P-21.32 (fila 7.B): qué queda de las restricciones LATAM/España/Brasil y por qué, fijado con pruebas.
 
-- En modo panel, Brasil (`cobertura: false` en datos/paises.yaml) ya se trata como cualquier país de fuera de la
-  tabla curada (Alemania, Kenia…): sus vacantes llegan a quien vive o trabajaría allí por `paises_mundo`.
-- Lo que `cobertura: false` todavía cambia: «Remote - LATAM» no incluye Brasil. Cambiarlo cambiaría qué se entrega hoy
-  y queda como decisión de Oscar.
+- Desde el 1 dic (decisión de Oscar) Brasil es un país cubierto como cualquier otro de datos/paises.yaml: sus
+  vacantes llegan a quien vive o trabajaría allí por `paises`, y «Remote - LATAM» lo incluye.
 - La pérdida 383 → 358 de `entregable` en el escenario d de la línea base no es un error: ver
   docs/LINEA_BASE_MUNDIAL.md («La pérdida de la etapa entregable»).
 """
@@ -37,21 +35,23 @@ def _perfil(pais, modalidad, ciudades=()):
     ("Remote, Germany", True, "DE", "remoto", ()),
     ("Berlin, Germany", False, "DE", "presencial", ("Berlin",)),
 ])
-def test_brasil_llega_como_cualquier_pais_de_fuera(ubicacion, remoto, pais, modalidad, ciudades):
+def test_brasil_llega_como_cualquier_pais(ubicacion, remoto, pais, modalidad, ciudades):
     v = _vacante(ubicacion, remoto)
-    assert v["paises"] == [] and v["paises_mundo"] == [pais]
+    if pais == "BR":  # cubierto (1 dic); Alemania sigue llegando por `paises_mundo`
+        assert v["paises"] == ["BR"]
+    else:
+        assert v["paises"] == [] and v["paises_mundo"] == [pais]
     assert contrato.entregable(v, ("es", "en"), panel=True) == ""
     assert afinidad.evaluar(v, _perfil(pais, modalidad, ciudades), HOY)["compatible"]
     assert not afinidad.evaluar(v, _perfil("CO", "remoto"), HOY)["compatible"]
 
 
-def test_remote_latam_todavia_no_incluye_brasil():
-    """Lo único que `cobertura: false` aún decide en el modo panel. Si Oscar decide sumar Brasil a LATAM, esta prueba
-    cambia a propósito (y cambia qué se entrega a quien vive en Brasil)."""
+def test_remote_latam_incluye_brasil():
+    """1 dic (Oscar): «Remote - LATAM» incluye Brasil; quien vive en Brasil la recibe (si el idioma lo permite)."""
     v = _vacante("Remote - LATAM", True)
-    assert "CO" in v["paises"] and "BR" not in v["paises"] and "BR" not in v["paises_mundo"]
+    assert "CO" in v["paises"] and "BR" in v["paises"]
     assert afinidad.evaluar(v, _perfil("CO", "remoto"), HOY)["compatible"]
-    assert not afinidad.evaluar(v, _perfil("BR", "remoto"), HOY)["compatible"]
+    assert afinidad.evaluar(v, _perfil("BR", "remoto"), HOY)["compatible"]
 
 
 def test_remota_sin_region_confirmada_no_se_entrega_aunque_la_medicion_la_cuente():

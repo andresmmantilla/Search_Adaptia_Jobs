@@ -79,7 +79,7 @@ def test_dos_ubicaciones_confirmadas_se_conservan_aunque_solo_se_vea_una():
                    fecha_origen="first_published")
     horas = capturas([mexico, brasil], [], [brasil], [mexico], [])
     estados = [campos(unica(h), LUGAR) for h in horas]
-    assert estados[0]["paises"] == ["MX"] and estados[0]["confianza_pais"] == "alta"  # v12: Brasil no se cubre
+    assert estados[0]["paises"] == ["BR", "MX"] and estados[0]["confianza_pais"] == "alta"  # 1 dic: Brasil se cubre
     assert all(e == estados[0] for e in estados)
 
 

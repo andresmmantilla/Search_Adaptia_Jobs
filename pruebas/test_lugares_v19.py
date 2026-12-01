@@ -34,7 +34,7 @@ def test_ambiguas_y_listas_curadas_no_cambian():
 def test_region_como_ubicacion_y_region_del_titulo():
     for ubicacion in ("LATAM", "Latin America", "América Latina"):
         r = _e(ubicacion)
-        assert len(r["paises"]) == 19 and "ES" not in r["paises"] and r["confianza"] == "alta"
+        assert len(r["paises"]) == 20 and "ES" not in r["paises"] and r["confianza"] == "alta"
     assert _e("Remote job", "Latam | Code & Game Tutor", True)["confianza"] == "alta"
     r = _e("Remote", "Sr. Customer Success Manager - EMEA", True)
     assert r["paises"] == ["ES"] and r["confianza"] == "alta"
