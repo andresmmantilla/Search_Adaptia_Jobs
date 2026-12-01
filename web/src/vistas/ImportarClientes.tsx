@@ -7,7 +7,7 @@ import { Dialog, nombrePais } from "../comunes";
 import { avisosCobertura } from "../configuracion";
 
 // Importar clientes desde un CSV (15 nov): vista previa sin guardar y luego importación todo o nada. Los clientes
-// quedan guardados como si se hubieran creado a mano; la búsqueda los usa desde que se pulsa «Aplicar cambios».
+// quedan guardados como si se hubieran creado a mano y, P-21.41 (R14), en uso al momento (la próxima búsqueda los usa).
 export function ImportarClientes({
   revision,
   dirty,
@@ -18,7 +18,8 @@ export function ImportarClientes({
   revision: number;
   dirty: boolean;
   notify: Notificar;
-  onListo: (estado: EstadoConfig) => void;
+  // Recibe el estado ya guardado por el servidor y lo deja en uso (P-21.41, R14).
+  onListo: (estado: EstadoConfig, exito: string) => void;
   onClose: () => void;
 }) {
   const [contenido, setContenido] = useState("");
@@ -68,12 +69,12 @@ export function ImportarClientes({
         method: "POST",
         body: JSON.stringify({ contenido, actuales, revision, confirmacion }),
       });
-      onListo(r.estado);
-      notify(
+      onListo(
+        r.estado,
         `${r.actualizados} ${r.actualizados === 1 ? "cliente actualizado" : "clientes actualizados"} (conservan lo que recibieron), ${r.nuevos} ${r.nuevos === 1 ? "nuevo" : "nuevos"}` +
           (r.borrados ? `, ${r.borrados} borrados` : "") +
           (r.archivados ? `, ${r.archivados} archivados` : "") +
-          ". Revísalos y pulsa «Aplicar cambios»." +
+          ". Cambios aplicados: la próxima búsqueda los usa." +
           avisosCobertura(r.avisos_cobertura),
       );
     } catch (e) {

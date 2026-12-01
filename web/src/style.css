@@ -1035,18 +1035,6 @@ h1 {
   font-size: 12px;
   margin-top: 5px;
 }
-.role-terms {
-  display: flex;
-  gap: 6px;
-  align-items: center;
-  flex-wrap: wrap;
-  padding: 21px 0;
-}
-.role-terms > span:first-child {
-  font-size: 12px;
-  color: var(--osc-text-neutro-medio, #666b5b);
-  margin-right: 8px;
-}
 .term {
   display: inline-flex;
   align-items: center;
@@ -2121,13 +2109,6 @@ h1 {
     width: 48px;
     font-size: 12px;
   }
-  .role-terms {
-    gap: 5px;
-  }
-  .role-terms > span:first-child {
-    width: 100%;
-    margin-bottom: 5px;
-  }
   .info-line {
     font-size: 12px;
   }
@@ -2381,95 +2362,6 @@ h1 {
   }
 }
 /* Vista previa: estimación con el catálogo guardado antes de programar */
-.preview {
-  margin: 14px 0 0;
-  padding: 12px 14px;
-  border-radius: 8px;
-  background: var(--osc-bg-verde-2, #f1f6f2);
-  border: 1px solid var(--osc-line-verde, #dfeae2);
-  font-size: 12px;
-  color: var(--ink);
-  transition: opacity 0.2s;
-}
-.preview.warn {
-  background: var(--osc-bg-ambar-2, #fbf6ee);
-  border-color: var(--osc-line-ambar, #efe2c9);
-}
-.preview.stale,
-.preview-chip.stale {
-  opacity: 0.6;
-}
-.muted-preview {
-  background: transparent;
-  border: 1px dashed var(--line);
-  color: var(--muted);
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-.preview-main {
-  display: flex;
-  gap: 8px;
-  align-items: flex-start;
-  line-height: 1.5;
-  margin: 0;
-}
-.preview-main svg {
-  flex: none;
-  margin-top: 2px;
-  color: var(--green-texto, var(--green));
-}
-.preview.warn .preview-main svg {
-  color: var(--osc-text-ambar-medio, #7c653e);
-}
-.preview-sub {
-  color: var(--osc-text-neutro-medio, #5f6b62);
-}
-.preview-tips {
-  list-style: none;
-  margin: 8px 0 0 23px;
-  padding: 0;
-  display: grid;
-  gap: 4px;
-}
-.preview-tips li {
-  display: flex;
-  gap: 10px;
-  align-items: center;
-  justify-content: space-between;
-  color: var(--osc-text-neutro-medio, #4f5e55);
-  font-size: 12px;
-}
-.preview-tips .text-button {
-  font-size: 12px;
-  flex: none;
-}
-.preview-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  margin-top: 8px;
-  padding: 3px 9px;
-  border-radius: 999px;
-  font-size: 12px;
-  font-weight: 500;
-}
-.preview-chip.alcanza {
-  background: var(--osc-bg-verde-3, #e8f3ec);
-  color: var(--osc-text-verde-fuerte, #245e4b);
-}
-.preview-chip.justo {
-  background: var(--osc-bg-ambar-3, #fbf3e4);
-  color: var(--osc-text-ambar-medio, #7e5f25);
-}
-.preview-chip.insuficiente {
-  background: var(--osc-bg-rojo-2, #f9ece7);
-  color: var(--osc-text-rojo-medio, #94503b);
-}
-.preview-chip.sin_cupo {
-  background: var(--osc-bg-neutro-2, #f1f3ef);
-  color: var(--osc-text-neutro-medio, #5f6b62);
-}
 
 /* Resumen sin la tarjeta grande: la distribución ocupa todo el ancho */
 
@@ -2507,36 +2399,6 @@ h1 {
   color: var(--osc-text-neutro-medio, #5e6d52);
   margin-bottom: 8px;
 }
-.live {
-  margin-top: 10px;
-}
-.live .button.small {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 12px;
-  padding: 7px 11px;
-}
-.live-result {
-  margin-top: 10px;
-  padding: 12px 14px;
-  border-radius: 8px;
-  background: var(--osc-bg-azul-2, #f3f5fa);
-  border: 1px solid var(--osc-line-azul, #e0e5ef);
-  font-size: 12px;
-}
-.live-gratis {
-  margin-left: 10px;
-  font-size: 12px;
-  font-style: italic;
-  color: var(--osc-text-neutro-medio, #5f6b62);
-}
-.live-note {
-  margin: 6px 0 0;
-  font-size: 12px;
-  line-height: 1.45;
-  color: var(--osc-text-neutro-medio, #5f6b62);
-}
 .amplified {
   background: var(--osc-bg-ambar-3, #fbf3e2);
   border-color: var(--osc-line-ambar, #ecd9ae);
@@ -2570,9 +2432,6 @@ h1 {
   border-color: var(--osc-line-azul, #b9cdea);
   color: var(--osc-text-azul-medio, #1d4a85);
   font-weight: 600;
-}
-.preview-chip .overlap {
-  font-weight: 400;
 }
 .funnel {
   margin-top: 10px;
@@ -3577,8 +3436,7 @@ button.tarjeta-resumen:hover {
 .ayuda:focus-within .ayuda-texto {
   display: block;
 }
-legend .ayuda-texto,
-.preview-chip .ayuda-texto {
+legend .ayuda-texto {
   left: -8px;
   right: auto;
 }
@@ -4134,18 +3992,6 @@ select.margen {
 /* En el tablero de tres columnas la etiqueta de disponibilidad va debajo del título, a todo el ancho de la tarjeta. */
 .cargos-tablero .role-info {
   min-width: 0;
-}
-.cargos-tablero .preview-chip {
-  display: flex;
-  align-items: flex-start;
-  border-radius: 8px;
-  padding: 6px 9px;
-  margin-top: 12px;
-  line-height: 1.35;
-}
-.cargos-tablero .preview-chip > svg {
-  flex-shrink: 0;
-  margin-top: 2px;
 }
 
 /* Contrato v29 (lista grande, PR 3): Vacantes y «Por confirmar» en vista dividida, como LinkedIn. */
@@ -4867,20 +4713,11 @@ input[type="date"]::-webkit-calendar-picker-indicator:hover {
   width: 34px;
   height: 34px;
 }
-.cargos-tablero .role-terms {
-  padding: 10px 0 4px;
-  gap: 4px;
-}
 .cargos-tablero .cifras-cargo {
   margin-top: 6px;
 }
 .cargos-tablero .cifras-cargo dd {
   font-size: 18px;
-}
-.terminos-mas {
-  font-size: 12px;
-  color: var(--muted);
-  cursor: help;
 }
 .cargos-archivados {
   min-height: 0;
@@ -4937,9 +4774,6 @@ input[type="date"]::-webkit-calendar-picker-indicator:hover {
   }
 }
 /* Al archivar o editar, las cifras se recalculan sin «apagar» las tarjetas (antes parecían deshabilitadas un segundo). */
-.cargos-tablero .preview-chip.stale {
-  opacity: 1;
-}
 
 /* Lista grande (17 nov): la tarjeta de cliente de siempre, separada del fondo, con hover y abriendo «Editar» al tocarla
    en cualquier parte. El botón «Editar» se estira sobre toda la tarjeta (un solo control, accesible con teclado); los
@@ -5094,14 +4928,6 @@ input[type="date"]::-webkit-calendar-picker-indicator:hover {
   color: var(--osc-text-neutro-fuerte, #334);
 }
 /* Contrato v37: un cargo que solo busca por su nombre (sin nombres en inglés ni parecidos) lo dice en su tarjeta. */
-.solo-nombre {
-  font-size: 12px;
-  line-height: 1.4;
-  padding: 6px 8px;
-  border-radius: 6px;
-  background: var(--osc-bg-ambar-3, #faf2e1);
-  color: var(--osc-text-ambar-fuerte, #6b4d12);
-}
 
 /* PR 2 (sesión de prueba, 17 nov). */
 .casilla-comunidad {
@@ -5310,11 +5136,6 @@ input[type="date"]::-webkit-calendar-picker-indicator:hover {
   overflow: hidden;
 }
 /* PR 3 de la sesión de prueba: el «0» explicado. */
-.preview-cero {
-  margin: 6px 0 0;
-  font-size: 13px;
-  line-height: 1.45;
-}
 /* Nombres afines sugeridos: fichas que se añaden con un clic. */
 .sugeridos {
   display: flex;
@@ -6245,4 +6066,66 @@ select,
 }
 .plantilla-pregunta h3 {
   margin: 0 0 6px;
+}
+/* P-21.41 (R12): en Clientes, el nombre y el cargo de cada cliente en negrita. */
+.client-card .client-title h3 {
+  font-weight: 800;
+  color: var(--ink);
+}
+.client-card .client-title > .client-cargo {
+  font-weight: 700;
+  color: var(--osc-text-neutro-fuerte, var(--ink));
+}
+
+/* P-21.41 (R10): tarjeta de cargo compacta; la recomendación es un triángulo ámbar que abre un globo flotante (la
+   tarjeta no cambia de tamaño). */
+.role-card {
+  position: relative;
+}
+.recomendacion-cargo {
+  display: inline-flex;
+}
+.icon.aviso-cargo {
+  color: var(--osc-text-ambar-medio, #9a4f06);
+  background: var(--osc-bg-ambar-3, #fdecc8);
+  border-radius: 8px;
+}
+.icon.aviso-cargo:hover,
+.icon.aviso-cargo[aria-expanded="true"] {
+  color: var(--osc-text-ambar-fuerte, #7c4a03);
+  outline: 1px solid var(--osc-line-ambar, #e2b45c);
+}
+.recomendacion-texto {
+  position: absolute;
+  z-index: 40;
+  top: 58px;
+  left: 12px;
+  right: 12px;
+  display: grid;
+  gap: 8px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  border: 1px solid var(--osc-line-ambar, #e2b45c);
+  background: var(--osc-bg-ambar-1, #fffaf0);
+  color: var(--osc-text-ambar-fuerte, #7c4a03);
+  font-size: 13px;
+  line-height: 1.45;
+  box-shadow: 0 8px 20px #0a192f26;
+}
+.recomendacion-item {
+  display: block;
+}
+.recomendacion-item .text-button {
+  display: inline;
+  margin-left: 6px;
+  font-size: 13px;
+}
+
+/* P-21.41 (R11): la imagen que se arrastra es una copia de la tarjeta, de su tamaño, con una sombra corta. */
+.role-card-arrastre {
+  position: fixed;
+  top: -2000px;
+  left: -2000px;
+  pointer-events: none;
+  box-shadow: 0 6px 16px #0a192f33;
 }

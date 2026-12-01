@@ -1,5 +1,6 @@
 // Diálogos para archivar un cliente o un cargo, eliminar un cargo archivado y eliminar del todo un cliente archivado.
-// Archivar y eliminar un cargo cambian el borrador: la búsqueda los usa al pulsar «Aplicar cambios».
+// P-21.41 (R14): archivar, eliminar un cargo y eliminar un cliente se aplican al momento (guardan y dejan en uso), con
+// la misma protección de revisión que «Aplicar cambios»: si otra persona cambió algo, no se guarda y se pide recargar.
 import { Archive, Trash2 } from "lucide-react";
 import type {
   Cargo,
@@ -8,6 +9,9 @@ import type {
   EstadoConfig,
   Notificar,
 } from "../types";
+
+// Guarda la configuración y la deja en uso (`aplicar` de configuracion.ts) con el aviso de éxito dado.
+export type Aplicar = (v: Configuracion, exito: string) => Promise<unknown>;
 import { Dialog } from "../comunes";
 import { useState } from "react";
 import { api } from "../api";
@@ -19,14 +23,12 @@ export function EliminarCargoDialog({
   borrarCargo,
   setBorrarCargo,
   draft,
-  cambiar,
-  notify,
+  aplicar,
 }: {
   borrarCargo: Cargo;
   setBorrarCargo: (c: Cargo | null) => void;
   draft: Configuracion;
-  cambiar: (v: Configuracion) => void;
-  notify: Notificar;
+  aplicar: Aplicar;
 }) {
   return (
     <Dialog
@@ -43,7 +45,7 @@ export function EliminarCargoDialog({
             {suyos
               ? `También se quitan ${suyos} ${suyos === 1 ? "perfil de cliente que buscaba" : "perfiles de clientes que buscaban"} este cargo; sus clientes conservan los demás perfiles.`
               : "Ningún cliente busca este cargo."}{" "}
-            Se aplica al pulsar «Aplicar cambios».
+            Se aplica al momento: la próxima búsqueda ya no lo usa.
           </p>
         );
       })()}
@@ -58,15 +60,15 @@ export function EliminarCargoDialog({
           className="button danger-button"
           onClick={() => {
             const id = borrarCargo.id;
-            cambiar({
-              ...draft,
-              cargos: draft.cargos.filter((x) => x.id !== id),
-              perfiles: draft.perfiles.filter((p) => p.cargo_id !== id),
-            });
-            notify(
-              `«${borrarCargo.nombre}» se eliminó. Pulsa «Aplicar cambios» para que la búsqueda lo use.`,
-            );
             setBorrarCargo(null);
+            aplicar(
+              {
+                ...draft,
+                cargos: draft.cargos.filter((x) => x.id !== id),
+                perfiles: draft.perfiles.filter((p) => p.cargo_id !== id),
+              },
+              `«${borrarCargo.nombre}» se eliminó. Cambios aplicados: la próxima búsqueda los usa.`,
+            );
           }}
         >
           <Trash2 size={16} />
@@ -82,22 +84,20 @@ export function ArchivarDialog({
   clientCount,
   setModal,
   draft,
-  cambiar,
-  notify,
+  aplicar,
 }: {
   archive: Archivo;
   clientCount: (id: string) => number;
   setModal: (m: null) => void;
   draft: Configuracion;
-  cambiar: (v: Configuracion) => void;
-  notify: Notificar;
+  aplicar: Aplicar;
 }) {
   return (
     <Dialog titulo={"Archivar " + archive.tipo} onClose={() => setModal(null)}>
       <p className="dialog-copy">
         {archive.tipo === "cliente"
-          ? `Cuando pulses «Aplicar cambios», «${archive.nombre}» deja de recibir vacantes desde la próxima búsqueda. Las vacantes que ya recibió se conservan y puedes reactivarlo cuando quieras.`
-          : `Cuando pulses «Aplicar cambios», se deja de buscar «${archive.nombre}» desde la próxima búsqueda. Las vacantes ya entregadas se conservan.`}
+          ? `«${archive.nombre}» deja de recibir vacantes desde la próxima búsqueda. Las vacantes que ya recibió se conservan y puedes reactivarlo cuando quieras.`
+          : `Se deja de buscar «${archive.nombre}» desde la próxima búsqueda. Las vacantes ya entregadas se conservan y puedes reactivarlo cuando quieras.`}
       </p>
       {archive.tipo === "cargo" && clientCount(archive.id) > 0 && (
         <p className="role-warning" role="alert">
@@ -114,7 +114,8 @@ export function ArchivarDialog({
         <button
           className="button danger-button"
           onClick={() => {
-            cambiar(
+            setModal(null);
+            aplicar(
               archive.tipo === "cliente"
                 ? {
                     ...draft,
@@ -128,10 +129,7 @@ export function ArchivarDialog({
                       c.id === archive.id ? { ...c, activo: false } : c,
                     ),
                   },
-            );
-            setModal(null);
-            notify(
-              "Archivado. Sus vacantes ya recibidas se conservan. Pulsa «Aplicar cambios» para que la búsqueda lo use.",
+              `«${archive.nombre}» archivado. Sus vacantes ya recibidas se conservan. Cambios aplicados: la próxima búsqueda los usa.`,
             );
           }}
         >
@@ -143,7 +141,10 @@ export function ArchivarDialog({
   );
 }
 
-// «Eliminar definitivamente» un cliente archivado (15 nov): pide escribir BORRAR.
+// «Eliminar definitivamente» un cliente (15 nov). P-21.41 (R13): directo desde su tarjeta o desde archivados, con una
+// confirmación de un clic como al eliminar un cargo (antes había que archivarlo y escribir BORRAR). El servidor sigue
+// pidiendo la palabra de confirmación: la envía este botón, que es la confirmación explícita. Lo entregado, el
+// historial y las configuraciones anteriores se conservan.
 export function BorrarClienteDialog({
   cliente,
   revision,
@@ -156,32 +157,24 @@ export function BorrarClienteDialog({
   revision: number;
   dirty: boolean;
   notify: Notificar;
-  onListo: (estado: EstadoConfig) => void;
+  // Recibe el estado ya guardado por el servidor y lo deja en uso (P-21.41, R14).
+  onListo: (estado: EstadoConfig, exito: string) => void;
   onClose: () => void;
 }) {
-  const [texto, setTexto] = useState("");
   const [ocupado, setOcupado] = useState(false);
   return (
     <Dialog titulo={`Eliminar «${cliente.nombre}»`} onClose={onClose}>
       <p className="dialog-copy">
-        Se quita de la configuración junto con sus perfiles, su WhatsApp y sus
-        mensajes preparados. No se puede deshacer. Las vacantes que ya recibió y
-        las configuraciones anteriores se conservan en el historial.
+        Se quita junto con sus perfiles, su WhatsApp y sus mensajes preparados,
+        y deja de recibir vacantes desde la próxima búsqueda. No se puede
+        deshacer. Las vacantes que ya recibió y las configuraciones anteriores
+        se conservan en el historial.
       </p>
       {dirty && (
         <p className="importar-error" role="alert">
           Tienes cambios sin aplicar. Pulsa «Aplicar cambios» antes de eliminar.
         </p>
       )}
-      <div className="field">
-        <label htmlFor="borrar-confirmar">Escribe BORRAR para confirmar</label>
-        <input
-          id="borrar-confirmar"
-          value={texto}
-          onChange={(e) => setTexto(e.target.value)}
-          autoComplete="off"
-        />
-      </div>
       <div className="dialog-actions">
         <button type="button" className="button secondary" onClick={onClose}>
           Cancelar
@@ -189,7 +182,7 @@ export function BorrarClienteDialog({
         <button
           type="button"
           className="button danger-button"
-          disabled={dirty || ocupado || texto.trim().toUpperCase() !== "BORRAR"}
+          disabled={dirty || ocupado}
           onClick={async () => {
             setOcupado(true);
             try {
@@ -197,18 +190,20 @@ export function BorrarClienteDialog({
                 `/clientes/${cliente.id}/borrar`,
                 {
                   method: "POST",
-                  body: JSON.stringify({ revision, confirmacion: texto }),
+                  body: JSON.stringify({ revision, confirmacion: "BORRAR" }),
                 },
               );
-              onListo(r.estado);
-              notify(`«${cliente.nombre}» se eliminó definitivamente.`);
+              onListo(
+                r.estado,
+                `«${cliente.nombre}» se eliminó definitivamente. Cambios aplicados: la próxima búsqueda los usa.`,
+              );
             } catch (e) {
               notify((e as Error).message, true);
-            } finally {
               setOcupado(false);
             }
           }}
         >
+          <Trash2 size={16} />
           Eliminar definitivamente
         </button>
       </div>

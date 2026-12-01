@@ -16,7 +16,9 @@ from panel.vista_previa import SUGERENCIAS, _del_cargo
 def _ampliaciones_del_cargo(cargo, raw, base):
     """Contrato v44: por cargo (una vez, no por persona), las listas de nombres que se podrían añadir y las vacantes que
     sumarían: los nombres en español sugeridos y el oficio general. Solo sugerencias."""
-    propios = {titulo_base(x) for x in [cargo.nombre, *raw["terminos_exactos"], *raw["terminos_similares"]]}
+    # P-21.41 (R10): también cuenta lo que ya está en «cercanos» o en «excluidos»; antes se proponía otra vez.
+    propios = {titulo_base(x) for x in [cargo.nombre, *raw["terminos_exactos"], *raw["terminos_similares"],
+                                        *(raw.get("terminos_cercanos") or []), *(raw.get("terminos_excluidos") or [])]}
     sug = sugerir(cargo.nombre, consultar_esco=False, definicion=raw)  # v50: sin los nombres que ya usa solos
     salida = []
     for clave, accion, terminos in (("nombres_es", "Añadir al cargo estos nombres en español", sug.get("terminos_es") or []),
