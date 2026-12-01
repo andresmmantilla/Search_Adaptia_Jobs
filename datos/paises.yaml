@@ -3,10 +3,8 @@
 # código ISO, nombre para la página, nombres con los que aparece en los avisos (español, inglés, portugués), gentilicios,
 # ciudades principales y zona horaria (UTC, hora estándar). `region: europa` marca a los que no son de LATAM.
 # Se puede agregar una ciudad o un nombre sin tocar código; las pruebas revisan el formato.
-# `cobertura: false` (contrato v12): el país se reconoce en los avisos («São Paulo» es Brasil) pero no entra en los
-# «cubiertos». En modo panel eso ya no le quita vacantes: llegan por `paises_mundo`, como las de cualquier país de fuera
-# (P-21.32). Lo único que aún cambia: «Remote - LATAM» no incluye Brasil (cambiarlo es decisión de Oscar), y el modo
-# heredado no entrega lo que es solo de Brasil.
+# `cobertura: false` (contrato v12) marcaba países que se reconocen pero no se cubren. Desde el 1 dic (decisión de Oscar) ningún
+# país lo usa: Brasil cuenta como cualquier otro (LATAM, país desde el que se aplica, cobertura). El campo sigue admitido.
 paises:
   - codigo: AR
     nombre: Argentina
@@ -23,7 +21,6 @@ paises:
     utc: -4
   - codigo: BR
     nombre: Brasil
-    cobertura: false  # solo español e inglés: Brasil vale únicamente dentro de remotas de varios países
     nombres: [brasil, brazil]
     gentilicios: [brasileno, brasilena, brasileiro, brazilian]
     ciudades: [sao paulo, rio de janeiro, belo horizonte, brasilia, curitiba, porto alegre, florianopolis, recife,

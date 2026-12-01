@@ -244,9 +244,9 @@ def test_vacante_vieja_sin_ver_o_ya_resuelta_no_se_pregunta():
 
 
 def test_regiones_que_elige_el_operador():
-    assert len(revision.expandir(["LATAM"])) == 19 and revision.expandir(["LATAM_ES"])[-1] == "ES"
+    assert len(revision.expandir(["LATAM"])) == 20 and revision.expandir(["LATAM_ES"])[-1] == "ES"
     sud_centro = revision.expandir(["SUD_CENTRO_MX"])
-    assert {"AR", "CR", "MX"} <= set(sud_centro) and "BR" not in sud_centro and "ES" not in sud_centro
+    assert {"AR", "BR", "CR", "MX"} <= set(sud_centro) and "ES" not in sud_centro
     assert set(revision.leer_paises("Sudamérica, Centroamérica o México")) == set(sud_centro)
 
 
