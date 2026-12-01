@@ -559,7 +559,7 @@ test("móvil: el botón de tema va junto al título y los controles miden 40 px"
   // Ajustes de entrega (dic): el tema nunca queda solo en una fila de la cabecera (360 y 768 px).
   for (const [ancho, rutas] of [
     [360, ["", "clientes", "cargos", "vacantes", "historial"]],
-    [768, ["", "clientes"]],
+    [768, ["", "clientes", "historial"]],
   ] as const) {
     await page.setViewportSize({ width: ancho, height: 780 });
     for (const ruta of rutas) {
@@ -569,7 +569,8 @@ test("móvil: el botón de tema va junto al título y los controles miden 40 px"
       await page.waitForLoadState("networkidle");
       const t = (await h1.boundingBox())!;
       const tema = (await page
-        .locator(".page-heading .boton-tema")
+        .locator(".page-heading")
+        .getByRole("button", { name: /Cambiar a modo/ })
         .boundingBox())!;
       expect(tema.y, `tema solo en #${ruta} a ${ancho}`).toBeLessThan(
         t.y + t.height,

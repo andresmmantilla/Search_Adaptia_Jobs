@@ -247,8 +247,9 @@ título al cargo · *Comunidad* = el cliente que es el grupo de WhatsApp.
   en las tarjetas de cliente del Resumen y de Clientes, cuando se cumple en todos sus perfiles activos.
 - **Tarjeta «Vacantes» del Resumen** (Oscar, 1 dic): la cifra grande es lo que **llegó hoy** a los clientes de la meta
   del día («108 / 140»: «Llegaron hoy a tus clientes (meta del día: 140)»), la misma cifra que la dona de «Metas del
-  día». Lo que llegó es la suma de lo asignado hoy a cada cliente, Comunidad incluida (`/api/resumen-clientes` la trae
-  como `recibidas` del día); la meta es la suma de las metas (lo de Comunidad que cabe incluido), el mismo conjunto.
+  día» y la suma de las tarjetas de cliente. Lo que llegó es lo asignado hoy a cada cliente **activo**, Comunidad incluida
+  (por cliente, de `/api/resumen-clientes`); la meta es la suma de las metas de esos mismos clientes activos (lo de
+  Comunidad que cabe incluido). Un cliente archivado después de la búsqueda sale de las dos cifras.
   Lo que la búsqueda eligió por cargo va en una línea chica («La búsqueda eligió 140 por cargo»). Antes la cifra grande
   era lo elegido («140 / 140») aunque a las personas les hubieran llegado 108.
 - **Comunidad** (grupo de WhatsApp): recibe **después** de los clientes reales, primero lo que no llegó a ningún

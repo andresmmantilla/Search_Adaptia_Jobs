@@ -477,10 +477,7 @@ def resumen_clientes(repo, fecha=None, dias=7):
         for (ejecucion, cliente), n in conteo.items():
             if ejecucion == str(e["id"]):
                 clientes[cliente] = clientes.get(cliente, 0) + n
-        # Tarjeta «Vacantes» (Oscar, 1 dic): lo que llegó ese día a todos los clientes (Comunidad incluida, como la
-        # suma de las metas con la que se compara); se calcula aquí para que el Resumen no cuente dos veces.
-        por_dia.append({"fecha": str(e["fecha"]), "estado": e.get("estado", ""), "clientes": clientes,
-                        "recibidas": sum(clientes.values())})
+        por_dia.append({"fecha": str(e["fecha"]), "estado": e.get("estado", ""), "clientes": clientes})
     # «Le llega bien» (Oscar, 1 dic): por perfil, para la marca verde de las tarjetas (regla en `cobertura.py`).
     perfiles = {}
     if hasattr(repo, "asignaciones_por_perfil"):

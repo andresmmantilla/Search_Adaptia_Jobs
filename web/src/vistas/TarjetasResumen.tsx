@@ -170,7 +170,6 @@ function DonaMetas({
 export function TarjetasResumen({
   clientes,
   diaConteo,
-  recibidasDia,
   onCliente,
   perfiles,
   cargos,
@@ -185,7 +184,6 @@ export function TarjetasResumen({
 }: {
   clientes: ResumenCliente[];
   diaConteo?: string;
-  recibidasDia?: number;
   onCliente: (id: string) => void;
   perfiles: number;
   cargos: Cargo[];
@@ -217,10 +215,10 @@ export function TarjetasResumen({
   const bajos = clientes.filter(bajoMeta).length;
   const grilla = clientes.length >= CLIENTES_EN_GRILLA;
   const deHoy = diaConteo === hoyBogota();
-  // P-21.37: lo recibido hoy de lo pedido (la suma de las metas, también la de Comunidad). La cifra la suma el
-  // servidor (`recibidas` del día); si un servidor anterior no la trae, se suma aquí cliente por cliente.
+  // P-21.37: lo recibido hoy de lo pedido (la suma de las metas, también la de Comunidad). La suman los mismos
+  // clientes activos que la meta y que las tarjetas de abajo, así la dona, la tarjeta «Vacantes» y las tarjetas cuadran.
   const recibidasHoy = deHoy
-    ? (recibidasDia ?? clientes.reduce((s, c) => s + (c.recibidas || 0), 0))
+    ? clientes.reduce((s, c) => s + (c.recibidas || 0), 0)
     : null;
   return (
     <section className="resumen-grid resumen-b" aria-label="Resumen del panel">

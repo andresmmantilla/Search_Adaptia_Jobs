@@ -1412,8 +1412,8 @@ def test_resumen_por_cliente_cuenta_recibidas_de_los_ultimos_dias():
     r = servicio.resumen_clientes(repo, fecha="2026-11-15")
     assert repo.pedidas == ["e2", "e1"]
     assert r["busqueda_de_hoy"] is True
-    assert r["dias"] == [{"fecha": "2026-11-14", "estado": "parcial", "clientes": {"c1": 2, "c2": 7}, "recibidas": 9},
-                         {"fecha": "2026-11-15", "estado": "completa", "clientes": {"c1": 4}, "recibidas": 4}]
+    assert r["dias"] == [{"fecha": "2026-11-14", "estado": "parcial", "clientes": {"c1": 2, "c2": 7}},
+                         {"fecha": "2026-11-15", "estado": "completa", "clientes": {"c1": 4}}]
     assert servicio.resumen_clientes(Repo(), fecha="2026-11-17")["busqueda_de_hoy"] is False
 
 
@@ -1425,8 +1425,6 @@ def test_resumen_clientes_en_demo_y_por_confirmar_con_ids():
     assert len(r["dias"]) == 7 and r["busqueda_de_hoy"]
     activos = {c["id"] for c in configuracion_demo()["clientes"]}
     assert set(r["dias"][-1]["clientes"]) == activos
-    # Tarjeta «Vacantes»: lo que llegó hoy es la suma de lo que recibió cada cliente (Comunidad incluida).
-    assert all(d["recibidas"] == sum(d["clientes"].values()) for d in r["dias"])
     pendientes = revision.listar(repo, r["fecha"])["pendientes"]
     assert all(set(p["cliente_ids"]) <= activos and p["cliente_ids"] for p in pendientes)
 
