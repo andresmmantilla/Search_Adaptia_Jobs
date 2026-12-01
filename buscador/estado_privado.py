@@ -134,6 +134,16 @@ TEXTOS_FUENTE = frozenset({"error", "omitida", "aviso", "modo", "ritmo_motivo"})
 DESGLOSES_FUENTE = frozenset({"relectura", "descartadas", "barrido_remoto"})  # contadores con claves fijas del código
 
 
+# P-21.33: la salud de cada sistema de «Portales de empresas» (`por_sistema`: tableros, leídos, fallidos, omitidos y
+# avisos), para que el Vigía avise si HiringRoom, Gupy o Breezy dejan de leerse. Las claves son los sistemas fijos de
+# `ats.SISTEMAS` (no empresas ni lugares; la lista de portales ya está en `trabajo/empresas_ats.csv`) y solo cifras.
+def por_sistema_publico(valor):
+    """Solo los sistemas de `ats.SISTEMAS` con todas sus cifras; uno desconocido se omite (los demás siguen)."""
+    from buscador.fuentes import ats  # aquí: estado_privado no carga las fuentes salvo para esto
+    return {k: v for k, v in valor.items()
+            if k in ats.SISTEMAS and isinstance(v, dict) and all(map(_es_cifra, v.values()))}
+
+
 def _publicable(clave, valor):
     if isinstance(valor, dict):
         return clave in DESGLOSES_FUENTE and all(map(_es_cifra, valor.values()))
@@ -144,7 +154,12 @@ def _publicable(clave, valor):
 
 def fuente_publica(stats):
     """Lo que se publica de una fuente; lo que no tiene la forma esperada no se publica."""
-    return {k: v for k, v in stats.items() if _publicable(k, v)} if isinstance(stats, dict) else {}
+    if not isinstance(stats, dict):
+        return {}
+    publica = {k: v for k, v in stats.items() if _publicable(k, v)}
+    if isinstance(stats.get("por_sistema"), dict) and (sistemas := por_sistema_publico(stats["por_sistema"])):
+        publica["por_sistema"] = sistemas  # P-21.33
+    return publica
 
 
 def fuentes_publicas(fuentes):

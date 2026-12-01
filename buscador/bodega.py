@@ -145,6 +145,27 @@ def _guardar_json(ruta, datos, comprimido=False):
     temporal.replace(ruta)
 
 
+# P-21.33 (T8 de OPERACION.md): la caché de comprobación de enlaces pasaba de 11 MB sin comprimir en `publicado` (GitHub
+# rechaza archivos de más de 100 MiB). Se guarda en .gz; si solo existe el .json de antes (corte o rama anterior), se lee
+# ese, y al guardar el .gz se quita el .json para que no quede una copia vieja que lo pise.
+VERIFICACION = "verificacion_enlaces.json.gz"
+VERIFICACION_ANTIGUA = "verificacion_enlaces.json"
+
+
+def leer_verificacion(trabajo):
+    """La caché de comprobación de enlaces de `trabajo/`: el .gz si existe; si no, el .json de antes; si no, vacía."""
+    for nombre in (VERIFICACION, VERIFICACION_ANTIGUA):
+        ruta = Path(trabajo) / nombre
+        if ruta.exists():
+            return _leer_json(ruta, {})
+    return {}
+
+
+def guardar_verificacion(trabajo, datos):
+    _guardar_json(Path(trabajo) / VERIFICACION, datos, comprimido=True)
+    (Path(trabajo) / VERIFICACION_ANTIGUA).unlink(missing_ok=True)
+
+
 def _paises_activos(cfg):
     nombres = {p["codigo"]: p["nombre"] for p in paises.datos()["paises"]}
     return [(c, nombres[c]) for c in cfg["paises_activos"] if c in nombres]
@@ -696,7 +717,7 @@ def _correr(salida, modo, consulta, pais, hoy, prueba):
     if not consulta:
         cobertura.medir(estado, crudas, vacantes, hoy)  # contrato v40: qué trajo cada búsqueda, para la siguiente
     from buscador import verificar_enlaces
-    cache_enlaces = _leer_json(trabajo / "verificacion_enlaces.json", {})
+    cache_enlaces = leer_verificacion(trabajo)
     # Contrato v39: las fichas de LinkedIn leídas en esta búsqueda ya comprueban sus enlaces (abiertas o cerradas).
     fichas_incorporadas = verificar_enlaces.incorporar(vacantes, cache_enlaces, linkedin_publico.FICHAS)
     indeed_incorporadas = verificar_enlaces.incorporar(vacantes, cache_enlaces, indeed.VISTAS)  # contrato v41
@@ -760,7 +781,7 @@ def _correr(salida, modo, consulta, pais, hoy, prueba):
             revision_corrida[clave].update(resumen_revision.get(clave, {}))
         cifras["descripciones_ganadas"] = resumen_revision.get("descripciones", {}).get("ganadas", 0)
         cfg_revision[clave_s] = max(0, cfg_revision[clave_s] - (time.monotonic() - t0))
-        _guardar_json(trabajo / "verificacion_enlaces.json", cache_enlaces)
+        guardar_verificacion(trabajo, cache_enlaces)
         # También sincronizar cierres de seleccionadas que ya salieron del inventario activo.
         ids_lista = {v["id"] for v in lista}
         if lote_previo.get("fecha") == hoy:

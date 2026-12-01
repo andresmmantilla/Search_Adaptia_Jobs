@@ -397,6 +397,35 @@ abajo.
   las herramientas `diagnostico` o `nueva-fuente`. Si el portal vuelve a traer vacantes, el aviso se va solo.
 - **Si la fuente es LinkedIn:** lee antes [LinkedIn deja de traer vacantes](#linkedin-sin-vacantes): hay cosas que no
   se deben hacer.
+- **Desde el 1 dic (P-21.33)** el Vigía lee la salud de la **Bodega completa** (`datos/salud_bodega_completa.json`; la
+  segunda pasada y «Buscar ahora» para unos perfiles no la pisan) y cuenta como mucho **una búsqueda por día**. También
+  vigila por separado partes de una fuente, con el nombre entre paréntesis:
+  - «Portales de empresas (hiringroom)», «(gupy)», «(breezy)»… — cada sistema de portales de empresas (ver
+    [HiringRoom, Gupy o Breezy dejan de leerse](#portales-ats)). Un sistema con menos de 3 portales leídos no cuenta
+    como cero: unas pocas empresas pueden no tener vacantes ese día.
+  - «Computrabajo (barrido remoto)» y «Bumeran y portales hermanos (barrido remoto)» — ver
+    [Barridos remotos](#barridos-remotos). ZonaJobs va dentro de «Bumeran y portales hermanos»: no se nombra aparte en
+    el aviso porque diría en qué país hay clientes (el issue es público).
+- Si la fuente da error o la bloquean, el aviso es otro: [dio error o quedó bloqueada](#fuente-con-error).
+
+<a id="fuente-con-error"></a>
+### La fuente «…» dio error o quedó bloqueada en las últimas N búsquedas
+
+- **Qué significa:** un portal (o una parte suya, con el nombre entre paréntesis) lleva al menos **2 búsquedas
+  completas seguidas, en días distintos,** fallando: el código dio error, el portal la bloqueó (403/429, un desafío
+  anti-bot) o fallaron **todas** sus peticiones. Un error de una sola noche no avisa (pasa a veces y se arregla solo).
+  Si un día vuelve a traer vacantes, la cuenta empieza de cero y el aviso se va solo.
+- **¿Afecta al cliente?** Poco y poco a poco: los demás portales siguen. Afecta más a los clientes del país de ese
+  portal.
+- **Qué mirar:** en la rama `publicado`, `datos/salud_bodega_completa.json` → `fuentes` → el nombre de la fuente:
+  `error` (solo el tipo, por ejemplo `ConnectTimeout`), `bloqueada`, o `fallidas` igual a `busquedas` (en Jobgether
+  `consultas_fallidas` igual a `consultas`; en Portales de empresas `por_sistema` → el sistema → `leidos` en 0 y
+  `fallidos` > 0; en un barrido, `barrido_remoto` → `fallidas` igual a `peticiones` o `paginas`).
+- **El paso:** [llama a un desarrollador](#llamar-desarrollador) esta semana y dile el nombre de la fuente. **Nunca se
+  intenta saltar un bloqueo** (ni cookies, ni sesión, ni otro ritmo): si el portal prohíbe el uso en su robots.txt o
+  pone un desafío anti-bot permanente, esa fuente se apaga desde `datos/config.yaml` (cada sección de abajo dice cómo).
+- **Si es Computrabajo, Elempleo o Bumeran:** mira antes [la cobertura profunda](#cobertura-profunda) (se puede bajar
+  el ritmo sin tocar mucho código). **Si es LinkedIn:** [LinkedIn deja de traer vacantes](#linkedin-sin-vacantes).
 
 <a id="linkedin-sin-vacantes"></a>
 ### LinkedIn deja de traer vacantes
@@ -468,14 +497,17 @@ una prueba **con vuelta atrás**: si LinkedIn bloquea más, se devuelve.
 - **IxDF** (otro agregador aprobado) no se lee: su robots.txt prohíbe el camino al aviso original. No hay nada que
   vigilar ahí.
 
+<a id="portales-ats"></a>
 ### Portales de empresas: HiringRoom, Gupy o Breezy dejan de leerse
 
 - **Qué es:** desde la P-21.18 «Portales de empresas» también lee los portales de empleo de empresas de LATAM en
   HiringRoom, Gupy y Breezy (Stefanini, BancoEstado, Clarín, Alsea, Topaz…). HiringRoom y Gupy no tienen API: se lee
   la página pública del portal, y si esos sistemas cambian su página puede dejar de entenderse.
-- **Cómo se reconoce:** en la salud privada de la Bodega (la copia de `salud_bodega.json` del operador, no la pública →
-  «Portales de empresas» → `por_sistema`) el sistema tiene `fallidos` igual a `tableros` y `avisos` en 0 varias noches seguidas. Si solo
-  `omitidos` sube, es el tope de tiempo (no es avería).
+- **Cómo se reconoce:** desde el 1 dic (P-21.33) el Vigía avisa solo: [«La fuente … dio error»](#fuente-con-error) o
+  [«… no trajo ninguna vacante»](#fuente-en-cero) con el nombre «Portales de empresas (hiringroom)», «(gupy)» o
+  «(breezy)». A mano: en `datos/salud_bodega_completa.json` de la rama `publicado` → «Portales de empresas» →
+  `por_sistema` (ahora es público: solo el nombre del sistema y cifras), el sistema tiene `leidos` en 0 y `fallidos`
+  > 0, o `avisos` en 0, varias noches seguidas. Si solo `omitidos` sube, es el tope de tiempo (no es avería).
 - **¿Afecta al cliente?** Poco: son unas 5 vacantes nuevas al día en español entre los tres; las demás fuentes siguen.
   Un portal que no se lee no da nada por cerrado.
 - **Qué hace el sistema solo:** un portal que no responde o no se entiende cuenta como fallido esa noche y se reintenta
@@ -491,8 +523,10 @@ una prueba **con vuelta atrás**: si LinkedIn bloquea más, se devuelve.
 - **Qué es:** desde la P-21.21, antes de buscar por cargo, Bumeran y sus hermanos (también ZonaJobs en Argentina) y
   Computrabajo leen la lista de **todas** las vacantes remotas del país (sin palabra clave) y se quedan con las de los
   cargos buscados. Solo se hace en los países donde alguien acepta remoto.
-- **Cómo se reconoce:** en la salud privada de la Bodega (`salud_bodega.json` del operador) → «Bumeran y portales
-  hermanos» o «Computrabajo» → `barrido_remoto`: `fallidas` igual a `peticiones` (o `paginas`) varias noches, o
+- **Cómo se reconoce:** desde el 1 dic (P-21.33) el Vigía avisa solo con el nombre «Computrabajo (barrido remoto)» o
+  «Bumeran y portales hermanos (barrido remoto)» ([error](#fuente-con-error) o [en cero](#fuente-en-cero)). A mano: en
+  la salud de la Bodega (`datos/salud_bodega_completa.json`) → «Bumeran y portales hermanos» o «Computrabajo» →
+  `barrido_remoto`: `fallidas` igual a `peticiones` (o `paginas`) varias noches, o
   `avisos` en 0 cuando antes había decenas. `del_cargo` en 0 con `avisos` altos no es avería: ese día no hubo remotas
   de los cargos buscados.
 - **¿Afecta al cliente?** Poco: son unas pocas remotas al día por país; las búsquedas por cargo siguen igual y un fallo
