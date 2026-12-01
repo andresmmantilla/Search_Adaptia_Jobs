@@ -861,6 +861,9 @@ puede comprobar (v50). Presupuestos en `datos/config.yaml`.
     `descartar` = «No sirve». Mismas etiquetas, aprendizaje y efecto en la búsqueda que un clic del operador; la
     asignación y el país confirmado anotan «Claude (Andrés)». Las dudosas y las de confianza media o baja quedan
     pendientes; lo que el operador decidió mientras tanto se salta. Al terminar se rehacen los borradores de WhatsApp.
+  - **A mano desde Actions (Oscar, 1 dic):** entradas `tope` (hasta 80; el botón usa 40), `resolver_todo` (Claude
+    decide todo con la sección «Modo resolver todo» de las instrucciones y se aplica toda decisión que no sea `dudosa`,
+    con cualquier confianza) y `forzar` (se salta el máximo de 2 al día). `--max-turns 6`. El botón no cambia.
 
 ## 12. WhatsApp y mensajes
 

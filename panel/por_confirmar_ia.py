@@ -27,7 +27,8 @@ from buscador import normalizar, paises
 from panel import revision
 from panel.repositorio import ErrorRepositorio, hoy
 
-TOPE = 40            # vacantes por corrida (las más útiles primero)
+TOPE = 40            # vacantes por corrida (las más útiles primero); lo que usa el botón del panel
+TOPE_MAXIMO = 80     # Oscar, 1 dic: a mano desde Actions se puede pedir hasta 80 (`tope` del flujo)
 LARGO_TEXTO = 900    # caracteres del texto de cada vacante: con 40, la entrada queda en ≈ 15-20 mil tokens
 AUTOR = "Claude (Andrés)"
 CLAVE_ESTADO = "por_confirmar_claude"  # panel_ajustes: la última corrida (el panel muestra cuántas resolvió/dejó)
@@ -52,7 +53,7 @@ class Decision(BaseModel):
 class Respuesta(BaseModel):
     model_config = ConfigDict(extra="forbid")
     lote: str = Field(min_length=8, max_length=8)
-    decisiones: list[Decision] = Field(max_length=TOPE)
+    decisiones: list[Decision] = Field(max_length=TOPE_MAXIMO)
 
 
 def _sin_contacto(texto):
@@ -144,7 +145,7 @@ def _paises(lista):
     return codigos
 
 
-def validar(repo, fecha, crudo):
+def validar(repo, fecha, crudo, resolver_todo=False):
     """Revisa TODO antes de aplicar nada: el esquema, el lote y que cada entrada tenga sentido (perfiles de esa vacante,
     países reconocidos). Un solo error y no se aplica ninguna. Devuelve (decisiones listas, ya no pendientes)."""
     try:
@@ -166,8 +167,9 @@ def validar(repo, fecha, crudo):
         if d.id not in pendientes:
             ya_no.append(d.id)  # la decidió el operador mientras tanto: no es un error de formato
             continue
-        if d.decision == "dudosa" or d.confianza != "alta":
-            continue  # no se aplica: queda para el operador (y un detalle suyo no anula las demás)
+        if d.decision == "dudosa" or (d.confianza != "alta" and not resolver_todo):
+            continue  # no se aplica: queda para el operador (y un detalle suyo no anula las demás). Con
+            # `resolver_todo` (Oscar, 1 dic, a mano) se aplica toda decisión que no sea «dudosa», con cualquier confianza.
         rev = pendientes[d.id]
         de_cargo = rev.get("motivo") in revision.DUDAS_DE_CARGO
         propios = {alias[p["perfil_id"]] for p in rev.get("perfiles") or [] if p.get("perfil_id") in alias}
@@ -189,11 +191,11 @@ def validar(repo, fecha, crudo):
     return listas, ya_no
 
 
-def aplicar(repo, fecha, crudo, comprobar=None):
+def aplicar(repo, fecha, crudo, comprobar=None, resolver_todo=False):
     """Valida todo y aplica solo las de confianza alta (no las dudosas) con `revision.decidir`, como los botones:
     sirve → «Sirve» con sus países, solo para los perfiles que dijo Claude · solo_base → «Sirve» sin perfiles (queda en
     la base con sus países) o, si la duda es el cargo, «No sirve» para ese cargo · descartar → «No sirve»."""
-    listas, ya_no = validar(repo, fecha, crudo)
+    listas, ya_no = validar(repo, fecha, crudo, resolver_todo)
     total = len(Respuesta.model_validate(json.loads(crudo) if isinstance(crudo, str) else crudo).decisiones)
     resultado = {"resueltas": 0, "asignadas": 0, "dejadas": total - len(listas) - len(ya_no),
                  "ya_decididas": len(ya_no), "fallidas": 0}
@@ -246,6 +248,8 @@ def main(argv=None):
     g.add_argument("--estado", choices=("sin_token", "fallo"), help="anota que la corrida no pudo revisar")
     p.add_argument("--salida", help="archivo para --listar (por defecto, la salida estándar)")
     p.add_argument("--tope", type=int, default=TOPE)
+    p.add_argument("--resolver-todo", action="store_true",
+                   help="aplica toda decisión que no sea «dudosa», con cualquier confianza (a mano, Oscar 1 dic)")
     a = p.parse_args(argv)
     from panel.repositorio import RepositorioSupabase
     repo, fecha = RepositorioSupabase(), hoy()
@@ -255,7 +259,7 @@ def main(argv=None):
         print(f"Por confirmar con Claude: {a.estado}.")
         return 0
     if a.listar:
-        datos = listar(repo, fecha, max(1, min(a.tope, TOPE)))
+        datos = listar(repo, fecha, max(1, min(a.tope, TOPE_MAXIMO)))
         texto = a_texto(datos)
         if a.salida:
             with open(a.salida, "w", encoding="utf-8") as f:
@@ -268,7 +272,8 @@ def main(argv=None):
         crudo = f.read()
     from buscador import verificar_enlaces
     try:
-        resultado = aplicar(repo, fecha, crudo, comprobar=verificar_enlaces.comprobar)
+        resultado = aplicar(repo, fecha, crudo, comprobar=verificar_enlaces.comprobar,
+                            resolver_todo=a.resolver_todo)
     except ErrorRepositorio as e:
         anotar(repo, configurado=True, ultima={"estado": "rechazada", "fecha": fecha, "motivo": e.mensaje[:300]})
         print(f"No se aplicó nada: {e.mensaje}", file=sys.stderr)
