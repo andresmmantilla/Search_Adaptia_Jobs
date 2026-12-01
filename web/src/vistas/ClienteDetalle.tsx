@@ -196,7 +196,7 @@ export function ClienteDetalle({
                 <div
                   className="dias-tomar"
                   role="group"
-                  aria-label="Tomar las vacantes de un día para enviarlas por WhatsApp"
+                  aria-label="Ver y copiar para WhatsApp las vacantes de un día"
                 >
                   {serie
                     .filter((d) => d.n > 0)
@@ -205,11 +205,11 @@ export function ClienteDetalle({
                         key={d.fecha}
                         type="button"
                         className="button secondary"
-                        aria-label={`Tomar las ${d.n} vacantes del ${fecha(d.fecha)}`}
+                        aria-label={`Ver y copiar para WhatsApp las ${d.n} vacantes del ${fecha(d.fecha)}`}
                         onClick={() => onVacantes(d.fecha)}
                       >
                         <MessageCircle size={14} aria-hidden="true" />
-                        Tomar vacantes · {diaCorto(d.fecha)}
+                        Ver y copiar las de {diaCorto(d.fecha)}
                       </button>
                     ))}
                 </div>

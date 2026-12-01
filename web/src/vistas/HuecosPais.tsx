@@ -55,7 +55,15 @@ export function HuecosPorPais({
           «Fuente nueva el mismo día» en la guía del panel.
         </Ayuda>
       </h3>
-      <div className="tabla-huecos">
+      {/* P-21.36 (E-UI A2): la tabla se desplaza a lo ancho en móvil; con teclado también se llega. */}
+      <div
+        className="tabla-huecos"
+        // Región desplazable a lo ancho: con teclado se llega a ella (axe scrollable-region-focusable).
+        // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex
+        tabIndex={0}
+        role="region"
+        aria-label="Huecos por país"
+      >
         <table aria-labelledby="huecos-titulo">
           <thead>
             <tr>

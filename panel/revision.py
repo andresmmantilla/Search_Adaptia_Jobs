@@ -875,7 +875,7 @@ def _asignar(repo, rev, codigos, fecha, por, comprobar, solo=None, diferir=None)
     ejecucion = repo.ejecucion(fecha)
     version = repo.operativa(fecha)
     if not ejecucion or not version:
-        raise ErrorRepositorio("Todavía no hay búsqueda de hoy. Inténtalo después de la búsqueda de la noche.", 409)
+        raise ErrorRepositorio("Todavía no hay búsqueda de hoy. Inténtalo después de la búsqueda de las 6:30.", 409)
     cfg = validar_version(version)
     fila_catalogo = rev.get("catalogo_vacantes") or {}
     funciones = rev.get("motivo") in DUDAS_DE_CARGO
@@ -1141,7 +1141,7 @@ def cargar_todas(repo, fecha, avance=None):
     from panel.repositorio import ErrorRepositorio
     version = repo.operativa(fecha)
     if not version:
-        raise ErrorRepositorio("Primero programa una configuración en «Cargos y cupos».", 409)
+        raise ErrorRepositorio("Primero programa una configuración en «Cargos y metas».", 409)
     cfg = validar_version(version)
     ejecucion = repo.ejecucion(fecha)
     conteo = repo.conteo_asignaciones(ejecucion["id"], [str(p.id) for p in cfg.perfiles]) if ejecucion else {}

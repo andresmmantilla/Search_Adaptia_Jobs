@@ -345,14 +345,23 @@ export function PorConfirmar({
             {datos.total} {datos.total === 1 ? "pendiente" : "pendientes"}
           </strong>
           {cliente ? " de este cliente" : ""}
-          {datos.ayudan_faltantes
-            ? ` · ${datos.ayudan_faltantes} ayudan a clientes que hoy no llegan a su meta`
-            : ""}{" "}
+          {/* P-21.36 (E-UI A7): el «·» va aparte y se oculta en móvil, para que no empiece una línea. */}
+          {datos.ayudan_faltantes ? (
+            <>
+              <span className="separador-punto" aria-hidden="true">
+                ·
+              </span>
+              <span>
+                {datos.ayudan_faltantes} ayudan a clientes que hoy no llegan a
+                su meta
+              </span>
+            </>
+          ) : null}{" "}
           <Ayuda etiqueta="cómo decidir">
-            <strong>Una sola pregunta:</strong> ¿puede postularse alguien que
-            vive en LATAM o en España? Cada vacante trae la respuesta sugerida y
-            por qué; corrige solo si la ves mal. Atajos con el panel de la
-            derecha seleccionado: Enter acepta la sugerencia · 1 Sirve · 4
+            <strong>Una sola pregunta:</strong> ¿puede postularse alguien desde
+            el país de alguno de tus clientes? Cada vacante trae la respuesta
+            sugerida y por qué; corrige solo si la ves mal. Atajos con el panel
+            de la derecha seleccionado: Enter acepta la sugerencia · 1 Sirve · 4
             Saltar. «No sirve» y «Solo para otro país» van con su botón. Cada
             decisión se puede deshacer durante unos segundos. En la lista, ↑/↓
             cambian de vacante. «Más útil hoy» marca las 10 que más ayudan a tus

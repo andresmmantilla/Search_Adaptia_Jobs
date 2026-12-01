@@ -448,7 +448,7 @@ def importar(repo, revision, contenido, actuales="mantener", confirmacion=""):
     borra los contactos y los mensajes preparados de los clientes anteriores."""
     estado = repo.config()
     if estado["revision"] != revision:
-        raise ErrorRepositorio("La configuración cambió. Recarga antes de importar.", 409)
+        raise ErrorRepositorio("Otra persona lo cambió (o tú en otra ventana). Recarga antes de importar.", 409)
     r = previa(estado["borrador"], contenido, actuales)
     if r["errores"]:
         raise ErrorRepositorio("El archivo tiene errores: revisa la vista previa y corrígelos antes de importar.", 422)
@@ -470,7 +470,7 @@ def borrar_cliente(repo, revision, cliente_id):
     preparados. Las versiones ya programadas y las vacantes ya entregadas se conservan (historial)."""
     estado = repo.config()
     if estado["revision"] != revision:
-        raise ErrorRepositorio("La configuración cambió. Recarga antes de borrar.", 409)
+        raise ErrorRepositorio("Otra persona lo cambió (o tú en otra ventana). Recarga antes de borrar.", 409)
     cfg = estado["borrador"]
     if not any(c["id"] == cliente_id for c in cfg.get("clientes", [])):
         raise ErrorRepositorio("Ese cliente ya no está en la configuración.", 404)

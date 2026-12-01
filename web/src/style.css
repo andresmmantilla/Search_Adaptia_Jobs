@@ -5987,3 +5987,84 @@ select,
   padding: 0;
   border: 0;
 }
+
+/* P-21.36: arreglos pequeños de la auditoría E-UI (carriles/UI.md, A1–A7) y E-UX A5. */
+/* A1: en las tarjetas grandes del Resumen el foco usa el color de foco del tema (el cian no se ve en modo claro). */
+.tarjeta-resumen:focus-visible {
+  outline-color: var(--foco);
+}
+/* A2: las tablas de Historial se recorren con teclado y en móvil no parten los nombres palabra por palabra. */
+.tabla-cobertura:focus-visible,
+.tabla-huecos:focus-visible {
+  outline: 3px solid var(--foco);
+  outline-offset: 2px;
+}
+@media (max-width: 600px) {
+  .tabla-cobertura th[scope="row"],
+  .tabla-huecos th[scope="row"] {
+    min-width: 120px;
+  }
+  .tabla-cobertura .causa {
+    min-width: 200px;
+  }
+  .tabla-huecos td:nth-child(4) {
+    min-width: 180px;
+  }
+}
+/* A3: en la leyenda del Cupo, el punto y la cifra no se encogen; solo el nombre se corta con puntos suspensivos. */
+.cupos-leyenda > span,
+.resumen-b .cupos-leyenda > span {
+  display: flex;
+  min-width: 0;
+  overflow: visible;
+}
+.cupos-leyenda i,
+.cupos-leyenda b {
+  flex: none;
+}
+.cupos-leyenda .nombre {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* A4: el calendario de Vacantes con el mismo estilo que los demás campos. */
+.fecha-resultados input {
+  border: 1px solid var(--osc-line-verde, #dfe7d8);
+  border-radius: 6px;
+  background: var(--osc-bg-neutro-1, #fcfdfa);
+  padding: 8px 11px;
+  font-size: 12px;
+  color: var(--ink);
+  min-height: 39px;
+}
+/* A5: «Nuevo cliente» a una columna en pantallas estrechas. */
+@media (max-width: 560px) {
+  .cliente-cabecera {
+    grid-template-columns: 1fr;
+  }
+}
+/* A6: la barra de acciones de los formularios queda fija abajo mientras se desplaza. */
+.dialog[open] .dialog-actions {
+  position: sticky;
+  bottom: 0;
+  background: var(--osc-bg-neutro-1, #fff);
+  padding-bottom: 4px;
+  z-index: 2;
+}
+/* E-UX A5: la confirmación de «Cancelar» ocupa la misma barra. */
+.dialog-actions.confirmar-cancelar {
+  flex-wrap: wrap;
+  align-items: center;
+}
+.dialog-actions.confirmar-cancelar > span {
+  margin-right: auto;
+  font-size: 13px;
+  font-weight: 600;
+}
+/* A7: el «·» de Por confirmar no empieza una línea en móvil. */
+@media (max-width: 600px) {
+  .separador-punto {
+    display: none;
+  }
+}
