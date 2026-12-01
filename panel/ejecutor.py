@@ -1325,7 +1325,7 @@ def correr(salida, modo="diario", prueba=False, repo=None, enfoque=ENFOQUE_COMPL
             aporte_apify = registrar(repo, version, fecha, dict(reporte or {}, busquedas_por_perfil=busquedas,
                                                                 posts_por_perfil=posts_por_perfil),
                       reglas_info, vacantes=vacantes,
-                      cache_enlaces=bodega._leer_json(trabajo / "verificacion_enlaces.json", {}),
+                      cache_enlaces=bodega.leer_verificacion(trabajo),
                       limites_rescate=(30, 60) if modo == "incremental" else (MAX_COMPROBAR_RESCATE, SEGUNDOS_RESCATE),
                       limites_pendientes=(0, 0) if modo == "incremental" else LIMITES_PENDIENTES,
                       revision_lote=version["revision"] if modo != "incremental" or arma_lote else None,
