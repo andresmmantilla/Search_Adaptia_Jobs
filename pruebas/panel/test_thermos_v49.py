@@ -63,8 +63,8 @@ def test_varias_pasadas_del_dia_no_pasan_de_la_meta_ni_del_techo(cfg):  # noqa: 
 
 def test_lo_ya_asignado_hoy_cuenta_para_la_meta_y_para_el_techo(cfg):  # noqa: F811
     from panel.modelos import Configuracion
-    cfg["techo_diario"] = 10
     c = Configuracion.model_validate(cfg)
+    c.techo_diario = 10  # P-21.37: el límite es interno (600); aquí se achica para probar el mecanismo
     p = next(x for x in c.perfiles if x.activo)
     filas = [{"perfil_id": str(p.id), "vacante_id": "l1"}]
     completar = ejecutor.Completar(c, {p.id: 1}, filas, ["l1"], {str(p.id): {"l1", "r1", "r2", "r3"}})

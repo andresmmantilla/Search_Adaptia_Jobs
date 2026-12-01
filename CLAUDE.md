@@ -7,7 +7,8 @@ vive (solo español o inglés). El origen LATAM/España es histórico.
 
 Cada mañana el sistema busca vacantes en portales públicos y, con los criterios de cada cliente, asigna las que le
 sirven. Un panel privado (React/Vite + FastAPI) deja al operador gestionar clientes, perfiles, cargos y metas diarias
-bajo un techo del día, revisar vacantes, descargar CSV y copiar el WhatsApp de cada cliente para enviarlo a mano.
+(cada persona recibe su meta al día, no más; sin cupo manual), revisar vacantes, descargar CSV y copiar el WhatsApp
+de cada cliente para enviarlo a mano.
 Sin versión de panel vigente sigue la captura heredada: seis cargos fijos, veinte vacantes por cargo.
 
 **Las reglas vigentes están en `docs/CONTRATO_VIGENTE.md`: es la fuente principal y gana sobre cualquier otro

@@ -1,4 +1,4 @@
-// Resumen del panel: las tarjetas de inicio, la dona del cupo diario y los datos de cada
+// Resumen del panel: las tarjetas de inicio, la dona de las metas del día y los datos de cada
 // cliente que muestran las tarjetas y su detalle.
 import {
   ArrowRight,
@@ -24,7 +24,7 @@ import {
   origenMensaje,
   DistintivoComunidad,
 } from "../comunes";
-import { conMetas, perfilSinCiudad } from "../perfiles";
+import { bajoSuMeta, conMetas, perfilSinCiudad } from "../perfiles";
 
 // Resumen con jerarquía (13 nov, pedido de Oscar): Clientes y Cargos y cupos mandan; Vacantes, Por confirmar y
 // Mensajes acompañan; Actividad es una franja tipo «entrada de evento» con la próxima búsqueda. La rejilla no es
@@ -104,52 +104,52 @@ export function resumenDeClientes(
       a.nombre.localeCompare(b.nombre, "es"),
   );
 }
-const bajoMeta = (c: ResumenCliente) =>
-  c.recibidas != null && c.meta > 0 && c.recibidas < c.meta / 2;
+// P-21.37 (UX A4): la misma regla en todo el panel: bajo su meta = recibió hoy menos que su meta.
+const bajoMeta = (c: ResumenCliente) => bajoSuMeta(c.recibidas, c.meta);
 // Desde 9 clientes las tarjetas pasan a dos columnas (decisión de Oscar, 14 nov).
 const CLIENTES_EN_GRILLA = 9;
-// El techo del día como dona (lista grande, 17 nov): cada cargo es un tramo con su color; el centro dice lo usado.
-function DonaTecho({
-  partes,
+// P-21.37: la dona muestra cuánto de lo pedido hoy (la suma de las metas) ya recibieron los clientes. Antes era el
+// «cupo diario» manual repartido por cargo.
+function DonaMetas({
+  recibidas,
   total,
-  usado,
 }: {
-  partes: { valor: number; color: string }[];
+  recibidas: number | null;
   total: number;
-  usado: number;
 }) {
   const r = 42;
   const largo = 2 * Math.PI * r;
-  // Dónde empieza cada tramo: la suma de los anteriores (calculada antes de pintar).
-  const tramos = partes.map((p) => (largo * p.valor) / Math.max(1, total));
-  const inicios = tramos.map((_, i) =>
-    tramos.slice(0, i).reduce((a, b) => a + b, 0),
-  );
+  const tramo =
+    recibidas == null
+      ? 0
+      : (largo * Math.min(recibidas, total)) / Math.max(1, total);
   return (
     <svg
       className="dona-techo"
       viewBox="0 0 104 104"
       role="img"
-      aria-label={`Cupo diario: ${usado} de ${total} repartidas por cargo`}
+      aria-label={
+        recibidas == null
+          ? `Lo pedido hoy: ${total} vacantes (suma de las metas)`
+          : `Recibidas hoy: ${recibidas} de ${total} pedidas (suma de las metas)`
+      }
     >
       <circle cx="52" cy="52" r={r} className="dona-fondo" />
-      {partes.map((p, i) => (
+      {tramo > 0 && (
         <circle
-          key={i}
           cx="52"
           cy="52"
           r={r}
-          stroke={p.color}
-          strokeDasharray={`${Math.max(0, tramos[i] - 2)} ${largo}`}
-          strokeDashoffset={-inicios[i]}
+          stroke={colores[0]}
+          strokeDasharray={`${Math.max(0, tramo - 2)} ${largo}`}
           transform="rotate(-90 52 52)"
         />
-      ))}
+      )}
       <text x="52" y="55" textAnchor="middle" className="dona-cifra">
-        {usado}
+        {recibidas ?? total}
       </text>
       <text x="52" y="70" textAnchor="middle" className="dona-sub">
-        de {total}
+        {recibidas == null ? "pedidas" : `de ${total}`}
       </text>
     </svg>
   );
@@ -162,7 +162,6 @@ export function TarjetasResumen({
   perfiles,
   cargos,
   total,
-  techo,
   reales,
   comunidad,
   ultima,
@@ -177,7 +176,6 @@ export function TarjetasResumen({
   perfiles: number;
   cargos: Cargo[];
   total: number;
-  techo: number;
   reales: number;
   comunidad: number;
   ultima?: Ejecucion;
@@ -205,6 +203,10 @@ export function TarjetasResumen({
   const bajos = clientes.filter(bajoMeta).length;
   const grilla = clientes.length >= CLIENTES_EN_GRILLA;
   const deHoy = diaConteo === hoyBogota();
+  // P-21.37: lo recibido hoy de lo pedido (la suma de las metas, también la de Comunidad).
+  const recibidasHoy = deHoy
+    ? clientes.reduce((s, c) => s + (c.recibidas || 0), 0)
+    : null;
   return (
     <section className="resumen-grid resumen-b" aria-label="Resumen del panel">
       <div className="resumen-arriba">
@@ -212,39 +214,37 @@ export function TarjetasResumen({
           type="button"
           className={
             "tarjeta-resumen tarjeta-cupos " +
-            (total > 0 && total <= techo ? "green" : "amber")
+            (recibidasHoy == null || recibidasHoy >= total ? "green" : "amber")
           }
           onClick={() => go("Cargos y metas")}
         >
-          {/* 18 nov: título y cifras en una sola línea para que la dona suba. Contrato v43: Comunidad recibe de lo
-              que sobra y hasta su meta, aunque no ocupe cupo. */}
+          {/* 18 nov: título y cifras en una sola línea para que la dona suba. P-21.37: sin cupo manual; lo pedido
+              hoy es la suma de las metas (clientes y Comunidad). */}
           <span className="tarjeta-cabeza cupos-cabeza">
             <SlidersHorizontal size={17} />
-            Cupo diario
+            Metas del día
             <span className="cupos-cifras">
               {"· "}
-              <b>{reales}</b> a clientes
+              <b>{reales}</b> para clientes
               {comunidad > 0 && (
                 <>
                   {" "}
-                  · Comunidad hasta <b>{comunidad}</b>
+                  · Comunidad <b>{comunidad}</b>
                 </>
               )}
             </span>
           </span>
+          <span className="tarjeta-detalle">
+            {recibidasHoy == null
+              ? `Lo pedido hoy (suma de las metas): ${total}`
+              : `${recibidasHoy} de ${total} recibidas hoy de lo pedido (suma de las metas)`}
+          </span>
           <span className="cupos-dona-fila">
-            <DonaTecho
-              partes={conCupo.map((c, i) => ({
-                valor: c.cupo,
-                color: colores[i % 5],
-              }))}
-              total={Math.max(total, techo)}
-              usado={total}
-            />
+            <DonaMetas recibidas={recibidasHoy} total={total} />
             <span className="cupos-leyenda">
-              {conCupo.map((c, i) => (
+              {/* Lo pedido por cargo (la suma de las metas de sus perfiles). */}
+              {conCupo.map((c) => (
                 <span key={c.id}>
-                  <i style={{ background: colores[i % 5] }} />
                   {c.nombre} <b>{c.cupo}</b>
                 </span>
               ))}
@@ -271,7 +271,7 @@ export function TarjetasResumen({
           </strong>
           <span className="tarjeta-detalle">
             {ultima
-              ? `Del cupo, en la búsqueda del ${fecha(ultima.fecha)}` +
+              ? `Elegidas para lo pedido, en la búsqueda del ${fecha(ultima.fecha)}` +
                 (ultima.terminada_en
                   ? ` · actualizada ${horaBogota(ultima.terminada_en)}`
                   : "")
@@ -367,7 +367,7 @@ export function TarjetasResumen({
                   {!borradores
                     ? "Ábrelos para prepararlos"
                     : vivos.length
-                      ? `${vivos.length - enviados} por enviar de ${vivos.length}`
+                      ? `${vivos.length - enviados} de ${vivos.length} ${vivos.length === 1 ? "mensaje listo" : "mensajes listos"} para enviar por WhatsApp`
                       : "Aún no hay mensajes de hoy"}
                 </span>
               </span>
@@ -510,7 +510,8 @@ export function TarjetasResumen({
                     {porEnviar > 0 && (
                       <span className="cliente-por-enviar">
                         <span className="sr-only">, </span>
-                        {porEnviar} por enviar
+                        {porEnviar} {porEnviar === 1 ? "lista" : "listas"} para
+                        enviar por WhatsApp
                         {origen && ` (${origen})`}
                       </span>
                     )}

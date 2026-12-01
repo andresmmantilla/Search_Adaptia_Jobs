@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import { api } from "./api";
 import type { CampoCargo, Configuracion, EstadoConfig } from "./types";
-import { conMetas } from "./perfiles";
+import { LIMITE_TECNICO, conMetas } from "./perfiles";
 
 const vacio: Configuracion = { clientes: [], cargos: [], perfiles: [] };
 // Compara dos configuraciones por su contenido, sin importar el orden de las claves.
@@ -122,9 +122,9 @@ export function useConfiguracion(notify: (s: string, error?: boolean) => void) {
     try {
       // Lo que se sabe sin preguntar al servidor (el mismo cálculo que `validar_publicacion`).
       const m = conMetas(actual.borrador);
-      if (m.reales > m.techo)
+      if (m.reales > LIMITE_TECNICO)
         throw new Error(
-          `Las metas suman ${m.reales} y el cupo diario es ${m.techo}: baja algunas metas o sube el cupo diario en «Cargos y metas», y vuelve a pulsar «Aplicar cambios».`,
+          `Las metas de los clientes suman ${m.reales} y el sistema prepara hasta ${LIMITE_TECNICO} vacantes al día: baja algunas metas y vuelve a pulsar «Aplicar cambios».`,
         );
       if (m.total < 1)
         throw new Error(

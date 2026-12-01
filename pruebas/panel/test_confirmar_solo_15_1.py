@@ -328,22 +328,23 @@ def test_la_fila_sigue_para_quien_aun_esta_en_duda():
 
 
 def test_del_minimo_a_la_meta_respeta_el_techo_y_comunidad_no_recibe_sola():
+    """P-21.37: ya no hay techo manual; el tope es la meta del día de cada persona (contando todas las pasadas)."""
     from panel.modelos import Configuracion
     c = configuracion_demo()
     c["perfiles"][0]["meta_diaria"] = 10
-    c["techo_diario"] = 3
+    c["techo_diario"] = 3  # un borrador anterior: se ignora
     cfg = Configuracion.model_validate(c)
+    assert cfg.techo_diario == 600
 
     class R(Repo):
         def asignadas_de(self, ejecucion_id):
-            return {"x": {"v1", "v2", "v3"}}  # el techo del día (3) ya está lleno
+            return {"x": {"v1", "v2", "v3"}}
     r = R([_pendiente("techo", cfg, reason="")])
-    r.conteo_asignaciones = lambda ejecucion, ids: {i: 5 for i in ids}  # ya tiene el mínimo
+    r.conteo_asignaciones = lambda ejecucion, ids: {i: 10 for i in ids}  # ya llegó a su meta hoy
     _preparar(r, cfg)
     assert not _asignadas(r, "techo")
     r2 = R([_pendiente("techo2", cfg, reason="")])
-    r2.asignadas_de = lambda ejecucion_id: {"x": {"v1"}}  # cabe en el techo
-    r2.conteo_asignaciones = lambda ejecucion, ids: {i: 5 for i in ids}
+    r2.conteo_asignaciones = lambda ejecucion, ids: {i: 9 for i in ids}  # le falta una
     _preparar(r2, cfg)
     assert len(_asignadas(r2, "techo2")) == 1
     c["clientes"][0]["comunidad"] = True

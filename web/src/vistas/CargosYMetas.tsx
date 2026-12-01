@@ -1,5 +1,4 @@
-// «Cargos y metas»: el cupo diario, una tarjeta por cargo con sus cifras y los archivados.
-import { useState } from "react";
+// «Cargos y metas»: lo pedido hoy (suma de metas), una tarjeta por cargo con sus cifras y los archivados.
 import {
   Archive,
   BriefcaseBusiness,
@@ -53,33 +52,19 @@ export function CargosYMetas({
   return (
     <>
       <div className={"allocation card " + (excede ? "invalid" : "")}>
-        <div className="field techo-campo">
-          <label htmlFor="techo-diario">Cupo diario</label>
-          <CampoTecho
-            key={metas.techo}
-            valor={metas.techo}
-            onCambio={(n) => cambiar({ ...draft, techo_diario: n })}
-          />
-        </div>
+        {/* P-21.37 (Oscar, 1 dic): ya no hay cupo diario que ajustar; el total del día es la suma de las metas. */}
         <p className="allocation-texto">
-          <strong>{metas.reales}</strong> a clientes
-          {metas.comunidad > 0 &&
-            ` · Comunidad hasta ${metas.comunidad}`} · {metas.libre} libres
+          <strong>Lo pedido hoy: {metas.total}</strong> · {metas.reales} para
+          clientes
+          {metas.comunidad > 0 && ` · Comunidad ${metas.cabe}`}
           {excede &&
-            " · Las metas de los clientes pasan el cupo diario: baja metas o sube el cupo"}
+            ` · Las metas de los clientes pasan de ${metas.techo} al día, lo máximo que prepara el sistema: baja algunas metas`}
         </p>
-        <Ayuda etiqueta="Cupo diario">
-          Máximo de vacantes al día entre todos, para cuidar los consumos.
-          Primero se llenan las metas de los clientes; el grupo «Comunidad»
-          recibe después, de lo que sobre, y solo hasta su meta.
+        <Ayuda etiqueta="Lo pedido hoy">
+          Es la suma de las metas diarias de los perfiles activos. Cada persona
+          recibe su meta al día, no más; lo que sobra queda para mañana. El
+          grupo «Comunidad» recibe después de los clientes, hasta su meta.
         </Ayuda>
-        <div className="allocation-track">
-          <span
-            style={{
-              width: Math.min((metas.reales / metas.techo) * 100, 100) + "%",
-            }}
-          />
-        </div>
         <button
           className="button secondary small"
           onClick={() => {
@@ -341,37 +326,6 @@ function PreviewCargo({
           " Las que sirven a dos cargos se reparten por turnos según lo que le falta a cada uno. Mejor un solo cargo con varios perfiles."}
       </Ayuda>
     </div>
-  );
-}
-
-// Lista grande del 16 nov: el techo se puede borrar del todo mientras se escribe; se valida al salir del campo.
-function CampoTecho({
-  valor,
-  onCambio,
-}: {
-  valor: number;
-  onCambio: (n: number) => void;
-}) {
-  // Se reinicia con `key` cuando cambia el valor guardado (sin efecto que copie el estado).
-  const [texto, setTexto] = useState(String(valor));
-  const confirmar = () => {
-    const n = Math.round(Number(texto));
-    if (!texto.trim() || !Number.isFinite(n)) return setTexto(String(valor));
-    const limitado = Math.max(1, Math.min(600, n));
-    setTexto(String(limitado));
-    if (limitado !== valor) onCambio(limitado);
-  };
-  return (
-    <input
-      id="techo-diario"
-      type="text"
-      inputMode="numeric"
-      pattern="[0-9]*"
-      value={texto}
-      onChange={(e) => setTexto(e.target.value.replace(/[^0-9]/g, ""))}
-      onBlur={confirmar}
-      onKeyDown={(e) => e.key === "Enter" && confirmar()}
-    />
   );
 }
 

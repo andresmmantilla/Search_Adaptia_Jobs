@@ -137,7 +137,11 @@ def test_borrar_quita_clientes_perfiles_contactos_y_mensajes_y_conserva_cargos()
 def test_techo_excedido_se_avisa_sin_impedir_el_borrador():
     filas = "\n".join(f"Persona {i};QA;120" for i in range(2))
     r = importar.previa(_repo().config()["borrador"], "nombre;cargo;meta_diaria\n" + filas, "borrar")
-    assert r["errores"] == 0 and r["excede_techo"] and r["metas"]["reales"] == 240
+    # P-21.37: sin techo manual, 240 ya no excede; solo se avisa el límite técnico interno (600).
+    assert r["errores"] == 0 and not r["excede_techo"] and r["metas"]["reales"] == 240
+    filas = "\n".join(f"Persona {i};QA;120" for i in range(6))
+    r = importar.previa(_repo().config()["borrador"], "nombre;cargo;meta_diaria\n" + filas, "borrar")
+    assert r["errores"] == 0 and r["excede_techo"] and r["metas"]["reales"] == 720
 
 
 def test_borrar_cliente_individual():

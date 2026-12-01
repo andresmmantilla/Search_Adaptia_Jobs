@@ -16,7 +16,7 @@ from datetime import datetime, timedelta, timezone
 
 from buscador import entrega, normalizar, paises, vacante
 from buscador import registro
-from panel.afinidad import MINIMO_POR_PERFIL, MOTIVO_OTRO_PAIS, evaluar, umbrales_aviso
+from panel.afinidad import MINIMO_POR_PERFIL, MOTIVO_OTRO_PAIS, evaluar, tope_del_dia, umbrales_aviso
 from panel.contenido import MOTIVO_OTRO_OFICIO
 from panel.repositorio import nombres as nombres_de, numeros
 from panel.terminos import grado
@@ -395,7 +395,7 @@ def aceptar_solas(repo, cfg, fecha, recibidas):
             if str(p.id) in ya:
                 continue
             n = conteo.get(str(p.id), 0)
-            if n >= max(MINIMO_POR_PERFIL, int(p.meta_diaria or 0)):
+            if n >= tope_del_dia(p.meta_diaria):  # P-21.37: su meta del día, ni una más
                 siguen.append(info)  # hoy no tiene sitio: sigue en la lista para otro día
                 continue
             if n >= MINIMO_POR_PERFIL and (hoy_usadas is None or (
@@ -876,8 +876,9 @@ def _asignar(repo, rev, codigos, fecha, por, comprobar):
     nuevas = []
     for info in rev.get("perfiles") or []:
         p, cargo = perfiles.get(info["perfil_id"]), cargos.get(info.get("cargo_id"))
-        # Contrato v49: hasta la meta diaria del perfil (antes, solo hasta el mínimo de 5).
-        if not p or not cargo or conteo.get(str(p.id), 0) >= max(MINIMO_POR_PERFIL, int(p.meta_diaria or 0)):
+        # Contrato v49: hasta la meta diaria del perfil (antes, solo hasta el mínimo de 5). P-21.37: ni una más, aunque
+        # la meta sea menor que 5.
+        if not p or not cargo or conteo.get(str(p.id), 0) >= tope_del_dia(p.meta_diaria):
             continue
         if str(p.id) in ya_la_tienen:
             continue

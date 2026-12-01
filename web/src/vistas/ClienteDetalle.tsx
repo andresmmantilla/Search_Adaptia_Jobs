@@ -19,6 +19,7 @@ import type {
 import { Dialog, REGIONES, diaCorto, fecha, nombrePais } from "../comunes";
 import { TarjetaPorConfirmar } from "./TarjetaPorConfirmar";
 import type { ResumenCliente } from "./TarjetasResumen";
+import { bajoSuMeta } from "../perfiles";
 
 // Paso 8 (variante B): el detalle de un cliente desde el Resumen, con sus 7 días, lo que más le corta, su CSV y sus
 // «por confirmar» para decidir ahí mismo.
@@ -157,7 +158,9 @@ export function ClienteDetalle({
                   <div key={d.fecha} aria-hidden="true">
                     <b>{d.n}</b>
                     <i
-                      className={"barra" + (d.n < c.meta / 2 ? " bajo" : "")}
+                      className={
+                        "barra" + (bajoSuMeta(d.n, c.meta) ? " bajo" : "")
+                      }
                       style={{ height: Math.max(4, (d.n / tope) * 100) + "%" }}
                     />
                     <span>{diaCorto(d.fecha)}</span>

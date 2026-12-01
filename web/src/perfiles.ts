@@ -32,12 +32,19 @@ export function perfilNuevo(cliente: string, cargo: string): Perfil {
   };
 }
 
-// Contrato v21: cada perfil tiene su meta diaria y el día tiene un techo. Mismo cálculo que el servidor
-// (panel/modelos.py, aplicar_metas): un perfil antiguo sin meta recibe su parte del cupo anterior del cargo; el cupo
-// de cada cargo es la suma de las metas reales más la parte de Comunidad que cabe bajo el techo.
+// Contrato v21: cada perfil tiene su meta diaria. Mismo cálculo que el servidor (panel/modelos.py, aplicar_metas): un
+// perfil antiguo sin meta recibe su parte del cupo anterior del cargo; el cupo de cada cargo es la suma de las metas
+// reales más la parte de Comunidad que cabe. P-21.37 (Oscar, 1 dic): ya no hay cupo diario manual; el total del día es
+// la suma de las metas y 600 es solo el límite técnico interno (`TECHO_MAXIMO`).
 export const META_POR_DEFECTO = 10;
+export const LIMITE_TECNICO = 600;
+// P-21.37 (UX A4): UNA sola regla de «bajo su meta» en todo el panel (la misma de «Buscar ahora» en el servidor).
+export const bajoSuMeta = (
+  recibidas: number | null | undefined,
+  meta: number,
+) => recibidas != null && meta > 0 && recibidas < meta;
 export function conMetas(cfg: Configuracion) {
-  const techo = cfg.techo_diario ?? 120;
+  const techo = LIMITE_TECNICO;
   const clientes = new Map(
     cfg.clientes.filter((c) => c.activo).map((c) => [c.id, c]),
   );
@@ -86,7 +93,6 @@ export function conMetas(cfg: Configuracion) {
     reales,
     comunidad,
     cabe,
-    libre: Math.max(0, techo - reales - cabe),
     metaDe,
     total: cargos.filter((c) => c.activo).reduce((s, c) => s + c.cupo, 0),
   };
