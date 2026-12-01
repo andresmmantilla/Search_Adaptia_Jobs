@@ -411,3 +411,18 @@ def test_un_post_raro_se_salta(monkeypatch, capsys):
     posts = de.leer_posts(Pedir({"catalogo_vacantes": filas}), FECHA)
     assert len(posts) == 1
     assert "un post del catálogo no se pudo releer (se salta): KeyError" in capsys.readouterr().out
+
+
+def test_buscar_perfil_devuelve_solo_indices(capsys):
+    """Oscar, 1 dic: encontrar el índice anónimo de un perfil por país donde vive + texto del cargo."""
+    cfg = _cfg()
+    r = de.medir(Repo(cfg), FECHA, AHORA, buscar=("", "zzz-no-existe"))
+    assert r["coinciden"] == []
+    p = cfg.perfiles[0]
+    cargo = next(c for c in cfg.cargos if c.id == p.cargo_id)
+    palabra = cargo.nombre.split()[0].upper()  # sin importar mayúsculas
+    r = de.medir(Repo(cfg), FECHA, AHORA, buscar=(p.vive_en.lower(), palabra))
+    assert r["coinciden"] and all(i.startswith("P") for i in r["coinciden"])
+    r2 = de.medir(Repo(cfg), FECHA, AHORA, buscar=("ZZ", palabra))
+    assert r2["coinciden"] == []
+    assert "coinciden" not in de.medir(Repo(cfg), FECHA, AHORA)
