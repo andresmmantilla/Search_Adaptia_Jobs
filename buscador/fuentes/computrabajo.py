@@ -17,9 +17,11 @@ import html
 import re
 import time
 import unicodedata
+from collections import Counter
 from datetime import date, datetime, timedelta, timezone
 
 from buscador import cobertura
+from buscador.fuentes import jobposting
 
 POR_PAGINA = 20  # avisos por página de la búsqueda
 # P-19.3: una combinación (cargo × país × modalidad) que le sirve a alguien y lleva este número de días sin buscarse pasa
@@ -100,6 +102,13 @@ def ficha(pagina, hoy):
     return descripcion[:30000], fecha, bool(CERRADA.search(pagina))
 
 
+def anotar_comprobacion(enlace, descripcion, cerrada):
+    """P-21.26 (punto 8): la ficha leída hoy cuenta como comprobación de 24 h (`jobposting.FICHAS`). Abierta solo si
+    trae la descripción de la oferta (una página sin ella puede ser un listado al que redirigió); cerrada, siempre."""
+    if cerrada or len(descripcion or "") >= 200:
+        jobposting.anotar_ficha(enlace, cerrada)
+
+
 def modalidad(texto):
     """(remoto para `vacante.crear`, sufijo de ubicación). «Presencial y remoto» es híbrido; no se inventa nada más."""
     t = (texto or "").lower()
@@ -113,6 +122,22 @@ def modalidad(texto):
 
 
 REMOTO = ":REMOTO"
+# P-21.26 (auditoría E-COB, 30 nov): la noche visita TODAS las combinaciones (antes, una cada 3–4 días): 2 nombres por
+# visita (3 si quien la necesita va grave), páginas en anchura y hasta 5 por búsqueda. Si la combinación y el nombre ya
+# se buscaron, solo lo publicado desde entonces (`pubdate`, permitido en `/trabajo-de-…`: el robots.txt solo lo
+# prohíbe bajo `/ofertas-de-trabajo/`; comprobado el 1 dic); la primera vez (o tras días sin nada útil), sin filtro.
+NOMBRES_VISITA = 2
+MAX_PAGINAS = 5
+PUBDATES = (1, 3, 7, 15)  # filtros del portal (también ofrece 30: para nosotros es lo mismo que sin filtro)
+
+
+def pubdate(dias, max_dias=30):
+    """El filtro de fecha más corto que cubre `dias` desde la última búsqueda, o None (sin filtro) si son muchos."""
+    if dias >= max_dias:
+        return None
+    return next((v for v in PUBDATES if v >= dias), None)
+
+
 BARRIDO_PAGINAS = 5  # P-21.21: páginas del listado remoto del día por país, como máximo (20 avisos cada una)
 
 
@@ -188,7 +213,8 @@ def paises_remotos(mapa, nombres):
 
 
 def buscar(cliente, mapa, paises_activos, estado, presupuesto, hoy=None, max_fichas=120, reloj=time.monotonic,
-           limite_segundos=None, prioritarias=(), max_paginas=2, desfase_terminos=0, barrido_paginas=BARRIDO_PAGINAS):
+           limite_segundos=None, prioritarias=(), max_paginas=MAX_PAGINAS, desfase_terminos=0,
+           barrido_paginas=BARRIDO_PAGINAS, nombres_visita=NOMBRES_VISITA, max_dias=30):
     """Recorre (familia, país) menos recientes hasta gastar el presupuesto de páginas y lee las fichas. Antes, el
     barrido remoto del día en los países donde alguien acepta remoto (P-21.21).
     `paises_activos`: [(código, nombre)]. Devuelve (vacantes crudas, estadísticas)."""
@@ -197,6 +223,7 @@ def buscar(cliente, mapa, paises_activos, estado, presupuesto, hoy=None, max_fic
     nombres = dict(paises_activos)
     todas = combinaciones(mapa, nombres)
     todas = vencidas_primero(cobertura.repartir(todas, estado, hoy, prioritarias), estado, hoy)
+    estado_antes = dict(estado)  # para la edad de las que queden sin visitar
     avisos, vistos = [], set()
     hechas = fallidas = seguidas = 0
     busquedas_remoto = avisos_remoto = 0
@@ -238,49 +265,78 @@ def buscar(cliente, mapa, paises_activos, estado, presupuesto, hoy=None, max_fic
                 break
     # Un bloqueo del listado remoto no corta las búsquedas por cargo ni las fichas: son otras rutas.
     seguidas = 0
-    for familia, consultas, lugar, _ in todas:
-        codigo = lugar.split(":")[0]
-        if hechas >= presupuesto or seguidas >= 4 or (limite_segundos is not None and reloj() - inicio >= limite_segundos):
-            break
-        b = cobertura.siguiente_busqueda(consultas, hoy, 1, f"{familia}@{lugar}", estado, desfase=desfase_terminos)
-        if b is None:  # contrato v47: ya se buscó hoy y no queda nada nuevo ahí
-            continue
-        consulta = b.terminos[0]
+    # P-21.26: en anchura. Primero la página 1 del primer nombre de TODAS las combinaciones, luego la del segundo
+    # nombre…; después las páginas siguientes (hasta `max_paginas`) de las que se llenaron, primero las de quien va más
+    # grave. Así cada combinación se visita cada noche y la profundidad va a quien más la necesita.
+    graves = cobertura.gravedades(todas)
+    pendientes, visitadas, pubdates = [], set(), Counter()
+
+    def sin_tiempo():
+        return limite_segundos is not None and reloj() - inicio >= limite_segundos
+
+    def pedir(b, familia, lugar, pagina):
+        """Una página de una búsqueda: (tarjetas, o None si falló; ¿página llena?; ¿bloqueo o caída?)."""
+        nonlocal hechas, fallidas, seguidas, busquedas_remoto, avisos_remoto
+        codigo, en_remoto = lugar.split(":")[0], lugar.endswith(REMOTO)
         sitio = SITIOS[codigo]
-        leida = bloqueada = False
-        en_remoto = lugar.endswith(REMOTO)
-        ruta = f"/trabajo-de-{slug(consulta)}" + ("-en-remoto" if en_remoto else "")
-        for pagina in range(b.desde + 1, b.desde + max_paginas + 1):  # en Computrabajo las páginas empiezan en 1
-            if hechas >= presupuesto:
+        filtro = pubdate(b.dias, max_dias)
+        consulta = [f"pubdate={filtro}"] if filtro else []
+        consulta += [f"p={pagina}"] if pagina > 1 else []
+        url = f"https://{sitio}.computrabajo.com/trabajo-de-{slug(b.terminos[0])}" + ("-en-remoto" if en_remoto else "") \
+            + ("?" + "&".join(consulta) if consulta else "")
+        r = cliente.get(url)
+        hechas += 1
+        busquedas_remoto += en_remoto
+        cobertura.anotar_busqueda("computrabajo", familia, lugar)
+        if r is None or r.status_code != 200:
+            fallidas += 1
+            seguidas += 1
+            return None, False, r is None or r.status_code in BLOQUEO or r.status_code >= 500
+        seguidas = 0
+        pubdates[filtro or 0] += 1
+        filas = tarjetas(r.text, sitio)
+        for f in filas:
+            if f["id"] not in vistos:
+                vistos.add(f["id"])
+                avisos_remoto += en_remoto
+                # La modalidad sale de la tarjeta («Remoto», icono `i_home`), nunca de la ruta pedida.
+                avisos.append(dict(f, pais=codigo, familia=familia))
+        llena = len(filas) >= POR_PAGINA
+        cobertura.anotar_paginas(estado, b, hoy, pagina, not llena)
+        return filas, llena, False
+
+    def nombres_de(c):
+        return min(len(c[1]), cobertura.nombres_por_visita(nombres_visita, graves.get(id(c), 0)))
+
+    for k in range(max(map(nombres_de, todas), default=0)):
+        for c in todas:
+            familia, consultas, lugar, _ = c
+            if hechas >= presupuesto or seguidas >= 4 or sin_tiempo():
                 break
-            url = f"https://{sitio}.computrabajo.com{ruta}" + (f"?p={pagina}" if pagina > 1 else "")
-            r = cliente.get(url)
-            hechas += 1
-            if en_remoto:
-                busquedas_remoto += 1
-            if r is None or r.status_code != 200:
-                fallidas += 1
-                seguidas += 1
-                bloqueada = r is None or r.status_code in BLOQUEO or r.status_code >= 500
-                break
-            seguidas = 0
-            leida = True
-            filas = tarjetas(r.text, sitio)
-            for f in filas:
-                if f["id"] not in vistos:
-                    vistos.add(f["id"])
-                    if en_remoto:
-                        avisos_remoto += 1
-                    # La modalidad sale de la tarjeta («Remoto», icono `i_home`), nunca de la ruta pedida.
-                    avisos.append(dict(f, pais=codigo, familia=familia))
-            cobertura.anotar_paginas(estado, b, hoy, pagina, len(filas) < POR_PAGINA)
-            if len(filas) < POR_PAGINA:
-                break
-        if leida or not bloqueada:  # P-19.3: un bloqueo o una caída sin leer nada no cuenta como búsqueda hecha
-            cobertura.anotar_hecha(estado, b, hoy)
+            if k >= nombres_de(c):
+                continue
+            b = cobertura.siguiente_busqueda(consultas, hoy, 1, f"{familia}@{lugar}", estado, max_dias=max_dias,
+                                             desfase=desfase_terminos + cobertura.desfase_nombres(hoy, nombres_visita, k))
+            if b is None:  # contrato v47: ya se buscó hoy y no queda nada nuevo ahí
+                continue
+            filas, llena, bloqueada = pedir(b, familia, lugar, b.desde + 1)  # las páginas empiezan en 1
+            if filas is not None or not bloqueada:
+                # P-19.3: un bloqueo o una caída sin leer nada no cuenta como búsqueda hecha
+                cobertura.anotar_hecha(estado, b, hoy)
+                visitadas.add(id(c))
+            if llena:
+                pendientes.append((graves.get(id(c), 0), b.desde + 2, b.desde + max_paginas, (b, familia, lugar)))
+
+    def siguiente(dato, pagina):
+        filas, llena, _ = pedir(*dato, pagina)
+        return None if filas is None else llena
+    paginas_extra = cobertura.paginas_siguientes(pendientes, siguiente,
+                                                 lambda: hechas < presupuesto and seguidas < 4 and not sin_tiempo())
     # Contrato v49: solo se lee la ficha de un aviso cuyo título es de un cargo buscado (los demás se descartan después
     # por «sin familia» y gastaban las fichas: el 25 nov quedaron 554 de 739 avisos guardados sin descripción), y
     # primero las de cargos con personas cortas en ese país.
+    unicas = {id(c): c for c in todas}  # en «Buscar ahora» una combinación puede venir varias veces (vueltas)
+    sin_visitar = [c for i, c in unicas.items() if i not in visitadas]
     del_cargo = {a["id"] for a in avisos if es_del_cargo(a["titulo"], a["familia"])}
     avisos.sort(key=lambda a: a["familia"] not in prioritarias)
     avisos.sort(key=lambda a: not cobertura.va_primero(a["familia"], a["pais"]))  # estable
@@ -294,6 +350,7 @@ def buscar(cliente, mapa, paises_activos, estado, presupuesto, hoy=None, max_fic
                 descripcion, fecha, cerrada = ficha(r.text, hoy)
                 con_ficha += 1
                 seguidas = 0
+                anotar_comprobacion(a["enlace"], descripcion, cerrada)
             elif r is not None and r.status_code in (403, 429):
                 seguidas += 1
         if cerrada:
@@ -306,7 +363,11 @@ def buscar(cliente, mapa, paises_activos, estado, presupuesto, hoy=None, max_fic
                        "remoto": remoto, "fuente": NOMBRE})
     stats = {"busquedas": hechas, "fallidas": fallidas, "avisos": len(avisos), "del_cargo": len(del_cargo),
              "con_descripcion": con_ficha, "cerradas": cerradas, "combinaciones_total": len(todas),
-             "busquedas_remoto": busquedas_remoto, "avisos_remoto": avisos_remoto}
+             "busquedas_remoto": busquedas_remoto, "avisos_remoto": avisos_remoto,
+             # P-21.26: combinaciones visitadas hoy y la edad (días) de la más vieja que quedó sin visitar.
+             "combinaciones_visitadas": len(visitadas), "sin_visitar": len(sin_visitar),
+             "edad_max_sin_visitar": max((min(edad(c, estado_antes, hoy), 999) for c in sin_visitar), default=0),
+             "paginas_extra": paginas_extra, "con_pubdate": sum(n for f, n in pubdates.items() if f)}
     if barrido["paises"]:
         stats["barrido_remoto"] = barrido
     return crudas, stats
@@ -336,6 +397,7 @@ def completar_descripciones(cliente, previas, max_fichas, hoy=None, max_dias=30,
             continue
         seguidas = 0
         descripcion, fecha, cerrada = ficha(r.text, hoy)
+        anotar_comprobacion(v["enlace"], descripcion, cerrada)
         if cerrada:
             cerradas += 1
             continue

@@ -17,6 +17,13 @@ from buscador.fuentes.computrabajo import slug
 NOMBRE = "Elempleo"
 BASE = "https://www.elempleo.com"
 PAISES = {"CO"}
+POR_PAGINA = 20
+# P-21.26 (auditoría E-COB): la búsqueda viene ordenada por fecha (`PublishDate_Desc`) y pagina con `/<n>` al final de la
+# ruta (`/co/ofertas-empleo/trabajo-<cargo>/2`, lo arma la propia página; comprobado el 1 dic, su robots.txt no lo
+# cierra). Antes: 1 nombre y 1 página (20 de miles). Ahora 3 nombres por visita (4 si quien la necesita va grave) y
+# hasta 3 páginas, en anchura: primero la página 1 de todo y después las siguientes, primero las de quien va grave.
+NOMBRES_VISITA = 3
+MAX_PAGINAS = 3
 
 
 # Contrato v44: el JobPosting se lee con el lector común (también para Hireline y Magneto).
@@ -46,7 +53,7 @@ def ficha(pagina, hoy):
 
 
 def buscar(cliente, mapa, estado, presupuesto, hoy=None, max_fichas=80, reloj=time.monotonic, limite_segundos=None,
-           prioritarias=()):
+           prioritarias=(), max_dias=30, nombres_visita=NOMBRES_VISITA, max_paginas=MAX_PAGINAS, desfase_terminos=0):
     """Familias del panel con algún perfil en Colombia (o todas en modo heredado). Devuelve (vacantes crudas,
     estadísticas)."""
     hoy = hoy or datetime.now(timezone.utc).date().isoformat()
@@ -67,29 +74,57 @@ def buscar(cliente, mapa, estado, presupuesto, hoy=None, max_fichas=80, reloj=ti
         if resto:
             todas.append((f["id"], resto, "CO", {}))
     todas = cobertura.repartir(todas, estado, hoy, prioritarias)
-    avisos, vistos = [], set()
+    graves = cobertura.gravedades(todas)
+    avisos, vistos, pendientes = [], set(), []
     hechas = fallidas = seguidas = 0
-    for familia, consultas, lugar, _ in todas:
-        if hechas >= presupuesto or seguidas >= 4 or (limite_segundos is not None and reloj() - inicio >= limite_segundos):
-            break
-        b = cobertura.siguiente_busqueda(consultas, hoy, 1, f"{familia}@{lugar}", estado, paginada=False)
-        if b is None:  # contrato v47: ya se buscaron hoy todos sus nombres (lee una sola página)
-            continue
-        consulta = b.terminos[0]
-        r = cliente.get(f"{BASE}/co/ofertas-empleo/trabajo-{slug(consulta)}")
+
+    def sin_tiempo():
+        return limite_segundos is not None and reloj() - inicio >= limite_segundos
+
+    def pedir(b, familia, lugar, pagina):
+        """Una página: True si se llenó (puede haber más), False si no, None si falló."""
+        nonlocal hechas, fallidas, seguidas
+        r = cliente.get(f"{BASE}/co/ofertas-empleo/trabajo-{slug(b.terminos[0])}" + (f"/{pagina}" if pagina > 1 else ""))
         hechas += 1
+        cobertura.anotar_busqueda("elempleo", familia, lugar)
         if r is None or r.status_code != 200:
             fallidas += 1
             seguidas += 1
-            continue
+            return None
         seguidas = 0
-        for enlace, titulo in tarjetas(r.text):
+        filas = tarjetas(r.text)
+        for enlace, titulo in filas:
             if enlace not in vistos:
                 vistos.add(enlace)
                 avisos.append({"enlace": enlace, "titulo": titulo, "familia": familia})
-        cobertura.anotar_hecha(estado, b, hoy)
+        llena = len(filas) >= POR_PAGINA
+        cobertura.anotar_paginas(estado, b, hoy, pagina, not llena)
+        return llena
+
+    def nombres_de(c):
+        return min(len(c[1]), cobertura.nombres_por_visita(nombres_visita, graves.get(id(c), 0)))
+
+    for k in range(max(map(nombres_de, todas), default=0)):
+        for c in todas:
+            familia, consultas, lugar, _ = c
+            if hechas >= presupuesto or seguidas >= 4 or sin_tiempo():
+                break
+            if k >= nombres_de(c):
+                continue
+            b = cobertura.siguiente_busqueda(consultas, hoy, 1, f"{familia}@{lugar}", estado, max_dias=max_dias,
+                                             desfase=desfase_terminos + cobertura.desfase_nombres(hoy, nombres_visita, k))
+            if b is None:  # contrato v47: ya se buscaron hoy todos sus nombres y sus páginas
+                continue
+            llena = pedir(b, familia, lugar, b.desde + 1)
+            if llena is None:
+                continue
+            cobertura.anotar_hecha(estado, b, hoy)
+            if llena:
+                pendientes.append((graves.get(id(c), 0), b.desde + 2, b.desde + max_paginas, (b, familia, lugar)))
+    paginas_extra = cobertura.paginas_siguientes(pendientes, lambda dato, pagina: pedir(*dato, pagina),
+                                                 lambda: hechas < presupuesto and seguidas < 4 and not sin_tiempo())
     avisos.sort(key=lambda a: a["familia"] not in prioritarias)
     crudas, leidas = jobposting.leer_fichas(cliente, [(a["enlace"], a["titulo"], "CO") for a in avisos], hoy, NOMBRE,
                                             max_fichas, reloj, inicio, limite_segundos)
     return crudas, {"busquedas": hechas, "fallidas": fallidas, "avisos": len(avisos), **leidas,
-                    "combinaciones_total": len(todas)}
+                    "combinaciones_total": len(todas), "paginas_extra": paginas_extra}

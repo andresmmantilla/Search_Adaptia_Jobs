@@ -19,7 +19,7 @@ from pathlib import Path
 import yaml
 
 from buscador import calidad, contrato, cobertura, enlaces, estado_privado, familias, medicion, medicion_apify, normalizar, paises, posts_completar, tiempos, vacante
-from buscador.fuentes import (ats, computrabajo, elempleo, getonbrd, infojobs, jobgether, jobint, sitemaps_empleo, tecnoempleo, tableros_latam, torre, indeed, linkedin_apify, linkedin_publico, open_seat,
+from buscador.fuentes import (ats, computrabajo, elempleo, getonbrd, infojobs, jobgether, jobint, jobposting, sitemaps_empleo, tecnoempleo, tableros_latam, torre, indeed, linkedin_apify, linkedin_publico, open_seat,
                               publicaciones_apify, remotos)
 from buscador.http import Cliente
 
@@ -320,7 +320,8 @@ def recoger(cfg, estado, hoy, trabajo, solo_mapa=None, control_apify=None, previ
         crudas, stats = computrabajo.buscar(cliente, mapa, activos, estado.setdefault("computrabajo", {}),
                                             p["computrabajo_busquedas"], hoy=hoy,
                                             max_fichas=p.get("computrabajo_fichas", 150),
-                                            limite_segundos=limite, prioritarias=prioritarias)
+                                            limite_segundos=limite, prioritarias=prioritarias,
+                                            max_dias=cfg["dias_maximos"])
         if previas and p.get("computrabajo_relectura", 0) and not solo_mapa:
             # Contrato v49: los avisos guardados sin descripción se releen con el tiempo que quede de la fuente.
             extra, stats["relectura"] = computrabajo.completar_descripciones(
@@ -361,7 +362,7 @@ def recoger(cfg, estado, hoy, trabajo, solo_mapa=None, control_apify=None, previ
             return [], {"omitida": "sin presupuesto"}
         return elempleo.buscar(Cliente(pausa=(0.6, 1.4)), mapa, estado.setdefault("elempleo", {}),
                                p["elempleo_busquedas"], hoy=hoy, max_fichas=p.get("elempleo_fichas", 80),
-                               limite_segundos=limite, prioritarias=prioritarias)
+                               limite_segundos=limite, prioritarias=prioritarias, max_dias=cfg["dias_maximos"])
 
     def f_sitemap(nombre):
         # Contrato v44: portales en español con sitemap de ofertas y JobPosting (Hireline, Magneto; P-21.22: Trabajando y
@@ -704,6 +705,8 @@ def _correr(salida, modo, consulta, pais, hoy, prueba):
         verificar_enlaces.incorporar(vacantes, cache_enlaces, infojobs.FICHAS)  # modo API: fichas leídas hoy
     portales_incorporadas = verificar_enlaces.incorporar(  # contrato v42: listado hoy en el portal de la empresa
         vacantes, cache_enlaces, verificar_enlaces.vistas_en_portales(enlaces_ats))
+    # P-21.26 (punto 8): fichas leídas hoy por Computrabajo y por las fuentes con JobPosting (Elempleo, Tecnoempleo…).
+    fichas_portales_incorporadas = verificar_enlaces.incorporar(vacantes, cache_enlaces, jobposting.FICHAS)
     entregadas_revision = _leer_json(trabajo / "entregadas.json", {})
     entregadas_revision.update(memoria_db)
     cfg_revision = dict(cfg.get("verificacion_enlaces", {}))
@@ -812,6 +815,8 @@ def _correr(salida, modo, consulta, pais, hoy, prueba):
                                                       retiradas=retiradas)
                 sin_familia.update(sin_mapa)
                 descartes.update(razones)
+                # P-21.26 (punto 8): las fichas que leyó el refuerzo (Computrabajo, Elempleo) también comprueban.
+                verificar_enlaces.incorporar(resultado, cache_enlaces, jobposting.FICHAS)
             return comprobar_destinos(resultado)
 
         def buscar_ronda(mapa, ronda):
@@ -1019,6 +1024,7 @@ def _correr(salida, modo, consulta, pais, hoy, prueba):
     resumen_revision["vistas_indeed_incorporadas"] = indeed_incorporadas
     resumen_revision["vistas_infojobs_incorporadas"] = infojobs_incorporadas
     resumen_revision["vistas_portales_incorporadas"] = portales_incorporadas
+    resumen_revision["fichas_portales_incorporadas"] = fichas_portales_incorporadas
     # Contrato v51: `candidatas_programadas` y `por_necesidad` son de la última llamada; esto suma toda la corrida.
     for clave in SUMAS_COMPROBACION:  # solo eran de la última llamada; la suma va en `en_la_corrida`
         resumen_revision.pop(clave, None)
@@ -1076,7 +1082,8 @@ def _correr(salida, modo, consulta, pais, hoy, prueba):
     if apify_medido:
         reporte["apify"] = apify_medido
     from buscador import publicar
-    publicar.publicar(salida, vacantes, reporte, sin_familia)
+    publicar.publicar(salida, vacantes, reporte, sin_familia,
+                      completa=modo != "incremental" and not consulta and not prueba and not cobertura.modo_faltantes())
     return reporte
 
 

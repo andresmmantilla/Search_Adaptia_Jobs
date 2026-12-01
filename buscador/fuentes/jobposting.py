@@ -4,12 +4,26 @@ y una ficha rara no debe tumbar la fuente. Nada se inventa: lo que la ficha no d
 import html
 import json
 import re
+from datetime import datetime, timezone
 
 from buscador import normalizar, paises
 
 # P-21.9: Pandapé (ATS de Computrabajo) escribe el «+» del tipo como entidad HTML (`ld&#x2B;json`).
 _LDJSON = re.compile(r'<script[^>]*type="application/ld(?:\+|&#x2B;|&#43;)json"[^>]*>(.*?)</script>', re.S | re.I)
 _PERIODO = {"MONTH": "mensual", "YEAR": "anual", "HOUR": "por hora"}
+
+# P-21.26 (punto 8): la ficha que la búsqueda leyó hoy ya es una comprobación del enlace de 24 h (como las fichas de
+# LinkedIn, v39): abierta → «verificada»; cerrada → «rechazada» («vacante cerrada»). Lo llenan `leer_fichas` (Elempleo,
+# Tecnoempleo, Hireline, Magneto, Trabajando, Tecoloco) y Computrabajo; `bodega` lo pasa a
+# `verificar_enlaces.incorporar` (siempre con `destino`: sin él pondría uno de LinkedIn).
+FICHAS = {}
+MOTIVO_FICHA = "ficha leída hoy"
+
+
+def anotar_ficha(enlace, cerrada, destino=""):
+    FICHAS[enlace] = {"estado": "rechazada" if cerrada else "verificada",
+                      "motivo": "vacante cerrada" if cerrada else MOTIVO_FICHA, "destino": destino or enlace,
+                      "comprobada_en": datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")}
 
 
 def bloques(pagina):
@@ -123,7 +137,9 @@ def leer_fichas(cliente, avisos, hoy, fuente, max_fichas, reloj, inicio, limite_
         if not datos:
             continue
         stats["con_descripcion"] += 1
-        if datos.pop("cerrada"):
+        cerrada = datos.pop("cerrada")
+        anotar_ficha(enlace, cerrada)
+        if cerrada:
             stats["cerradas"] += 1
             continue
         crudas.append(dict(datos, titulo=datos["titulo"] or titulo, enlace=enlace, enlace_directo="", fuente=fuente))

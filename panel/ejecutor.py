@@ -6,7 +6,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 
 
-from buscador import bodega, entrega, familias, paises, normalizar
+from buscador import bodega, cobertura, entrega, familias, paises, normalizar
 from buscador import registro
 from panel.afinidad import (AMPLIACIONES, MARCA_VENTANA_POST, MINIMO_POR_PERFIL, TOPE_POSTS_SIN_CONFIRMAR, edad_post,
                             evaluar, evaluar_ampliada, evaluar_post, ventana_post, post_ubicacion, tope_posts, umbrales_aviso, zonas_del_perfil)
@@ -224,8 +224,11 @@ def preparar(version, fecha, aprendidos=None, cortos=(), enfocar=None, huellas=N
     P-21.10: lo que se BUSCA sale solo de ellos. Un cargo sin ninguna persona enfocada queda `buscar: False` (clasifica
     pero ninguna fuente lo busca); en los demás, lugares, países y títulos en español salen solo de las enfocadas, y
     quien solo acepta español no tiene turnos con títulos en inglés (`cobertura.de_personas`).
-    P-21.22: `gravedad` ({perfil: `gravedad.calcular`}), solo con `enfocar`: reparte turnos y vueltas por gravedad."""
+    P-21.22: `gravedad` ({perfil: `gravedad.calcular`}), solo con `enfocar`: reparte turnos y vueltas por gravedad.
+    P-21.26: sin `enfocar` (la Bodega de la noche, `gravedad.calcular_noche`), la gravedad solo viaja en cada persona
+    para repartir la PROFUNDIDAD (páginas y nombres de más, `cobertura.gravedades`); los turnos y pesos no cambian."""
     cfg = validar_version(version)
+    noche = (gravedad or {}) if enfocar is None else {}
     gravedad = (gravedad or {}) if enfocar is not None else {}
     # Con `enfocar`, solo ellos van primero y piden 30 días (no los cortos de la última búsqueda que ya cumplen).
     enfocar = None if enfocar is None else {str(x) for x in enfocar}
@@ -257,6 +260,8 @@ def preparar(version, fecha, aprendidos=None, cortos=(), enfocar=None, huellas=N
         for p in perfiles:  # contrato v40: cada persona con sus lugares y su peso
             if enfocar is None or str(p.id) in enfocar:
                 personas.append(persona_de_busqueda(p, rid, nombres, str(p.id) in cortos, gravedad.get(str(p.id))))
+                if str(p.id) in noche:
+                    personas[-1]["gravedad"] = noche[str(p.id)]["gravedad"]
         for p in perfiles:
             if str(p.id) in cortos:
                 primero.setdefault(rid, set()).update(lugares_perfil(p, nombres))
@@ -312,11 +317,19 @@ def preparar(version, fecha, aprendidos=None, cortos=(), enfocar=None, huellas=N
     motor["presupuestos"].update(linkedin_busquedas=min(300, max(24, len(roles) * 24)),
         # Contrato v50: la búsqueda de cada noche repasa Indeed con varios nombres por combinación (`indeed_repaso` en
         # datos/config.yaml): más búsquedas. La de quien falta (v47) no repasa y conserva las 72 de antes.
-        indeed_busquedas=min(72, max(6, len(roles) * 8)) if enfocar is not None else min(400, max(24, len(roles) * 40)),
+        # P-21.26 (auditoría E-COB, 30 nov): de noche, Indeed, Computrabajo, Elempleo y Bumeran terminaban en < 7 de sus
+        # 50 min por presupuestos heredados, no por tiempo (las fuentes corren en paralelo y la Bodega la marcan
+        # LinkedIn y los portales de empresas). Ahora: Indeed hasta 1.000 búsquedas (usaba 2 de sus 10 min),
+        # Computrabajo todas las combinaciones cada noche (~400 páginas), Elempleo ~90 páginas y Bumeran con 6 nombres
+        # (12 en español). Sin alargar la Bodega; las pausas y los cortes por 429/403 de cada fuente no cambian.
+        # «Buscar ahora» (`enfocar`, 12 min por fuente) conserva los de antes: allí manda el tiempo.
+        indeed_busquedas=min(72, max(6, len(roles) * 8)) if enfocar is not None else min(1000, max(24, len(roles) * 120)),
         getonbrd_busquedas=min(30, len(roles) * 4),
-        computrabajo_busquedas=min(90, max(12, len(roles) * 12)),
-        elempleo_busquedas=min(30, max(6, len(roles) * 3)),
-        jobint_busquedas=min(240, max(20, len(roles) * 24)),  # v50: Bumeran y portales hermanos
+        computrabajo_busquedas=min(90, max(12, len(roles) * 12)) if enfocar is not None else
+        min(400, max(24, len(roles) * 45)),
+        elempleo_busquedas=min(30, max(6, len(roles) * 3)) if enfocar is not None else min(90, max(10, len(roles) * 10)),
+        jobint_busquedas=min(240, max(20, len(roles) * 24)) if enfocar is not None else
+        min(480, max(40, len(roles) * 48)),  # v50: Bumeran y portales hermanos
         apify_busquedas=0,  # contrato v11: Apify solo para perfiles bajo el mínimo (rescate dirigido)
         empresas_por_probar=20, remotos_paginas=24)
     if enfocar is not None:
@@ -335,7 +348,7 @@ def preparar(version, fecha, aprendidos=None, cortos=(), enfocar=None, huellas=N
 @contextmanager
 def activar(version, fecha, aprendidos=None, cortos=(), enfocar=None, huellas=None, gravedad=None):
     mapa, cfg, motor = preparar(version, fecha, aprendidos, cortos, enfocar, huellas, gravedad)
-    from buscador import cobertura, contrato
+    from buscador import contrato
     cobertura.configurar_primero(motor.get("lugares_primero"))
     cobertura.configurar_personas(motor.get("personas_busqueda"))
     cobertura.configurar_faltantes(motor.get("faltantes"))
@@ -1203,13 +1216,19 @@ def correr(salida, modo="diario", prueba=False, repo=None, enfoque=ENFOQUE_COMPL
         except Exception as e:  # noqa: BLE001 — sin el pedido, la búsqueda completa de siempre
             registro.aviso("ejecutor:pedido", e)
             enfocar, primero = None, set()
-    gravedad = {}
+    gravedad, profundidad = {}, {}
     if enfocar:
         # P-21.22: gravedad de cada persona enfocada (faltantes, segunda del Reloj o pedido): ordena y reparte el esfuerzo.
         gravedad = grav.calcular(repo, version, fecha, enfocar)
         if gravedad:
             bodega.etapa(f"Primero los más graves: {sum(1 for g in gravedad.values() if g['gravedad'] == 1)} en 0 "
                          f"de {len(gravedad)} enfocados (P-21.22)")
+    elif modo != "incremental":
+        # P-21.26: de noche, la gravedad del último día reparte la profundidad (más páginas/nombres a quien va peor).
+        profundidad = grav.calcular_noche(repo, version, fecha)
+        if profundidad:
+            graves = sum(1 for g in profundidad.values() if g["gravedad"] >= cobertura.GRAVE)
+            bodega.etapa(f"Más profundidad para los más graves: {graves} de {len(profundidad)} perfiles (P-21.26)")
     ejecucion = iniciar(repo, version, fecha)
     reglas_info, reglas = {}, []
     if hasattr(repo, "decisiones_ubicacion"):
@@ -1227,7 +1246,7 @@ def correr(salida, modo="diario", prueba=False, repo=None, enfoque=ENFOQUE_COMPL
         lote_de = (ejecucion.get("resumen") or {}).get("revision_del_lote")
         arma_lote = modo == "incremental" and lote_de is not None and lote_de != version["revision"]
         with activar(version, fecha, aprendidos, perfiles_cortos(repo, version, fecha) | primero, enfocar, huellas,
-                     gravedad=gravedad):
+                     gravedad=gravedad or profundidad):
             if arma_lote:
                 bodega._config_operativa["completar_lote"] = True
             if hasattr(repo, "decisiones_ubicacion"):
@@ -1242,7 +1261,6 @@ def correr(salida, modo="diario", prueba=False, repo=None, enfoque=ENFOQUE_COMPL
             bodega._config_operativa["empresas_objetivo"] = sorted({v["empresa"] for v in previas
                 if any(c["activo"] and grado(v["titulo"],c)[0] for c in cargos)})[:120]
             reporte = bodega.correr(salida, modo=modo, hoy=fecha)
-            from buscador import cobertura
             busquedas = cobertura.busquedas_por_persona()  # contrato v40, solo en el resumen privado de Supabase
             posts_por_perfil = cobertura.posts_por_persona()  # P-21.22: consultas de posts y crédito por persona
             bodega.etapa("Registrar asignaciones por perfil")

@@ -2,7 +2,7 @@
 from concurrent.futures import ThreadPoolExecutor
 
 from buscador import cobertura, normalizar, paises, vacante
-from buscador.fuentes import getonbrd, indeed, linkedin_publico, publicaciones_apify
+from buscador.fuentes import computrabajo, elempleo, getonbrd, indeed, jobint, linkedin_publico, publicaciones_apify
 from buscador.http import Cliente
 
 
@@ -33,10 +33,36 @@ def buscar(mapa, activos, estado, hoy, ronda, cfg, dias_maximos=30, ritmo=None):
                      if q not in terminos]
         return getonbrd.buscar(Cliente(pausa=(0.3, 0.8)), terminos[:cfg.get("getonbrd_busquedas", 6)])
 
+    # P-21.26 (E-COB): Computrabajo, Bumeran y Elempleo también refuerzan (solo los cargos con faltantes, con nombres
+    # que esa ronda aún no buscó y sin barridos). Corren en paralelo y caben en los ~3 min que ya usa LinkedIn.
+    def fuente_computrabajo():
+        if not cfg.get("computrabajo_busquedas", 0):
+            return [], {"omitida": "sin presupuesto"}
+        return computrabajo.buscar(Cliente(pausa=(0.6, 1.4)), mapa, activos, estado.setdefault("computrabajo", {}),
+                                   cfg["computrabajo_busquedas"], hoy=hoy, max_fichas=cfg.get("computrabajo_fichas", 40),
+                                   limite_segundos=limite, prioritarias=prioritarias, desfase_terminos=desfase,
+                                   barrido_paginas=0, max_paginas=2, max_dias=dias_maximos)
+
+    def fuente_jobint():
+        if not cfg.get("jobint_busquedas", 0):
+            return [], {"omitida": "sin presupuesto"}
+        return jobint.buscar(Cliente(), mapa, activos, estado.setdefault("jobint", {}), cfg["jobint_busquedas"],
+                             hoy=hoy, max_dias=dias_maximos, limite_segundos=limite, prioritarias=prioritarias,
+                             barrido_paginas=0, desfase_terminos=desfase)
+
+    def fuente_elempleo():
+        if not cfg.get("elempleo_busquedas", 0):
+            return [], {"omitida": "sin presupuesto"}
+        return elempleo.buscar(Cliente(pausa=(0.6, 1.4)), mapa, estado.setdefault("elempleo", {}),
+                               cfg["elempleo_busquedas"], hoy=hoy, max_fichas=cfg.get("elempleo_fichas", 20),
+                               limite_segundos=limite, prioritarias=prioritarias, max_dias=dias_maximos,
+                               desfase_terminos=desfase, max_paginas=1)
+
     crudas, salud = [], {}
-    with ThreadPoolExecutor(3) as ex:
-        tareas = [(nombre, ex.submit(funcion)) for nombre, funcion in
-                  (("LinkedIn", linkedin), ("Indeed", fuente_indeed), ("Get on Board", gob))]
+    fuentes = (("LinkedIn", linkedin), ("Indeed", fuente_indeed), ("Get on Board", gob),
+               ("Computrabajo", fuente_computrabajo), (jobint.NOMBRE, fuente_jobint), ("Elempleo", fuente_elempleo))
+    with ThreadPoolExecutor(len(fuentes)) as ex:
+        tareas = [(nombre, ex.submit(funcion)) for nombre, funcion in fuentes]
         for nombre, tarea in tareas:
             try:
                 datos, stats = tarea.result()
