@@ -444,6 +444,8 @@ test("móvil 360 px: ninguna sección se sale de la pantalla y Mensajes apila t�
     expect(await cabe(), "desborda #" + ruta).toBe(true);
   }
   // Mensajes: «Mensajes de hoy» en su fila y los botones debajo, dentro de la pantalla.
+  await page.goto("/#mensajes");
+  await page.getByRole("heading", { level: 1 }).waitFor();
   const titulo = page.getByRole("heading", {
     level: 2,
     name: /Mensajes de hoy/,
