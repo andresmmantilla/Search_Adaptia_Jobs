@@ -37,6 +37,12 @@ on:
         description: "P-16.1: entrega por perfil anónimo (14 días, embudo, «Por confirmar», repeticiones); solo lectura"
         type: boolean
         default: false
+      buscar_pais:
+        description: "Con medir_entrega: país donde vive el perfil que buscas (p. ej. CO); solo devuelve su índice P0x"
+        default: ""
+      buscar_cargo:
+        description: "Con medir_entrega: texto del nombre de su cargo (p. ej. product); solo devuelve su índice P0x"
+        default: ""
 
 permissions:
   contents: read
@@ -103,7 +109,9 @@ jobs:
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
-        run: python -m buscador.diagnostico_entrega --salida diagnostico_entrega
+          BUSCAR_PAIS: ${{ inputs.buscar_pais }}
+          BUSCAR_CARGO: ${{ inputs.buscar_cargo }}
+        run: python -m buscador.diagnostico_entrega --salida diagnostico_entrega --buscar-pais "$BUSCAR_PAIS" --buscar-cargo "$BUSCAR_CARGO"
       - name: Guardar la medición (1 día)
         if: ${{ inputs.medir_entrega && always() }}
         uses: actions/upload-artifact@v6

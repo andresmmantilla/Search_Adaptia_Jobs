@@ -405,8 +405,13 @@ def _dias(desde, hasta):
         return None
 
 
+def _sin_tildes(texto):
+    import unicodedata
+    return "".join(ch for ch in unicodedata.normalize("NFD", str(texto or "").casefold()) if not unicodedata.combining(ch))
+
+
 def calcular(fecha, cfg, cargos, catalogo, ejecuciones, conteo, metas, recibidas, asignadas_hoy, revisiones,
-             ahora=None, posts=None):
+             ahora=None, posts=None, buscar=None):
     """Todo el cálculo, sin leer nada (las pruebas lo llaman con datos sintéticos).
     - cfg: Configuracion vigente · cargos: {cargo_id: cargo operativo} · catalogo: vacantes de `_vacante`
     - ejecuciones: [{id, fecha}] la más reciente primero · conteo: Counter((ejecucion_id, perfil_id))
@@ -479,7 +484,8 @@ def calcular(fecha, cfg, cargos, catalogo, ejecuciones, conteo, metas, recibidas
                 **({"posts": dict(embudo_posts(recientes, raw, p, fecha, antes, hoy_ids, bajo_tope),
                                   post_bajo_tope=bajo_tope)}
                    if recientes is not None else {}),
-            }, {"grupo": grupo_de(p), "faltan": max(0, meta - hoy_n),
+            }, {"grupo": grupo_de(p), "faltan": max(0, meta - hoy_n), "_vive": str(p.vive_en or "").upper(),
+                "_cargo": str(getattr(c, "nombre", "") or ""),
                 "deficit": round(sum(max(0, m - n) for n, m in serie) / len(serie), 2) if serie else 0.0}))
     # Índice anónimo: los clientes primero, de quien menos recibe a quien más (sin datos = primero).
     filas.sort(key=lambda x: (x[0]["tipo"] != "cliente", -1 if x[0]["media"] is None else x[0]["media"], x[0]["hoy"]))
@@ -510,7 +516,13 @@ def calcular(fecha, cfg, cargos, catalogo, ejecuciones, conteo, metas, recibidas
                           key=lambda x: (-x["deficit_medio_14d"], -x["faltan_hoy"], x["causa"], x["paso"]))
     reales = [f for f, _ in con_privado]
     apify = por_fuente.pop("_apify", Counter())
+    coinciden = None
+    if buscar:  # Oscar, 1 dic: qué índice anónimo es un perfil (país donde vive + texto del cargo); solo índices
+        pais, texto = buscar[0].strip().upper(), _sin_tildes(buscar[1]).strip()
+        coinciden = [f["indice"] for f, privado in filas
+                     if (not pais or privado["_vive"] == pais) and texto and texto in _sin_tildes(privado["_cargo"])]
     return {
+        **({"coinciden": coinciden} if coinciden is not None else {}),
         "fecha": fecha, "ultima_busqueda": str(ventana[0].get("fecha", ""))[:10] if ventana else "",
         "busquedas_en_ventana": len(ventana), "dias_ventana": DIAS, "catalogo_activo": len(catalogo),
         "totales": {
@@ -620,6 +632,7 @@ from panel.medir_confirmar import CLAVES as _CLAVES_CONFIRMAR  # noqa: E402 - P-
 
 # ── Lista blanca de lo que sale ────────────────────────────────────────────────────────────────────────────────────
 CLAVES = frozenset({
+    "coinciden",
     *PASOS, *ENLACES, *FUENTES, *GRUPOS, *DUDAS, *set(LUGARES.values()), LUGAR_OTRO, *IDIOMAS, "idioma_motivos",
     "idioma_por_fuente",
     "fecha", "ultima_busqueda", "busquedas_en_ventana", "dias_ventana", "catalogo_activo", "totales", "perfiles",
@@ -742,7 +755,7 @@ def resumen_md(r):
     return "\n".join(partes) + "\n"
 
 
-def medir(repo, fecha=None, ahora=None):
+def medir(repo, fecha=None, ahora=None, buscar=None):
     """Lee y calcula; los avisos internos del repositorio no se imprimen (podrían traer una dirección con ids)."""
     avisos = io.StringIO()
     with contextlib.redirect_stderr(avisos):
@@ -759,7 +772,7 @@ def medir(repo, fecha=None, ahora=None):
                 avisar(f"la sección de posts no se pudo leer (intento {intento} de 2)", e)
                 if intento == 1:
                     time.sleep(ESPERA_REINTENTO)
-        resultado = calcular(**datos, ahora=ahora, posts=posts)
+        resultado = calcular(**datos, ahora=ahora, posts=posts, buscar=buscar)
         resultado["posts"] = resumen_de_posts
         try:
             resultado["repeticiones"] = repeticiones(repo.pedir)
@@ -783,16 +796,22 @@ def main(argv=None):
     args = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     args.add_argument("--salida", default="diagnostico_entrega")
     args.add_argument("--fecha", default=None, help="Fecha de Bogotá (AAAA-MM-DD); por defecto, hoy")
+    args.add_argument("--buscar-pais", default="", help="código del país donde vive (p. ej. CO)")
+    args.add_argument("--buscar-cargo", default="", help="texto que contiene el nombre del cargo (p. ej. product)")
     a = args.parse_args(argv)
+    buscar = (a.buscar_pais, a.buscar_cargo) if a.buscar_cargo.strip() else None
     try:
         from panel.repositorio import RepositorioSupabase
-        resultado = medir(RepositorioSupabase(), a.fecha)
+        resultado = medir(RepositorioSupabase(), a.fecha, buscar=buscar)
     except Exception as e:  # noqa: BLE001 - solo el tipo: el mensaje podría traer datos
         print("::error::No se pudo medir la entrega (" + type(e).__name__ + ").")
         return 1
     if resultado["repeticiones"].get("disponible") is False:
         print("::warning::No se pudo contar las repeticiones; el embudo sí se midió.")
     texto, md = json.dumps(resultado, ensure_ascii=False, indent=1), resumen_md(resultado)
+    if "coinciden" in resultado:
+        md = ("**Perfiles que coinciden con la búsqueda: " + (", ".join(resultado["coinciden"]) or "ninguno")
+              + "**" + chr(10) * 2 + md)
     carpeta = Path(a.salida)
     carpeta.mkdir(parents=True, exist_ok=True)
     (carpeta / "entrega.json").write_text(texto, encoding="utf-8")
