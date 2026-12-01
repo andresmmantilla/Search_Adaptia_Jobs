@@ -6276,3 +6276,64 @@ select,
   color: #3cdd7a;
   box-shadow: 0 0 0 1px #3cdd7a55;
 }
+
+/* Ajustes de entrega (dic), lo que faltaba del arreglo móvil:
+   - el botón de tema (y «Cerrar sesión») se alinea con el título en tableta y teléfono: nunca queda solo en una fila;
+   - las listas desplegables y los botones de texto de Historial miden al menos 40 px en el teléfono;
+   - en el teléfono el aviso tras una acción va en el flujo, arriba, y empuja el contenido en vez de taparlo. */
+.heading-tema {
+  display: contents;
+}
+/* Tarjeta «Vacantes» del Resumen: lo que eligió la búsqueda va en una línea chica, debajo de lo que llegó. */
+.tarjeta-eligio {
+  font-size: 12px;
+}
+@media (max-width: 980px) {
+  .page-heading {
+    position: relative;
+  }
+  .heading-tema {
+    position: absolute;
+    top: 0;
+    right: 0;
+    display: flex;
+    gap: 9px;
+  }
+  .page-heading > :first-child {
+    padding-right: 56px;
+  }
+  .page-heading:has(.cerrar-sesion) > :first-child {
+    padding-right: 109px;
+  }
+  /* El tema ya no ocupa sitio en las acciones; si no hay otra, las acciones no dejan una fila vacía. */
+  .heading-actions:not(:has(> :not(.heading-tema))) {
+    display: contents;
+  }
+}
+@media (min-width: 721px) and (max-width: 980px) {
+  .heading-actions {
+    padding-right: 56px;
+  }
+  .page-heading:has(.cerrar-sesion) .heading-actions {
+    padding-right: 109px;
+  }
+}
+@media (max-width: 640px) {
+  .main select,
+  .dialog select {
+    min-height: 40px;
+  }
+  .plegable-boton {
+    min-height: 40px;
+  }
+  .toast {
+    position: sticky;
+    top: 0;
+    left: auto;
+    bottom: auto;
+    transform: none;
+    width: auto;
+    max-width: none;
+    margin: 8px 12px 0;
+  }
+}

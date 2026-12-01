@@ -84,6 +84,7 @@ export function Resumen({
       <TarjetasResumen
         clientes={resumenDeClientes(draft, porCliente, pendientesPorCliente)}
         diaConteo={porCliente?.dias.at(-1)?.fecha}
+        recibidasDia={porCliente?.dias.at(-1)?.recibidas}
         onCliente={setDetalle}
         perfiles={
           draft.perfiles.filter(

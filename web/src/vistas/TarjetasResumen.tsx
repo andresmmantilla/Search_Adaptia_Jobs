@@ -170,6 +170,7 @@ function DonaMetas({
 export function TarjetasResumen({
   clientes,
   diaConteo,
+  recibidasDia,
   onCliente,
   perfiles,
   cargos,
@@ -184,6 +185,7 @@ export function TarjetasResumen({
 }: {
   clientes: ResumenCliente[];
   diaConteo?: string;
+  recibidasDia?: number;
   onCliente: (id: string) => void;
   perfiles: number;
   cargos: Cargo[];
@@ -215,9 +217,10 @@ export function TarjetasResumen({
   const bajos = clientes.filter(bajoMeta).length;
   const grilla = clientes.length >= CLIENTES_EN_GRILLA;
   const deHoy = diaConteo === hoyBogota();
-  // P-21.37: lo recibido hoy de lo pedido (la suma de las metas, también la de Comunidad).
+  // P-21.37: lo recibido hoy de lo pedido (la suma de las metas, también la de Comunidad). La cifra la suma el
+  // servidor (`recibidas` del día); si un servidor anterior no la trae, se suma aquí cliente por cliente.
   const recibidasHoy = deHoy
-    ? clientes.reduce((s, c) => s + (c.recibidas || 0), 0)
+    ? (recibidasDia ?? clientes.reduce((s, c) => s + (c.recibidas || 0), 0))
     : null;
   return (
     <section className="resumen-grid resumen-b" aria-label="Resumen del panel">
@@ -277,18 +280,26 @@ export function TarjetasResumen({
             <BriefcaseBusiness size={16} />
             Vacantes
           </span>
+          {/* Oscar (1 dic): la cifra grande es lo que LLEGÓ hoy a los clientes de la meta del día (la misma suma que la
+              dona); lo que la búsqueda eligió por cargo queda en una línea chica. Antes decía «140 / 140» (lo elegido)
+              cuando a las personas les llegaron 108. */}
           <strong className="tarjeta-numero">
-            {ultima ? (r.vacantes_vigentes ?? r.vacantes ?? 0) : "—"}
-            {ultima && r.meta ? <small> / {r.meta}</small> : null}
+            {recibidasHoy ?? "—"}
+            <small> / {total}</small>
           </strong>
           <span className="tarjeta-detalle">
-            {ultima
-              ? `Elegidas para lo pedido, en la búsqueda del ${fecha(ultima.fecha)}` +
+            {recibidasHoy != null
+              ? `Llegaron hoy a tus clientes (meta del día: ${total})`
+              : `La búsqueda de hoy aún no corre (meta del día: ${total})`}
+          </span>
+          {ultima && (
+            <span className="tarjeta-detalle tarjeta-eligio">
+              {`La búsqueda eligió ${r.vacantes_vigentes ?? r.vacantes ?? 0} por cargo, el ${fecha(ultima.fecha)}` +
                 (ultima.terminada_en
                   ? ` · actualizada ${horaBogota(ultima.terminada_en)}`
-                  : "")
-              : "Sin búsquedas aún"}
-          </span>
+                  : "")}
+            </span>
+          )}
           {ultima && (r.vacantes_anteriores ?? 0) > 0 && (
             <span className="tarjeta-detalle">
               +{r.vacantes_anteriores} de cargos que ya cambiaste hoy

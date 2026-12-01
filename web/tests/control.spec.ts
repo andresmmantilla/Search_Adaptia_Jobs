@@ -512,6 +512,90 @@ test("móvil 360 px: ninguna sección se sale de la pantalla y Mensajes apila t�
   await preparar.click();
   await expect(page.locator(".chat-elegir").first()).toBeVisible();
   expect(await cabe(), "desborda Mensajes con mensajes").toBe(true);
+  // Ajustes de entrega (dic): el aviso «N mensajes preparados…» va en el flujo y no tapa el contenido.
+  const aviso = (await page.locator(".toast").boundingBox())!;
+  const tapados = await page.evaluate((a) => {
+    return [...document.querySelectorAll("main *")].filter((e) => {
+      if (e.children.length) return false;
+      const b = e.getBoundingClientRect();
+      return (
+        b.width > 0 &&
+        b.height > 0 &&
+        b.top < a.y + a.height &&
+        b.bottom > a.y &&
+        b.left < a.x + a.width &&
+        b.right > a.x
+      );
+    }).length;
+  }, aviso);
+  expect(tapados, "el aviso tapa contenido").toBe(0);
+});
+
+test("Resumen: la tarjeta Vacantes cuenta lo que llegó hoy de la meta del día", async ({
+  page,
+}) => {
+  // Oscar (1 dic): la cifra grande es lo que llegó a los clientes (la misma que la dona), no lo que eligió la búsqueda.
+  await page.goto("/");
+  const dona = page.locator(".tarjeta-cupos .tarjeta-detalle");
+  await expect(dona).toContainText("recibidas hoy");
+  const [, llegaron, meta] = (await dona.innerText()).match(
+    /(\d+) de (\d+) recibidas hoy/,
+  )!;
+  const tarjeta = page.locator(".tarjeta-vacantes");
+  await expect(tarjeta.locator(".tarjeta-numero")).toHaveText(
+    `${llegaron} / ${meta}`,
+  );
+  await expect(tarjeta).toContainText(
+    `Llegaron hoy a tus clientes (meta del día: ${meta})`,
+  );
+  await expect(tarjeta.locator(".tarjeta-eligio")).toContainText(
+    /La búsqueda eligió \d+ por cargo/,
+  );
+});
+
+test("móvil: el botón de tema va junto al título y los controles miden 40 px", async ({
+  page,
+}) => {
+  // Ajustes de entrega (dic): el tema nunca queda solo en una fila de la cabecera (360 y 768 px).
+  for (const [ancho, rutas] of [
+    [360, ["", "clientes", "cargos", "vacantes", "historial"]],
+    [768, ["", "clientes"]],
+  ] as const) {
+    await page.setViewportSize({ width: ancho, height: 780 });
+    for (const ruta of rutas) {
+      await page.goto("/#" + ruta);
+      const h1 = page.getByRole("heading", { level: 1 });
+      await h1.waitFor();
+      await page.waitForLoadState("networkidle");
+      const t = (await h1.boundingBox())!;
+      const tema = (await page
+        .locator(".page-heading .boton-tema")
+        .boundingBox())!;
+      expect(tema.y, `tema solo en #${ruta} a ${ancho}`).toBeLessThan(
+        t.y + t.height,
+      );
+      expect(tema.x + tema.width).toBeLessThanOrEqual(ancho);
+    }
+  }
+  await page.setViewportSize({ width: 360, height: 780 });
+  // Listas desplegables (Vacantes, Por confirmar) y botones de texto de Historial: al menos 40 px.
+  await page.goto("/#vacantes");
+  await page.locator("#result-cliente").waitFor();
+  expect(
+    (await page.locator("#result-cliente").boundingBox())!.height,
+  ).toBeGreaterThanOrEqual(40);
+  await page.goto("/");
+  await ir(page, "Por confirmar");
+  await page.locator("#revision-cliente").waitFor();
+  expect(
+    (await page.locator("#revision-cliente").boundingBox())!.height,
+  ).toBeGreaterThanOrEqual(40);
+  await page.goto("/#historial");
+  await page.getByRole("heading", { level: 1 }).waitFor();
+  await page.waitForLoadState("networkidle");
+  for (const boton of await page.locator(".plegable-boton").all())
+    if (await boton.isVisible())
+      expect((await boton.boundingBox())!.height).toBeGreaterThanOrEqual(40);
 });
 
 test("bandeja Por confirmar: un clic confirma, atajo 4 aparta y el contador baja", async ({
