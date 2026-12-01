@@ -404,3 +404,5 @@ def test_la_salud_de_cada_sistema_de_portales_de_empresas_se_publica_solo_con_si
     assert ep.fuente_publica({"avisos": 40, "por_sistema": bien}) == {"avisos": 40, "por_sistema": bien}
     for malo in ({CIUDAD: {"avisos": 1}}, {"gupy": {"avisos": CIUDAD}}, {"gupy": 3}):
         assert ep.fuente_publica({"avisos": 1, "por_sistema": malo}) == {"avisos": 1}
+    # Un sistema desconocido se omite sin dejar sin vigilancia a los demás.
+    assert ep.fuente_publica({"avisos": 1, "por_sistema": {**bien, CIUDAD: {"avisos": 1}}})["por_sistema"] == bien

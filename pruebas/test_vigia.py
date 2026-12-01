@@ -808,6 +808,13 @@ def test_que_cuenta_como_error(stats):
     assert memoria["errores"] == {"Torre": 1} and memoria["ceros"] == {}
 
 
+def test_si_trajo_vacantes_no_es_error_aunque_la_bloquearan():
+    """InfoJobs marca `bloqueada` al primer captcha aunque ya trajera páginas buenas: eso no es una fuente caída."""
+    _, memoria = _contar([_salud(1, {"InfoJobs": {"busquedas": 5, "avisos": 80, "bloqueada": True}})],
+                         {"ejecucion": "0", "errores": {"InfoJobs": 1}, "ceros": {"InfoJobs": 2}})
+    assert memoria["errores"] == {} and memoria["ceros"] == {}
+
+
 def test_con_error_no_avisa_tambien_por_cero():
     memoria = {"ejecucion": "1", "ceros": {"Torre": 5}, "errores": {"Torre": 1}}
     avisos, _ = vigia.de_fuentes(_salud(2, {"Torre": {"error": "HTTP 403"}}), memoria)

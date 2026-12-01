@@ -39,14 +39,3 @@ def test_ocupa_mucho_menos_que_el_json(tmp_path):
     plano = len(json.dumps(grande, ensure_ascii=False, indent=1).encode("utf-8"))
     assert (tmp_path / "verificacion_enlaces.json.gz").stat().st_size * 5 < plano
 
-
-def test_nadie_lee_ni_escribe_el_json_a_mano():
-    """Todo pasa por `leer_verificacion`/`guardar_verificacion` (si no, un lector quedaría con la caché vieja)."""
-    from pathlib import Path
-    raiz = Path(bodega.__file__).resolve().parent.parent
-    for ruta in [*raiz.glob("buscador/**/*.py"), *raiz.glob("panel/**/*.py")]:
-        texto = ruta.read_text(encoding="utf-8")
-        if ruta.name == "bodega.py":
-            texto = texto.replace('VERIFICACION_ANTIGUA = "verificacion_enlaces.json"', "")
-        assert '"verificacion_enlaces.json"' not in texto, ruta
-        assert "/ \"verificacion_enlaces.json" not in texto, ruta

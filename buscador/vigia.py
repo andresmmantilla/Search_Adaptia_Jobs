@@ -412,17 +412,18 @@ def _fallaron_todas(stats):
 
 
 def _estado_fuente(stats):
-    """«omitida» (no buscó: sus cuentas no cambian), «error» (dio error, la bloquearon o fallaron todas sus peticiones),
-    «cero», «trajo», o None (no informa avisos ni error: no se vigila y se olvida)."""
+    """«omitida» (no buscó: sus cuentas no cambian), «trajo» (avisos > 0), «error» (0 avisos y dio error, la
+    bloquearon o fallaron todas sus peticiones), «cero», o None (no informa avisos ni error: se olvida)."""
     if stats.get("omitida"):
         return "omitida"
+    avisos = stats.get("avisos")
+    if _cifra(avisos) and avisos > 0:
+        return "trajo"   # trajo vacantes aunque luego la bloquearan (InfoJobs marca `bloqueada` al primer captcha)
     if stats.get("error") or stats.get("bloqueada") or _fallaron_todas(stats):
         return "error"
     if stats.get("busquedas") == 0:
         return "omitida"
-    if not _cifra(stats.get("avisos")):
-        return None
-    return "cero" if stats["avisos"] == 0 else "trajo"
+    return "cero" if _cifra(avisos) else None
 
 
 def _estado_barrido(b):
