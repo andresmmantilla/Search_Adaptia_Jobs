@@ -84,17 +84,14 @@ function App() {
     aplicar,
     anadirTermino,
   } = useConfiguracion(notify);
-  const {
-    results,
-    enfocarWhatsApp,
-    botonWhatsApp,
-    loadingResults,
-    errorResultados,
-    cargarResultados,
-    diaResultados,
-    diaAnterior,
-    paraCopiar,
-  } = useResultados(sesion, selectedClient, resultDate, tab, notify);
+  const resultados = useResultados(
+    sesion,
+    selectedClient,
+    resultDate,
+    tab,
+    notify,
+  );
+  const { results, enfocarWhatsApp } = resultados;
   const { contactos, cargarContactos, guardarContacto } = useContactos(notify);
   const [porConfirmar, setPorConfirmar] = useState(0);
   const [pendientesPorCliente, setPendientesPorCliente] = useState<
@@ -243,28 +240,11 @@ function App() {
     window.addEventListener("beforeunload", alerta);
     return () => window.removeEventListener("beforeunload", alerta);
   }, [dirty]);
-  const {
-    descargandoBase,
-    csvFecha,
-    setCsvFecha,
-    csvTodo,
-    setCsvTodo,
-    csvCliente,
-    setCsvCliente,
-    descargarBase,
-  } = useDescargaCsv(clientes, notify);
-  const {
-    mensaje,
-    copiado,
-    cuantasWhats,
-    setCuantasWhats,
-    partesWhats,
-    parteCopiada,
-    notaWhats,
-    abriendoWhatsApp,
-    abrirWhatsApp,
-    copiar,
-  } = useWhatsApp(selectedClient, resultDate, notify, setModal);
+  const csv = useDescargaCsv(clientes, notify);
+  const { descargandoBase, descargarBase } = csv;
+  const whatsapp = useWhatsApp(selectedClient, resultDate, notify, setModal);
+  const { mensaje, copiado, partesWhats, parteCopiada, notaWhats, copiar } =
+    whatsapp;
   function go(t: string) {
     setTab(t);
     // La sección va en la URL (#clientes…): el botón atrás del navegador vuelve al resumen (sección 5, 13 nov).
@@ -424,30 +404,13 @@ function App() {
               setSelectedClient={setSelectedClient}
               resultDate={resultDate}
               setResultDate={setResultDate}
-              diaResultados={diaResultados}
-              results={results}
               shown={shown}
-              loadingResults={loadingResults}
-              errorResultados={errorResultados}
-              cargarResultados={cargarResultados}
               search={search}
               setSearch={setSearch}
               busy={busy}
-              paraCopiar={paraCopiar}
-              diaAnterior={diaAnterior}
-              cuantasWhats={cuantasWhats}
-              setCuantasWhats={setCuantasWhats}
-              botonWhatsApp={botonWhatsApp}
-              abriendoWhatsApp={abriendoWhatsApp}
-              abrirWhatsApp={abrirWhatsApp}
-              csvFecha={csvFecha}
-              setCsvFecha={setCsvFecha}
-              csvTodo={csvTodo}
-              setCsvTodo={setCsvTodo}
-              csvCliente={csvCliente}
-              setCsvCliente={setCsvCliente}
-              descargandoBase={descargandoBase}
-              descargarBase={descargarBase}
+              resultados={resultados}
+              whatsapp={whatsapp}
+              csv={csv}
             />
           )}
           {tab === "Por confirmar" && (
