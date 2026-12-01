@@ -677,10 +677,15 @@ puede comprobar (v50). Presupuestos en `datos/config.yaml`.
   si hubo semilla, `semilla_fecha`, `semilla_autores_nuevos` y `semilla_usd_reservado`.
   **Semilla de reclutadores (P-21.38, Oscar, 1 dic):** búsqueda ÚNICA y a mano (Actions → «Semilla de reclutadores»,
   `buscador/semilla_reclutadores.py`) para DESCUBRIR autores en español: frases de reclutador en español
-  (`apify.seguimiento.semilla.frases`, ≤ 5 términos con OR cada una) × lugares de los perfiles activos que hablan
-  español («remoto», «latam» y los países donde viven y donde aceptan trabajar; nunca una ciudad) × sus cargos (más
-  frase × lugar sin cargo), con ventana de `dias` (30, `postedLimitDate`), hasta `consultas_max` (80) en corridas de
-  100 posts como mucho. Anota al autor de cada oferta **válida** (mismo filtro de `buscar_posts`) **escrita en
+  (`apify.seguimiento.semilla.frases`, ≤ 5 términos con OR cada una) × los cargos de los perfiles activos que hablan
+  español (`terminos_por_cargo` = 2 nombres de cada uno), primero sin lugar y después × sus lugares («remoto», «latam»
+  y los países donde viven y donde aceptan trabajar; nunca una ciudad); **nunca frase × lugar sin cargo** (P-21.39,
+  corrida 46590916637: traían posts de otros oficios y 0 ofertas válidas). Ventana de `dias` (30) con `postedLimit` y
+  orden por fecha (sin `postedLimitDate`: con él la corrida se pasaba de tiempo), hasta `consultas_max` (80) en
+  corridas de `consultas_por_corrida` (8) que piden `posts_por_consulta` (30, entre 20 y 40) por consulta y reservan
+  `posts_por_corrida` (60) posts (Apify no cobra más). Una corrida que no se completa (FAILED, TIMED-OUT, ABORTED) se
+  reintenta una vez con la mitad de posts y de reserva y la semilla sigue con la tanda siguiente; se para tras 3 tandas
+  seguidas perdidas. Anota al autor de cada oferta **válida** (mismo filtro de `buscar_posts`) **escrita en
   español**; altas, tope, bajas y borrado con las reglas de arriba. Lo encontrado no se entrega (solo descubre). Su
   propia reserva aparte (`tope_usd` 1,5, configurable en la corrida hasta `tope_maximo_usd` 2,5) dentro del tope del mes y solo con el estado
   central de Supabase (la misma regla que la Bodega: la variable o la marca de la instalación automática, leída por REST); si corrió hoy, la Bodega suma lo que gastó a su ritmo de hoy (como la recuperación) y desde
