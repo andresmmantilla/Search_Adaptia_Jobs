@@ -1727,21 +1727,24 @@ test("P-21.42: Mensajes como un chat y «Editar plantilla»", async ({
   const errores: string[] = [];
   page.on("pageerror", (e) => errores.push(e.message));
   await page.goto("/");
+  // El estado de la demostración lo comparten las pruebas: un mensaje que nadie editó vuelve a «Por enviar».
+  const mensajesHoy = async () =>
+    (await (await page.request.get("/api/borradores")).json()).borradores as {
+      id: string;
+      texto: string;
+      editado: boolean;
+    }[];
   await ir(page, "Mensajes");
   await page.getByRole("button", { name: "Preparar mensajes" }).click();
   await expect(
     page.getByText(/mensajes preparados|No se preparó/),
   ).toBeVisible();
-  // El estado de la demostración lo comparten las pruebas: se deja un mensaje sin tocar «Por enviar».
-  const { borradores } = await (
-    await page.request.get("/api/borradores")
-  ).json();
-  const libre = borradores.find((x: { editado: boolean }) => !x.editado);
+  const libre = (await mensajesHoy()).find((b) => !b.editado)!;
   await page.request.patch(`/api/borradores/${libre.id}`, {
     headers: { Origin: "http://127.0.0.1:8001" },
     data: { estado: "pendiente" },
   });
-  await page.goto("/#mensajes");
+  await page.reload();
   const lista = page.getByRole("list", { name: "Personas con mensaje" });
   const personas = lista.getByRole("listitem");
   await expect(personas.first()).toBeVisible();
@@ -1790,9 +1793,7 @@ test("P-21.42: Mensajes como un chat y «Editar plantilla»", async ({
   await expect(dialogo).toHaveCount(0);
   // El mensaje pendiente que nadie editó ya usa la plantilla nueva.
   const deLibre = async () =>
-    (await (await page.request.get("/api/borradores")).json()).borradores.find(
-      (x: { id: string }) => x.id === libre.id,
-    ).texto as string;
+    (await mensajesHoy()).find((x) => x.id === libre.id)!.texto;
   expect(await deLibre()).toMatch(/^Buenas, .*\. Mira estas:\n\n1\. /);
   // Vuelve a la de siempre (para las demás pruebas).
   await page.getByRole("button", { name: "Editar plantilla" }).click();
