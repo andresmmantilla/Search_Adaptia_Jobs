@@ -37,6 +37,7 @@ import os
 from pathlib import Path
 import re
 import sys
+import time
 
 from panel.afinidad import (MINIMO_POR_PERFIL as MINIMO, MOTIVO_CIUDAD_SIN_CONFIRMAR, MOTIVO_OTRO_PAIS,
                             MOTIVO_SIN_CIUDAD, evaluar, evaluar_post, ligera, lugar, tope_posts)
@@ -210,6 +211,9 @@ def leer_catalogo(pedir):
             if not d.get("duplicada_de") and d.get("tipo") != "post"]
 
 
+ESPERA_REINTENTO = 30  # segundos antes de releer los posts
+
+
 def avisar(que, e):
     """Aviso de GitHub Actions con el tipo de error y dónde saltó en el código (archivo:línea, función), SIN el
     mensaje: el registro de la corrida es público y el mensaje podría traer datos de una vacante o una dirección."""
@@ -219,7 +223,7 @@ def avisar(que, e):
     if marcos:
         m = marcos[-1]
         donde = f" en {Path(m.filename).parent.name}/{Path(m.filename).name}:{m.lineno} ({m.name})"
-    print(f"::warning::Medición: {que}: {type(e).__name__}{donde}", file=sys.__stdout__, flush=True)
+    print(f"::warning::Medición: {que}: {type(e).__name__}{donde}", flush=True)  # stdout: medir solo desvía stderr
 
 
 def leer_posts(pedir, fecha):
@@ -743,13 +747,18 @@ def medir(repo, fecha=None, ahora=None):
     avisos = io.StringIO()
     with contextlib.redirect_stderr(avisos):
         datos = leer(repo, fecha)
-        try:  # P-21.1: los posts del catálogo y lo que el panel asignó de ellos
-            posts = leer_posts(repo.pedir, datos["fecha"])
-            resumen_de_posts = resumen_posts(posts, leer_asignaciones_posts(repo.pedir, posts), datos["ejecuciones"],
-                                             datos["fecha"])
-        except Exception as e:  # noqa: BLE001 - el embudo vale igual sin los posts
-            avisar("la sección de posts no se pudo leer", e)
-            posts, resumen_de_posts = None, {"disponible": False}
+        posts, resumen_de_posts = None, {"disponible": False}
+        for intento in (1, 2):  # P-21.1: los posts del catálogo y lo que el panel asignó de ellos
+            try:  # 1 dic: falló una vez justo al terminar la búsqueda (base lenta); se reintenta una vez
+                posts = leer_posts(repo.pedir, datos["fecha"])
+                resumen_de_posts = resumen_posts(posts, leer_asignaciones_posts(repo.pedir, posts),
+                                                 datos["ejecuciones"], datos["fecha"])
+                break
+            except Exception as e:  # noqa: BLE001 - el embudo vale igual sin los posts
+                posts, resumen_de_posts = None, {"disponible": False}
+                avisar(f"la sección de posts no se pudo leer (intento {intento} de 2)", e)
+                if intento == 1:
+                    time.sleep(ESPERA_REINTENTO)
         resultado = calcular(**datos, ahora=ahora, posts=posts)
         resultado["posts"] = resumen_de_posts
         try:
