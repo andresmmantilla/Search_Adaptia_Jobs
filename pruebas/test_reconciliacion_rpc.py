@@ -17,8 +17,8 @@ def test_error_rpc_se_clasifica_sin_exponer_detalles(monkeypatch,codigo,clase):
 
 
 def _sesion(respuestas, llamadas):
-    def post(*a, **kw):
-        llamadas.append(1)
+    def post(*a, json=None, **kw):
+        llamadas.append(json)
         codigo = respuestas[min(len(llamadas), len(respuestas)) - 1]
         if codigo is None:
             return SimpleNamespace(status_code=200, json=lambda: {"archivadas": 0, "filas_unicas": 3, "sin_identificar": 0})
@@ -26,20 +26,59 @@ def _sesion(respuestas, llamadas):
     return SimpleNamespace(post=post)
 
 
-def test_tiempo_agotado_se_reintenta_una_vez_y_queda_registrado(monkeypatch):
+def test_tiempo_agotado_repite_el_tramo_con_la_mitad_y_queda_registrado(monkeypatch):
     monkeypatch.setattr(supabase, "credenciales", lambda: ("https://prueba.supabase.co", "credencial-ficticia"))
     llamadas = []
     r = supabase.reconciliar_ofertas(_sesion(["57014", None], llamadas), pausa=0)
-    # Primer lote cortado y repetido una vez; el lote de ofertas pasa a la primera.
+    # Primer lote cortado y repetido desde el mismo punto con la mitad; el lote de ofertas empieza con su tamaño normal.
     assert len(llamadas) == 3 and not r.get("errores") and r["reintento_por_tiempo"] and r["filas_unicas"] == 3
+    assert llamadas == [{"desde": "", "limite": 5000}, {"desde": "", "limite": 2500}, {"desde": 0, "limite": 500}]
+    assert r["reintentos_por_tiempo"] == 1 and r["lotes"] == 2
 
 
-def test_segundo_tiempo_agotado_sigue_fallando_y_no_se_insiste_mas(monkeypatch):
+def test_57014_persistente_agota_los_reintentos_y_sigue_siendo_averia(monkeypatch):
+    """1 dic (Bodega 46581120502): dos 57014 seguidos ya no tumban la reconciliación, pero si Supabase sigue
+    cortando, el error queda visible (AVERÍA) tras REINTENTOS_POR_TIEMPO, sin insistir más ni bajar del mínimo."""
+    monkeypatch.setattr(supabase, "credenciales", lambda: ("https://prueba.supabase.co", "credencial-ficticia"))
+    pausas = []
+    monkeypatch.setattr("time.sleep", pausas.append)
+    llamadas = []
+    r = supabase.reconciliar_ofertas(_sesion(["57014"], llamadas), pausa=20)
+    assert len(llamadas) == 1 + supabase.REINTENTOS_POR_TIEMPO and r["reintento_por_tiempo"]
+    assert len(r["errores"]) == len(llamadas) and all("tiempo_consulta" in e for e in r["errores"])
+    assert [c["limite"] for c in llamadas] == [5000, 2500, 1250, 625, 500] and {c["desde"] for c in llamadas} == {""}
+    assert pausas == [20, 40, 60, 80]
+
+
+def _sesion_cortes(cortes, llamadas):
+    """SQL 021 ficticio con 1.200 ofertas: corta por tiempo (57014) las llamadas cuyo número está en `cortes`."""
+    def post(url, json=None, **kw):
+        funcion = url.rsplit("/", 1)[1]
+        llamadas.append((funcion, dict(json)))
+        if len(llamadas) in cortes:
+            return SimpleNamespace(status_code=500, json=lambda: {"code": "57014", "message": "detalle privado"})
+        if funcion == "reconciliar_referencias_lote":
+            return SimpleNamespace(status_code=200, json=lambda: {"revisadas": 3, "siguiente": None})
+        fin = min(json["desde"] + json["limite"], 1200)
+        datos = {"archivadas": 1, "siguiente": fin if fin - json["desde"] == json["limite"] else None,
+                 "filas_unicas": 1200, "sin_identificar": 0}
+        return SimpleNamespace(status_code=200, json=lambda: datos)
+    return SimpleNamespace(post=post)
+
+
+def test_tras_un_corte_sigue_con_lotes_mas_chicos_sin_saltar_ofertas(monkeypatch):
     monkeypatch.setattr(supabase, "credenciales", lambda: ("https://prueba.supabase.co", "credencial-ficticia"))
     llamadas = []
-    r = supabase.reconciliar_ofertas(_sesion(["57014", "57014"], llamadas), pausa=0)
-    assert len(llamadas) == 2 and len(r["errores"]) == 2 and r["reintento_por_tiempo"]
-    assert all("tiempo_consulta" in e for e in r["errores"])
+    # Las dos primeras llamadas de ofertas se cortan (como en la Bodega del 1 dic); la tercera, con 125, pasa.
+    r = supabase.reconciliar_ofertas(_sesion_cortes({2, 3}, llamadas), pausa=0)
+    ofertas = [c[1] for c in llamadas if c[0] == "reconciliar_ofertas_lote"]
+    assert ofertas[:3] == [{"desde": 0, "limite": 500}, {"desde": 0, "limite": 250}, {"desde": 0, "limite": 125}]
+    # Sin huecos: cada tramo confirmado empieza donde terminó el anterior, hasta cubrir las 1.200.
+    hechos = ofertas[2:]
+    assert all(b["desde"] == a["desde"] + a["limite"] for a, b in zip(hechos, hechos[1:]))
+    assert hechos[-1]["desde"] + hechos[-1]["limite"] >= 1200
+    assert not r.get("errores") and r["reintentos_por_tiempo"] == 2
+    assert r["archivadas"] == len(hechos) and r["lotes"] == 1 + len(hechos)
 
 
 @pytest.mark.parametrize("codigo", ["42501", "P0001"])
