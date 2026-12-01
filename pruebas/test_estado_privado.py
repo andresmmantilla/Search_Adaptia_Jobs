@@ -396,3 +396,11 @@ def test_migracion_022_es_privada():
     assert "revoke all on public.estado_trabajo from public, anon, authenticated, service_role;" in sql
     assert "grant select, insert, update on public.estado_trabajo to service_role;" in sql
     assert "anon" not in sql.split("revoke all", 1)[1].split("\n", 1)[1]
+
+
+def test_la_salud_de_cada_sistema_de_portales_de_empresas_se_publica_solo_con_sistemas_fijos():
+    """P-21.33: `por_sistema` (para el Vigía) solo con claves de `ats.SISTEMAS` y cifras; si no, no se publica."""
+    bien = {"gupy": {"tableros": 12, "leidos": 10, "fallidos": 2, "omitidos": 0, "avisos": 40}}
+    assert ep.fuente_publica({"avisos": 40, "por_sistema": bien}) == {"avisos": 40, "por_sistema": bien}
+    for malo in ({CIUDAD: {"avisos": 1}}, {"gupy": {"avisos": CIUDAD}}, {"gupy": 3}):
+        assert ep.fuente_publica({"avisos": 1, "por_sistema": malo}) == {"avisos": 1}

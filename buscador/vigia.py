@@ -16,7 +16,10 @@ base: una vez al día (lo pide el Reloj, `arranque.toca_vigia`, y tiene un horar
   con `si: clave_supabase_antigua` solo cuenta si `SUPABASE_SECRET_KEY` no es una `sb_secret_…` (P-18.6; el valor de
   la clave nunca se guarda ni se imprime);
 - P-18.6: una fuente de la Bodega con 0 avisos y sin error en 3 búsquedas completas seguidas (`de_fuentes`, con el
-  `datos/salud_bodega.json` agregado de la rama `publicado` y una memoria de cifras en la caché de Actions);
+  reporte agregado de la rama `publicado` y una memoria de cifras en la caché de Actions). P-21.33: también una fuente
+  con error o bloqueada 2 días seguidos, y las partes de una fuente (cada sistema de «Portales de empresas» y los
+  barridos remotos); lee `datos/salud_bodega_completa.json` (la Bodega completa, P-21.26) y, si aún no existe,
+  `datos/salud_bodega.json`;
 - P-18.8: el estado real de TODOS los flujos. Los que GitHub apagó por inactividad (`disabled_inactivity`) los
   reactiva solo (`arranque.reactivar_flujos`, API «Enable a workflow», permiso `actions: write`) y lo deja en el
   registro; uno `disabled_manually` no se toca y, si es de los clave, se avisa. Si no puede reactivar uno clave, aviso
@@ -134,6 +137,10 @@ PLANTILLAS = {
     # P-18.6: una fuente que deja de traer vacantes sin dar error (`de_fuentes`).
     "fuente_cero": ("La fuente «{fuente}» no trajo ninguna vacante en las últimas {n} búsquedas, sin dar error.",
                     "Avisa a soporte técnico con el enlace de este issue: puede que ese portal haya cambiado."),
+    # P-21.33: una fuente (o una parte de ella) que da error o queda bloqueada varios días seguidos (`de_fuentes`).
+    "fuente_error": ("La fuente «{fuente}» dio error o quedó bloqueada en las últimas {n} búsquedas.",
+                     "Avisa a soporte técnico con el enlace de este issue: puede que ese portal haya cambiado o nos "
+                     "esté bloqueando."),
     # P-18.8: GitHub apagó un flujo por inactividad y el Vigía no pudo reactivarlo solo (`de_flujos`).
     "reactivar_fallo": ("«{flujo}» estaba apagado por GitHub por falta de actividad y no se pudo reactivar solo.",
                         "Entra en GitHub → Actions → {flujo} y pulsa «Enable workflow»."),
@@ -155,6 +162,7 @@ ANCLAS = {
     "caduca": "caduca-{clave}", "caducado": "caduca-{clave}", "no_medido": "no-medido-{que}",
     "version_anterior": "version-anterior", "marca_parada": "version-buena-sin-marca",  # P-18.2
     "base_pro": "base-pro", "storage_pro": "storage-pro", "fuente_cero": "fuente-en-cero",  # P-18.6
+    "fuente_error": "fuente-con-error",  # P-21.33
     "reactivar_fallo": "reactivar-fallo",  # P-18.8
     "linkedin_ritmo": "linkedin-ritmo",  # P-20.6
 }
@@ -329,13 +337,18 @@ def de_caducidades(datos, hoy, condicion=None):
     return salida
 
 
-# P-18.6: fuente en cero. El reporte de cada búsqueda completa (`datos/salud_bodega.json` de `publicado`, ya agregado:
-# solo cifras y textos fijos por fuente) se pisa en cada Bodega y la rama no guarda historial, así que el Vigía lleva la
-# cuenta en una memoria pequeña (vigia.yml la guarda en la caché de Actions): la última búsqueda contada y, por fuente,
-# cuántas seguidas lleva con 0 avisos. Solo nombres fijos de fuentes y cifras.
+# P-18.6: fuente en cero. El reporte de cada búsqueda completa (ya agregado: solo cifras y textos fijos por fuente) se pisa
+# en cada Bodega y la rama no guarda historial, así que el Vigía lleva la cuenta en una memoria pequeña (vigia.yml la
+# guarda en la caché de Actions): la última búsqueda contada y, por fuente, cuántas seguidas lleva con 0 avisos.
+# P-21.33 (T5 de OPERACION.md): también cuántas seguidas lleva con error o bloqueada, y la fecha de la última contada
+# (una por día: «Buscar ahora» para todos el mismo día no suma otra). Solo nombres fijos de fuentes y cifras.
 FUENTE_CERO = 3
-_FUENTE = r"[A-Za-zÁÉÍÓÚÜÑáéíóúüñ0-9 ()\-]{1,40}"
+FUENTE_ERROR = 2    # P-21.33: dos días seguidos; un error suelto (un bloqueo de una noche) no avisa
+LEIDOS_MINIMOS = 3  # P-21.33: un sistema de «Portales de empresas» con menos tableros leídos no cuenta como cero
+_FUENTE = r"[A-Za-zÁÉÍÓÚÜÑáéíóúüñ0-9 ()\-]{1,64}"  # P-21.33: 64 por las partes («… (barrido remoto)»)
 _LITERAL = re.compile(r'"([^"\\\n]{1,40})"')
+_PARTE = re.compile(r"(.+) \(([a-z ]{1,20})\)")
+BARRIDO = "barrido remoto"
 _fijas = None
 
 
@@ -351,6 +364,23 @@ def fuentes_fijas():
             textos.update(_LITERAL.findall(ruta.read_text(encoding="utf-8", errors="ignore")))
         _fijas = frozenset(t for t in textos if re.fullmatch(_FUENTE, t))
     return _fijas
+
+
+def _partes_fijas():
+    """P-21.33: las partes que se vigilan aparte: el barrido remoto y los sistemas de `ats.SISTEMAS` (textos fijos)."""
+    from buscador.fuentes import ats
+    return frozenset([BARRIDO, *ats.SISTEMAS])
+
+
+def vigilado(nombre):
+    """Una fuente de `fuentes_fijas()` o una parte suya: «Computrabajo (barrido remoto)», «Portales de empresas (gupy)».
+    Nada más puede salir en un aviso."""
+    if not isinstance(nombre, str) or not re.fullmatch(_FUENTE, nombre):
+        return False
+    if nombre in fuentes_fijas():
+        return True
+    parte = _PARTE.fullmatch(nombre)
+    return bool(parte and parte[1] in fuentes_fijas() and parte[2] in _partes_fijas())
 
 
 def _cifra(valor):
@@ -371,40 +401,109 @@ def _busqueda_completa(salud):
                         for s in fuentes.values()))
 
 
-def _sin_buscar_o_con_error(stats):
-    """La fuente no buscó (`omitida`, `busquedas` 0) o falló (`error`, `bloqueada`, o fallaron todas sus búsquedas):
-    eso no es «0 sin error» y su cuenta no cambia."""
-    busquedas, fallidas = stats.get("busquedas"), stats.get("fallidas")
-    return bool(stats.get("error") or stats.get("omitida") or stats.get("bloqueada") or busquedas == 0
-                or (_cifra(busquedas) and _cifra(fallidas) and fallidas >= busquedas))
+# P-21.33: pares (pedidas, fallidas) con los que cada fuente cuenta sus peticiones; si fallaron todas, es un error.
+_PARES_FALLO = (("busquedas", "fallidas"), ("consultas", "consultas_fallidas"), ("tableros", "fallidos"),
+                ("sitemaps", "sitemaps_fallidos"))
+
+
+def _fallaron_todas(stats):
+    return any(_cifra(stats.get(p)) and _cifra(stats.get(f)) and stats[p] > 0 and stats[f] >= stats[p]
+               for p, f in _PARES_FALLO)
+
+
+def _estado_fuente(stats):
+    """«omitida» (no buscó: sus cuentas no cambian), «error» (dio error, la bloquearon o fallaron todas sus peticiones),
+    «cero», «trajo», o None (no informa avisos ni error: no se vigila y se olvida)."""
+    if stats.get("omitida"):
+        return "omitida"
+    if stats.get("error") or stats.get("bloqueada") or _fallaron_todas(stats):
+        return "error"
+    if stats.get("busquedas") == 0:
+        return "omitida"
+    if not _cifra(stats.get("avisos")):
+        return None
+    return "cero" if stats["avisos"] == 0 else "trajo"
+
+
+def _estado_barrido(b):
+    """P-21.33: el barrido remoto sin palabra clave (Computrabajo cuenta `paginas`; Bumeran y hermanos, `peticiones`)."""
+    pedidas = b.get("peticiones", b.get("paginas"))
+    if not _cifra(pedidas) or not _cifra(b.get("avisos")) or pedidas == 0:
+        return "omitida"
+    if _cifra(b.get("fallidas")) and b["fallidas"] >= pedidas:
+        return "error"
+    return "cero" if b["avisos"] == 0 else "trajo"
+
+
+def _estado_sistema(s):
+    """P-21.33: un sistema de «Portales de empresas» (HiringRoom, Gupy, Breezy…): sin tableros leídos y con fallidos es
+    un error; con 0 avisos y menos de LEIDOS_MINIMOS leídos no se sabe (pocas empresas pueden no tener vacantes)."""
+    leidos, fallidos, avisos = s.get("leidos"), s.get("fallidos"), s.get("avisos")
+    if not (_cifra(leidos) and _cifra(fallidos) and _cifra(avisos)):
+        return None
+    if leidos == 0:
+        return "error" if fallidos > 0 else "omitida"
+    if avisos > 0:
+        return "trajo"
+    return "cero" if leidos >= LEIDOS_MINIMOS else "omitida"
+
+
+def _estados_fuentes(fuentes):
+    """{nombre vigilado: estado} de cada fuente y de sus partes (el barrido remoto y cada sistema de `por_sistema`)."""
+    estados = {}
+    for nombre, stats in fuentes.items():
+        if not isinstance(stats, dict) or nombre not in fuentes_fijas():
+            continue
+        estados[nombre] = _estado_fuente(stats)
+        if isinstance(stats.get("barrido_remoto"), dict):
+            estados[f"{nombre} ({BARRIDO})"] = _estado_barrido(stats["barrido_remoto"])
+        sistemas = stats.get("por_sistema") if isinstance(stats.get("por_sistema"), dict) else {}
+        for sistema, s in sistemas.items():
+            if isinstance(s, dict):
+                estados[f"{nombre} ({sistema})"] = _estado_sistema(s)
+    return {n: e for n, e in estados.items() if e is not None and vigilado(n)}
+
+
+def _cuentas(memoria, clave):
+    previos = memoria.get(clave) if isinstance(memoria.get(clave), dict) else {}
+    return {k: v for k, v in previos.items() if vigilado(k) and _cifra(v) and v > 0}
 
 
 def de_fuentes(salud, memoria):
-    """Avisos de fuentes en cero y la memoria nueva. `salud`: el reporte público de la última búsqueda completa;
-    `memoria`: {"ejecucion": id de la última búsqueda contada, "ceros": {fuente: búsquedas seguidas con 0}}.
-    Una búsqueda cuenta una sola vez (por `ejecucion_id`) y solo si es completa (`_busqueda_completa`). Por cada
-    fuente que informa `avisos`: 0 sin error suma 1; más de 0 vuelve a 0; si no buscó o falló
-    (`_sin_buscar_o_con_error`), su cuenta no cambia. Una fuente que ya no sale en el reporte se olvida."""
+    """Avisos de fuentes en cero o con error, y la memoria nueva. `salud`: el reporte público de la última búsqueda
+    completa; `memoria`: {"ejecucion": id de la última contada, "fecha": su día, "ceros": {fuente: seguidas con 0},
+    "errores": {fuente: seguidas con error}} (la de P-18.6, sin «fecha» ni «errores», también vale). Una búsqueda
+    cuenta una sola vez (por `ejecucion_id`), como mucho una por día (por `fecha`) y solo si es completa
+    (`_busqueda_completa`). Por fuente y por parte (`_estados_fuentes`): 0 sin error suma un cero y borra los errores; con
+    error suma un error y no toca los ceros; si trajo vacantes, las dos vuelven a 0; si no buscó, no cambian. Una
+    fuente que ya no sale en el reporte se olvida. Si una fuente ya avisa por error, no avisa también por cero."""
     memoria = memoria if isinstance(memoria, dict) else {}
-    previos = memoria.get("ceros") if isinstance(memoria.get("ceros"), dict) else {}
-    ceros = {k: v for k, v in previos.items() if k in fuentes_fijas() and _cifra(v) and v > 0}
-    ultima = str(memoria.get("ejecucion") or "")
+    ceros, errores = _cuentas(memoria, "ceros"), _cuentas(memoria, "errores")
+    ultima, ultima_fecha = str(memoria.get("ejecucion") or ""), str(memoria.get("fecha") or "")
     salud = salud if isinstance(salud, dict) else {}
-    ejecucion = str(salud.get("ejecucion_id") or "")
-    if _busqueda_completa(salud) and re.fullmatch(r"\d{1,20}", ejecucion) and ejecucion != ultima:
-        siguientes = {}
-        for nombre, stats in salud["fuentes"].items():
-            if nombre not in fuentes_fijas() or not isinstance(stats, dict) or not _cifra(stats.get("avisos")):
-                continue
-            if _sin_buscar_o_con_error(stats):
-                cuenta = ceros.get(nombre, 0)
-            else:
-                cuenta = ceros.get(nombre, 0) + 1 if stats["avisos"] == 0 else 0
-            if cuenta:
-                siguientes[nombre] = cuenta
-        ceros, ultima = siguientes, ejecucion
-    avisos = [Aviso("fuente_cero", fuente=n, n=c) for n, c in sorted(ceros.items()) if c >= FUENTE_CERO]
-    return avisos, {"ejecucion": ultima, "ceros": ceros}
+    ejecucion, fecha = str(salud.get("ejecucion_id") or ""), str(salud.get("fecha") or "")
+    if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", fecha):
+        fecha = ""
+    if (_busqueda_completa(salud) and re.fullmatch(r"\d{1,20}", ejecucion) and ejecucion != ultima
+            and not (fecha and fecha == ultima_fecha)):
+        nuevos_ceros, nuevos_errores = {}, {}
+        for nombre, estado in _estados_fuentes(salud["fuentes"]).items():
+            cero, error = ceros.get(nombre, 0), errores.get(nombre, 0)
+            if estado == "cero":
+                cero, error = cero + 1, 0
+            elif estado == "error":
+                error += 1
+            elif estado == "trajo":
+                cero = error = 0
+            if cero:
+                nuevos_ceros[nombre] = cero
+            if error:
+                nuevos_errores[nombre] = error
+        ceros, errores, ultima, ultima_fecha = nuevos_ceros, nuevos_errores, ejecucion, fecha or ultima_fecha
+    avisos = [Aviso("fuente_error", fuente=n, n=c) for n, c in sorted(errores.items()) if c >= FUENTE_ERROR]
+    avisos += [Aviso("fuente_cero", fuente=n, n=c) for n, c in sorted(ceros.items())
+               if c >= FUENTE_CERO and errores.get(n, 0) < FUENTE_ERROR]
+    return avisos, {"ejecucion": ultima, "fecha": ultima_fecha, "ceros": ceros, "errores": errores}
 
 
 def de_ritmo_linkedin(salud):
@@ -467,7 +566,7 @@ def _valores(aviso):
         elif clave == "que":
             salida[clave] = NO_MEDIDO[valor]
         elif clave == "fuente":
-            if valor not in fuentes_fijas():
+            if not vigilado(valor):
                 raise ValueError(clave)
             salida[clave] = valor
         elif clave in ("fecha", "nombre", "paso"):
@@ -728,7 +827,11 @@ def revisar(carpeta, ahora=None, base=medir_base, storage=medir_storage, caducid
     avisos += (de_caducidades(datos, hoy, condiciones(entorno)) if isinstance(datos, dict)
                else [Aviso("no_medido", que="caducidades")])
     if memoria_fuentes is not None:
-        ruta = carpeta / "salud_bodega.json"
+        # P-21.33: la salud de la Bodega COMPLETA (P-21.26; no la pisan la segunda pasada ni «Buscar ahora» enfocado);
+        # mientras `publicado` aún no la tenga, la de siempre.
+        ruta = carpeta / "salud_bodega_completa.json"
+        if not ruta.exists():
+            ruta = carpeta / "salud_bodega.json"
         salud = _leer_json(ruta)
         if ruta.exists() and not isinstance(salud, dict):
             avisos.append(Aviso("no_medido", que="fuentes"))

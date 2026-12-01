@@ -134,8 +134,22 @@ TEXTOS_FUENTE = frozenset({"error", "omitida", "aviso", "modo", "ritmo_motivo"})
 DESGLOSES_FUENTE = frozenset({"relectura", "descartadas", "barrido_remoto"})  # contadores con claves fijas del código
 
 
+# P-21.33: la salud de cada sistema de «Portales de empresas» (`por_sistema`: tableros, leídos, fallidos, omitidos y
+# avisos), para que el Vigía avise si HiringRoom, Gupy o Breezy dejan de leerse. Las claves son los sistemas fijos de
+# `ats.SISTEMAS` (no empresas ni lugares; la lista de portales ya está en `trabajo/empresas_ats.csv`) y solo cifras.
+DESGLOSES_POR_SISTEMA = frozenset({"por_sistema"})
+
+
+def _por_sistema_publicable(valor):
+    from buscador.fuentes import ats
+    return all(k in ats.SISTEMAS and isinstance(v, dict) and all(map(_es_cifra, v.values()))
+               for k, v in valor.items())
+
+
 def _publicable(clave, valor):
     if isinstance(valor, dict):
+        if clave in DESGLOSES_POR_SISTEMA:
+            return _por_sistema_publicable(valor)
         return clave in DESGLOSES_FUENTE and all(map(_es_cifra, valor.values()))
     if isinstance(valor, str):
         return clave in TEXTOS_FUENTE
