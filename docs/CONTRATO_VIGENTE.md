@@ -549,6 +549,11 @@ puede comprobar (v50). Presupuestos en `datos/config.yaml`.
   Oscar, 28 nov), y así la consulta por cargo no lleva datos de nadie (solo cargo, idioma y modalidad). Solo posts de las últimas 24 h (cada noche,
   posts nuevos): el actor cobra cada post que devuelve, también los ya vistos, así que una ventana de 3 a 7 días
   pagaría los mismos posts varias veces sin sumar posts nuevos al día.
+- **Consultas por región APAGADAS (Oscar, 1 dic):** `posts_region_posts` = 0. Con el plan gratis (0,16 al
+  día) se comían casi todo el día y las de cargo no corrían; el 1 dic trajeron 105 posts y **0** útiles, contra 29 y 7
+  de las de cargo. Orden del día: **reclutadores primero** (P-21.4), después las consultas **por cargo** con todo lo
+  que quede. Las consultas siguen escritas en `apify.posts_region`; para volver a encenderlas, `posts_region_posts`
+  = 70. Lo de abajo describe cómo funcionan si se encienden.
 - **Consultas por región (P-20.2, decisión de Oscar del 29 nov):** la consulta de posts **sí puede llevar una región**
   («LATAM», «España»…) si eso trae más posts que sirven; nunca un país ni una ciudad de una persona, ni datos de nadie.
   Medido el 29 nov: «(busca OR buscamos OR vacante OR oportunidad) "100% remoto" latam» dio 32 entregables de 98 posts

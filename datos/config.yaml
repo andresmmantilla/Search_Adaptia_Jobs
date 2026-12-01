@@ -131,7 +131,8 @@ apify:
     - {idioma: en, region: latam, consulta: '(hiring OR "we are hiring") remote "Latin America"'}
     - {idioma: es, region: latam, consulta: '(busca OR buscamos OR vacante OR oportunidad) remoto latam'}
     - {idioma: es, region: latam, consulta: '(busca OR buscamos OR vacante OR oportunidad) remota latam USD'}
-  posts_region_posts: 70       # P-20.2: parte fija del día para las consultas por región (posts); el resto, a las de cargo
+  posts_region_posts: 0        # Oscar, 1 dic: APAGADAS (antes 70). Con el plan gratis se comían el día (0,156 de 0,16) y
+                               # el 1 dic trajeron 105 posts y 0 útiles; las de cargo, 29 y 7. Para volver: 70
   posts_region_por_consulta: 20  # P-20.2: maxPosts de cada consulta por región (traen 8-10 posts al día cada una)
   posts_minimo_por_consulta: 5 # P-20.2: una consulta de cargo solo corre si lo que queda del día paga al menos 5 posts
   # P-21.17 (Oscar, 30 nov: «traer todas las ofertas posibles, de una vez»): UNA sola vez (marca `posts_recuperacion` en
