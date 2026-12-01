@@ -175,7 +175,7 @@ mientras el mensaje no esté enviado. Cada mensaje dice cuántas vacantes son de
 estado y un botón para copiar su mensaje. Toca a una persona y su mensaje aparece a la derecha (en el celular ocupa la
 pantalla; «Volver a la lista» regresa). Ahí puedes corregir el texto, copiarlo, «Abrir en WhatsApp» y, al enviarlo,
 «Marcar como enviado». Un mensaje enviado ya no se puede abrir ni copiar otra vez, para no mandarlo dos veces; si te
-equivocaste, pulsa «No lo envié». **«Editar plantilla»** cambia cómo se escriben los mensajes: las palabras entre
+equivocaste, pulsa «No lo envié» (y «Recuperar» devuelve uno descartado). **«Editar plantilla»** cambia cómo se escriben los mensajes: las palabras entre
 llaves se llenan solas ({nombre}, {cargo}, {cantidad}, {vacantes}…; toca una para ponerla donde está el cursor).
 {vacantes} es obligatoria porque lleva la lista y los enlaces. A la derecha ves cómo queda con un ejemplo. Al guardar,
 si ya hay mensajes de hoy, el panel pregunta: «Aplicar a los de hoy» cambia los que todavía no abriste, enviaste ni

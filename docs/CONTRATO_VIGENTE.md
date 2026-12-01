@@ -894,7 +894,7 @@ puede comprobar (v50). Presupuestos en `datos/config.yaml`.
   usa la misma.
 - Mensajes se ve como un chat: personas a la izquierda (nombre, cargo, estado y copiar) y el mensaje elegido a la
   derecha; en el celular, una pantalla y luego la otra. Un mensaje enviado no se ofrece para abrir ni copiar otra vez
-  («No lo envié» lo devuelve a abierto) (P-21.42).
+  («No lo envié» lo devuelve a abierto; «Recuperar», uno descartado a pendiente) (P-21.42).
 
 ## 13. «Buscar ahora»
 
