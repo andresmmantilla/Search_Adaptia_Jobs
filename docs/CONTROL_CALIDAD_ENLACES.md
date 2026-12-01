@@ -60,7 +60,7 @@ la nueva versión. El primer ciclo deja parte del catálogo pendiente mientras r
 La entrega nocturna conserva sus reglas de variedad, países, roles y no repetición; puede quedar bajo meta si no encuentra
 suficientes enlaces comprobados. No se rellenan cupos con registros sin revisar.
 
-El estado se conserva en `trabajo/verificacion_enlaces.json` y en `catalogo_vacantes.datos.verificacion`. Los rechazos se
+El estado se conserva en `trabajo/verificacion_enlaces.json.gz` (desde P-21.33; se lee también el `.json` de antes) y en `catalogo_vacantes.datos.verificacion`. Los rechazos se
 archivan o cierran según la evidencia, sin borrar registros. Un lote ya seleccionado y `ofertas` v1 son históricos y no
 se sobrescriben para aparentar que no ocurrió un error. `salud.json.verificacion_enlaces.seleccion_del_dia` informa su
 situación actual; la validación diaria advierte si no todos tienen enlace vigente. La captura horaria sigue conservando

@@ -116,7 +116,7 @@ Restaurar **toda** la carpeta `trabajo/` de un corte coherente. Sus piezas princ
 | `pendientes_catalogo.json` | Cambios de catálogo no confirmados |
 | `pendientes_registro.json` | Selecciones no confirmadas en el registro v2 |
 | `apify_presupuesto.json` | Contador en modo legado; copia auxiliar del registro Supabase en modo central |
-| `verificacion_enlaces.json` | Caché de evidencias; caduca y no debe rejuvenecerse al copiar |
+| `verificacion_enlaces.json.gz` | Caché de evidencias (`.json` sin comprimir antes de P-21.33; se lee igual); caduca y no debe rejuvenecerse al copiar |
 | `metricas_entrega.json` | Serie de días distintos para continuidad y preparación |
 
 No editar las fechas de estos archivos, regenerar IDs ni mezclar colas de una base con otro catálogo independiente.

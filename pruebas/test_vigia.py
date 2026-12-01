@@ -638,22 +638,23 @@ def test_una_fuente_en_cero_tres_busquedas_seguidas_avisa():
         assert avisos == []
     avisos, memoria = vigia.de_fuentes(_salud(3, {"Torre": {"avisos": 0}, "Indeed": {"avisos": 900}}), memoria)
     assert [(a.codigo, a.valores) for a in avisos] == [("fuente_cero", {"fuente": "Torre", "n": 3})]
-    assert memoria == {"ejecucion": "3", "ceros": {"Torre": 3}}
+    assert memoria == {"ejecucion": "3", "fecha": "", "ceros": {"Torre": 3}, "errores": {}}
     linea = vigia.linea(avisos[0])
     assert linea.startswith("AVISO: La fuente «Torre» no trajo ninguna vacante en las últimas 3 búsquedas")
     assert linea.endswith("#fuente-en-cero") and vigia.texto_seguro([linea]) == [linea]
 
 
 def test_la_misma_busqueda_no_se_cuenta_dos_veces():
-    memoria = {"ejecucion": "7", "ceros": {"Torre": 2}}
+    memoria = {"ejecucion": "7", "ceros": {"Torre": 2}}         # memoria de P-18.6 (sin «fecha» ni «errores»)
     avisos, nueva = vigia.de_fuentes(_salud(7, {"Torre": {"avisos": 0}}), memoria)
-    assert avisos == [] and nueva == memoria
+    assert avisos == [] and nueva == dict(memoria, fecha="", errores={})
 
 
 @pytest.mark.parametrize("stats,esperado", [
     ({"avisos": 5}, {}),                                   # trajo vacantes: vuelve a cero
     ({"avisos": 0}, {"Torre": 3}),
     ({"avisos": 0, "error": "Timeout"}, {"Torre": 2}),     # con error: no es «en cero sin error», no cambia
+    ({"error": "Timeout", "segundos": 3}, {"Torre": 2}),   # P-21.33: el error sin `avisos` tampoco la olvida
     ({"avisos": 0, "omitida": "sin cargos"}, {"Torre": 2}),
     ({"avisos": 0, "busquedas": 0}, {"Torre": 2}),         # no buscó nada
     ({"avisos": 0, "bloqueada": True}, {"Torre": 2}),      # el portal la bloqueó: es un error
@@ -669,7 +670,7 @@ def test_que_cuenta_como_cero(stats, esperado):
 @pytest.mark.parametrize("extra", [{"resultado": "AVERÍA"}, {"modo": "incremental"}, {"consulta": "(privada)"},
                                    {"ejecucion_id": ""}, {"ejecucion_id": "abc"}])
 def test_solo_cuentan_las_busquedas_completas_que_no_se_averiaron(extra):
-    memoria = {"ejecucion": "8", "ceros": {"Torre": 2}}
+    memoria = {"ejecucion": "8", "fecha": "", "ceros": {"Torre": 2}, "errores": {}}
     avisos, nueva = vigia.de_fuentes(_salud(9, {"Torre": {"avisos": 0}}, **extra), memoria)
     assert avisos == [] and nueva == memoria
 
@@ -677,7 +678,7 @@ def test_solo_cuentan_las_busquedas_completas_que_no_se_averiaron(extra):
 def test_buscar_ahora_para_quien_falta_no_cuenta_como_busqueda_completa():
     from buscador import bodega
     assert bodega.MOTIVO_FALTANTES.startswith(vigia.MOTIVO_FALTANTES)
-    memoria = {"ejecucion": "8", "ceros": {"Torre": 2}}
+    memoria = {"ejecucion": "8", "fecha": "", "ceros": {"Torre": 2}, "errores": {}}
     fuentes = {"Torre": {"avisos": 0}, "Portales de empresas": {"omitida": bodega.MOTIVO_FALTANTES}}
     avisos, nueva = vigia.de_fuentes(_salud(9, fuentes), memoria)
     assert avisos == [] and nueva == memoria
@@ -711,7 +712,8 @@ def test_revisar_lleva_la_memoria_de_las_fuentes(tmp_path):
         avisos = vigia.revisar(carpeta, AHORA, base=lambda: MB, storage=lambda: 10,
                                caducidades=_caducidades(tmp_path), memoria_fuentes=memoria)[0]
     assert _codigos(avisos) == [("fuente_cero", False)]
-    assert json.loads(memoria.read_text(encoding="utf-8")) == {"ceros": {"Torre": 3}, "ejecucion": "3"}
+    assert json.loads(memoria.read_text(encoding="utf-8")) == {"ceros": {"Torre": 3}, "ejecucion": "3", "fecha": "",
+                                                               "errores": {}}
     sin_reporte = tmp_path / "d4"
     sin_reporte.mkdir()
     _carpeta(sin_reporte)                                   # sin el archivo (sin búsqueda completa): sigue el aviso
@@ -766,7 +768,131 @@ def test_el_flujo_del_vigia_lleva_el_plan_la_memoria_de_fuentes_y_queda_en_rojo_
     assert revisar["env"]["SUPABASE_PLAN"] == "${{ vars.SUPABASE_PLAN }}" and "continue-on-error" not in revisar
     assert "--fuentes vigia-fuentes.json" in revisar["run"]
     assert "datos/salud_bodega.json" in pasos["Reunir el estado de GitHub"]["run"]
+    assert "datos/salud_bodega_completa.json" in pasos["Reunir el estado de GitHub"]["run"]  # P-21.33
     assert pasos["Traer la cuenta de las fuentes en cero"]["with"]["path"] == "vigia-fuentes.json"
     guardar = pasos["Guardar la cuenta de las fuentes en cero"]
     assert guardar["with"]["path"] == "vigia-fuentes.json" and "always()" not in guardar.get("if", "")
     assert all("continue-on-error" not in p for p in trabajo["steps"])
+
+
+# ── P-21.33: fuentes con error, partes de una fuente y la salud de la Bodega completa ─────────────────────────────
+def _contar(saludes, memoria=None):
+    avisos = []
+    for salud in saludes:
+        avisos, memoria = vigia.de_fuentes(salud, memoria)
+    return avisos, memoria
+
+
+def test_una_fuente_con_error_dos_dias_seguidos_avisa_y_un_dia_suelto_no():
+    error = {"Jobgether": {"error": "ConnectTimeout: …", "segundos": 30}, "Torre": {"avisos": 5}}
+    bien = {"Jobgether": {"avisos": 12, "consultas": 4, "consultas_fallidas": 0}, "Torre": {"avisos": 5}}
+    avisos, memoria = _contar([_salud(1, error), _salud(2, bien), _salud(3, error)])
+    assert avisos == [] and memoria["errores"] == {"Jobgether": 1}
+    avisos, memoria = _contar([_salud(4, error)], memoria)
+    assert [(a.codigo, a.valores) for a in avisos] == [("fuente_error", {"fuente": "Jobgether", "n": 2})]
+    linea = vigia.linea(avisos[0])
+    assert linea.startswith("AVISO: La fuente «Jobgether» dio error o quedó bloqueada en las últimas 2 búsquedas.")
+    assert linea.endswith("#fuente-con-error") and vigia.texto_seguro([linea]) == [linea]
+    assert _contar([_salud(5, bien)], memoria) == ([], {"ejecucion": "5", "fecha": "", "ceros": {}, "errores": {}})
+
+
+@pytest.mark.parametrize("stats", [
+    {"avisos": 0, "bloqueada": True},
+    {"avisos": 0, "busquedas": 4, "fallidas": 4},
+    {"avisos": 0, "consultas": 3, "consultas_fallidas": 3},              # Jobgether
+    {"avisos": 0, "tableros": 40, "fallidos": 40},                       # Portales de empresas
+    {"avisos": 0, "sitemaps": 2, "sitemaps_fallidos": 2},                # Torre
+])
+def test_que_cuenta_como_error(stats):
+    _, memoria = _contar([_salud(1, {"Torre": stats})])
+    assert memoria["errores"] == {"Torre": 1} and memoria["ceros"] == {}
+
+
+def test_si_trajo_vacantes_no_es_error_aunque_la_bloquearan():
+    """InfoJobs marca `bloqueada` al primer captcha aunque ya trajera páginas buenas: eso no es una fuente caída."""
+    _, memoria = _contar([_salud(1, {"InfoJobs": {"busquedas": 5, "avisos": 80, "bloqueada": True}})],
+                         {"ejecucion": "0", "errores": {"InfoJobs": 1}, "ceros": {"InfoJobs": 2}})
+    assert memoria["errores"] == {} and memoria["ceros"] == {}
+
+
+def test_con_error_no_avisa_tambien_por_cero():
+    memoria = {"ejecucion": "1", "ceros": {"Torre": 5}, "errores": {"Torre": 1}}
+    avisos, _ = vigia.de_fuentes(_salud(2, {"Torre": {"error": "HTTP 403"}}), memoria)
+    assert [a.codigo for a in avisos] == ["fuente_error"]
+
+
+def test_una_busqueda_por_dia():
+    """«Buscar ahora» para todos el mismo día también es completa: no suma otro día."""
+    cero = {"Torre": {"avisos": 0}}
+    avisos, memoria = _contar([_salud(1, cero, fecha="2026-12-01"), _salud(2, cero, fecha="2026-12-01"),
+                               _salud(3, cero, fecha="2026-12-02")])
+    assert avisos == [] and memoria["ceros"] == {"Torre": 2} and memoria["fecha"] == "2026-12-02"
+    avisos, _ = _contar([_salud(4, cero, fecha="2026-12-03")], memoria)
+    assert [a.codigo for a in avisos] == ["fuente_cero"]
+
+
+def _dia_con_barridos(i, barrido_ct):
+    bumeran = {"portales": 2, "peticiones": 4, "avisos": 0, "del_cargo": 0, "completos": 2, "fallidas": 0}
+    return _salud(i, {"Computrabajo": {"busquedas": 50, "fallidas": 0, "avisos": 400, "barrido_remoto": barrido_ct},
+                      "Bumeran y portales hermanos": {"busquedas": 9, "fallidas": 0, "avisos": 30,
+                                                      "barrido_remoto": bumeran}})
+
+
+def test_el_barrido_remoto_se_vigila_aparte():
+    caido = {"paises": 2, "paginas": 4, "avisos": 0, "del_cargo": 0, "fallidas": 4}
+    avisos, memoria = _contar([_dia_con_barridos(i, caido) for i in (1, 2, 3)])
+    assert [(a.codigo, a.valores["fuente"]) for a in avisos] == [
+        ("fuente_error", "Computrabajo (barrido remoto)"), ("fuente_cero", "Bumeran y portales hermanos (barrido remoto)")]
+    assert all(vigia.texto_seguro([vigia.linea(a)]) == [vigia.linea(a)] for a in avisos)
+    # Sin barrido ese día (nadie acepta remoto en ese país): la parte no aparece y se olvida.
+    sin = _salud(4, {"Computrabajo": {"busquedas": 50, "fallidas": 0, "avisos": 400}})
+    assert _contar([sin], memoria)[1]["errores"] == {}
+
+
+@pytest.mark.parametrize("sistema,esperado", [
+    ({"tableros": 12, "leidos": 0, "fallidos": 12, "omitidos": 0, "avisos": 0}, "errores"),
+    ({"tableros": 12, "leidos": 10, "fallidos": 2, "omitidos": 0, "avisos": 0}, "ceros"),
+    ({"tableros": 2, "leidos": 2, "fallidos": 0, "omitidos": 0, "avisos": 0}, None),     # pocas empresas: no se sabe
+    ({"tableros": 12, "leidos": 0, "fallidos": 0, "omitidos": 12, "avisos": 0}, None),   # tope de tiempo: no es avería
+    ({"tableros": 12, "leidos": 10, "fallidos": 0, "omitidos": 0, "avisos": 40}, None),
+])
+def test_cada_sistema_de_portales_de_empresas_se_vigila_aparte(sistema, esperado):
+    lever = {"tableros": 50, "leidos": 50, "fallidos": 0, "omitidos": 0, "avisos": 300}
+    fuentes = {"Portales de empresas": {"tableros": 300, "fallidos": 12, "avisos": 900,
+                                        "por_sistema": {"gupy": sistema, "lever": lever}}}
+    _, memoria = _contar([_salud(1, fuentes)])
+    for clave in ("ceros", "errores"):
+        assert memoria[clave] == ({"Portales de empresas (gupy)": 1} if clave == esperado else {})
+
+
+def test_solo_salen_nombres_fijos_tambien_en_las_partes():
+    assert vigia.vigilado("Portales de empresas (hiringroom)")
+    assert all(vigia.vigilado(f"{f} (barrido remoto)") for f in ("Computrabajo", "Bumeran y portales hermanos"))
+    for nombre in ("Portales de empresas (Ana Pérez)", "Ana Pérez (barrido remoto)", "Portales de empresas (gupy) x",
+                   "Torre (barrido remoto) (gupy)", None, 3):
+        assert not vigia.vigilado(nombre)
+    ficticia = {"tableros": 5, "leidos": 0, "fallidos": 5, "avisos": 0}
+    fuentes = {"Portales de empresas": {"avisos": 3, "por_sistema": {"empresa ficticia": ficticia}}}
+    _, memoria = _contar([_salud(1, fuentes), _salud(2, fuentes)])
+    assert memoria["errores"] == {}
+    assert vigia.linea(vigia.Aviso("fuente_error", fuente="Portales de empresas (Ana)", n=2)) == vigia.GENERICO
+
+
+def test_las_fuentes_nuevas_se_vigilan_por_su_nombre():
+    for nombre in ("Jobgether", "Trabajando", "Tecoloco", "Portales de empresas (gupy)",
+                   "Portales de empresas (hiringroom)", "Portales de empresas (breezy)"):
+        assert vigia.vigilado(nombre), nombre
+
+
+def test_revisar_prefiere_la_salud_de_la_bodega_completa(tmp_path):
+    memoria = tmp_path / "fuentes.json"
+    carpeta = tmp_path / "d"
+    carpeta.mkdir()
+    _carpeta(carpeta)
+    # La segunda pasada (enfocada) pisó salud_bodega.json con Torre en cero; la completa trae vacantes de Torre.
+    (carpeta / "salud_bodega.json").write_text(json.dumps(_salud(8, {"Torre": {"avisos": 0}})), encoding="utf-8")
+    (carpeta / "salud_bodega_completa.json").write_text(json.dumps(_salud(7, {"Torre": {"avisos": 9}})),
+                                                        encoding="utf-8")
+    vigia.revisar(carpeta, AHORA, base=lambda: MB, storage=lambda: 10, caducidades=_caducidades(tmp_path),
+                  memoria_fuentes=memoria)
+    assert json.loads(memoria.read_text(encoding="utf-8"))["ejecucion"] == "7"
