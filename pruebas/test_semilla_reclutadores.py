@@ -288,3 +288,42 @@ def test_seguimiento_rotativo_nunca_pasa_de_016_y_da_cifras_por_autor(monkeypatc
     seg.seguir([], {}, {"roles": []}, buscar, lambda v, n: v + n, control)
     assert len(llamadas[0]) == 57 and control.estado["reservas"][hoy()] <= 0.16
     assert seg.cifras["autores_vigentes"] == 300 and "posts_por_autor" in seg.cifras and "validas_por_autor" in seg.cifras
+
+
+# ── Estado central como en la Bodega (fallo en vivo del 1 dic, corrida 46589673235) ───────────────────────────────
+
+def test_estado_central_con_la_marca_de_instalacion_sin_variable(monkeypatch):
+    """En vivo no hay variable ESTADO_SUPABASE_ACTIVO: la Bodega la deduce de la marca de la instalación automática
+    (`preparar`). La semilla usa la misma regla, solo leyendo (sin migraciones)."""
+    from buscador import preparar
+    monkeypatch.delenv("ESTADO_SUPABASE_ACTIVO", raising=False)
+    monkeypatch.setattr(preparar, "trasladada_rest", lambda sesion=None: False)
+    monkeypatch.setattr(preparar, "marca", lambda sesion=None: {"migraciones": {"025": "a" * 64}})
+    assert sem.central_activo() == (True, "")
+    monkeypatch.setattr(preparar, "marca", lambda sesion=None: None)
+    activo, motivo = sem.central_activo()
+    assert not activo and "no gasta" in motivo
+    monkeypatch.setattr(preparar, "trasladada_rest", lambda sesion=None: True)
+    assert sem.central_activo() == (False, preparar.TRASLADADA)
+    monkeypatch.setenv("ESTADO_SUPABASE_ACTIVO", "true")
+    assert sem.central_activo() == (True, "")
+
+
+def test_main_con_marca_de_instalacion_pasa_el_control_central(monkeypatch):
+    """Sin la variable, `main` ya no se detiene en «sin estado central» si la instalación automática está hecha."""
+    from buscador import preparar
+    import panel.repositorio as repositorio
+    monkeypatch.delenv("ESTADO_SUPABASE_ACTIVO", raising=False)
+    monkeypatch.setenv("APIFY_TOKEN", "ficticio")
+    monkeypatch.delenv("GITHUB_STEP_SUMMARY", raising=False)
+    monkeypatch.setattr(preparar, "trasladada_rest", lambda sesion=None: False)
+    monkeypatch.setattr(preparar, "marca", lambda sesion=None: {"migraciones": {"025": "a" * 64}})
+
+    class RepoFalso:
+        def ajuste(self, clave):
+            return {"fecha": hoy()}  # una semilla de hoy: se detiene en verde antes de gastar
+
+        def operativa(self, fecha):
+            return None
+    monkeypatch.setattr(repositorio, "RepositorioSupabase", RepoFalso)
+    assert sem.main([]) == 0
