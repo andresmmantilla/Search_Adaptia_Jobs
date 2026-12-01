@@ -210,6 +210,18 @@ def leer_catalogo(pedir):
             if not d.get("duplicada_de") and d.get("tipo") != "post"]
 
 
+def avisar(que, e):
+    """Aviso de GitHub Actions con el tipo de error y dónde saltó en el código (archivo:línea, función), SIN el
+    mensaje: el registro de la corrida es público y el mensaje podría traer datos de una vacante o una dirección."""
+    import traceback
+    marcos = [m for m in traceback.extract_tb(e.__traceback__) if "site-packages" not in m.filename] or         traceback.extract_tb(e.__traceback__)
+    donde = ""
+    if marcos:
+        m = marcos[-1]
+        donde = f" en {Path(m.filename).parent.name}/{Path(m.filename).name}:{m.lineno} ({m.name})"
+    print(f"::warning::Medición: {que}: {type(e).__name__}{donde}", file=sys.__stdout__, flush=True)
+
+
 def leer_posts(pedir, fecha):
     """P-21.1: los posts del catálogo vistos en los últimos `DIAS` días (cualquier estado), releídos como los relee el
     panel (`vacante.reetiquetar(..., publicada=True)`). Cada uno lleva `_dia` (UTC), `_activo` y `_no_entregable`."""
@@ -218,12 +230,15 @@ def leer_posts(pedir, fecha):
     salida = []
     for row in paginar(pedir, "catalogo_vacantes", "id", {"datos->>tipo": "eq.post", "observed_at": "gte." + desde,
                                                           "select": "id,datos,description_full,observed_at,status"}, 500):
-        datos = vacante.reetiquetar(dict(row.get("datos") or {}, _descripcion=row.get("description_full") or ""),
-                                    publicada=True)
-        motivo = contrato.entregable_post(datos)
-        salida.append(dict(datos, id=row["id"], _observado=str(row.get("observed_at") or ""),
-                           _dia=str(row.get("observed_at") or "")[:10], _activo=row.get("status") == "active",
-                           _no_entregable=NO_ENTREGABLE.get(motivo, NO_ENTREGABLE_OTRO) if motivo else ""))
+        try:  # un post raro se salta y se cuenta; no tumba la sección
+            datos = vacante.reetiquetar(dict(row.get("datos") or {}, _descripcion=row.get("description_full") or ""),
+                                        publicada=True)
+            motivo = contrato.entregable_post(datos)
+            salida.append(dict(datos, id=row["id"], _observado=str(row.get("observed_at") or ""),
+                               _dia=str(row.get("observed_at") or "")[:10], _activo=row.get("status") == "active",
+                               _no_entregable=NO_ENTREGABLE.get(motivo, NO_ENTREGABLE_OTRO) if motivo else ""))
+        except Exception as e:  # noqa: BLE001
+            avisar("un post del catálogo no se pudo releer (se salta)", e)
     return salida
 
 
@@ -238,8 +253,16 @@ def posts_recientes(posts, fecha):
     más larga posible (P-21.17: `ANTIGUEDAD_SISTEMA` = 30 días; la de cada persona se mira en `_paso_post`)."""
     from panel.afinidad import ANTIGUEDAD_SISTEMA, edad_post
     desde = (date.fromisoformat(fecha) - timedelta(days=ANTIGUEDAD_SISTEMA)).isoformat()
-    return [v for v in posts if v["_activo"] and v["_observado"] >= desde and not v["_no_entregable"]
-            and edad_post(v, fecha) is not None and 0 <= edad_post(v, fecha) <= ANTIGUEDAD_SISTEMA]
+    salida = []
+    for v in posts:
+        try:
+            edad = edad_post(v, fecha)
+            if (v["_activo"] and v["_observado"] >= desde and not v["_no_entregable"] and edad is not None
+                    and 0 <= edad <= ANTIGUEDAD_SISTEMA):
+                salida.append(v)
+        except Exception as e:  # noqa: BLE001 - un post raro no tumba la sección
+            avisar("un post no se pudo fechar (se salta)", e)
+    return salida
 
 
 def embudo_posts(recientes, raw, p, fecha, recibidas_antes, asignadas_hoy, bajo_tope):
@@ -724,20 +747,23 @@ def medir(repo, fecha=None, ahora=None):
             posts = leer_posts(repo.pedir, datos["fecha"])
             resumen_de_posts = resumen_posts(posts, leer_asignaciones_posts(repo.pedir, posts), datos["ejecuciones"],
                                              datos["fecha"])
-        except Exception:  # noqa: BLE001 - el embudo vale igual sin los posts
+        except Exception as e:  # noqa: BLE001 - el embudo vale igual sin los posts
+            avisar("la sección de posts no se pudo leer", e)
             posts, resumen_de_posts = None, {"disponible": False}
         resultado = calcular(**datos, ahora=ahora, posts=posts)
         resultado["posts"] = resumen_de_posts
         try:
             resultado["repeticiones"] = repeticiones(repo.pedir)
-        except Exception:  # noqa: BLE001 - el embudo vale igual sin el conteo
+        except Exception as e:  # noqa: BLE001 - el embudo vale igual sin el conteo
+            avisar("las repeticiones no se pudieron leer", e)
             resultado["repeticiones"] = {"disponible": False}
         try:  # P-15.1: por qué espera cada una en «Por confirmar» y qué resolvería cada regla automática
             from panel import medir_confirmar
             detalle = medir_confirmar.calcular(**medir_confirmar.leer(
                 repo, datos["fecha"], datos["cfg"], datos["cargos"], datos["recibidas"]), ahora=ahora)
             resultado.update(lista_blanca(detalle))  # si algo no pasa, se pierde solo el detalle
-        except Exception:  # noqa: BLE001 - el embudo vale igual sin el detalle
+        except Exception as e:  # noqa: BLE001 - el embudo vale igual sin el detalle
+            avisar("el detalle de «Por confirmar» no se pudo leer", e)
             resultado["detalle_por_confirmar"] = {"errores": 1}
     resultado["avisos_internos"] = sum(1 for linea in avisos.getvalue().splitlines() if linea.startswith("[aviso]"))
     return lista_blanca(resultado)
