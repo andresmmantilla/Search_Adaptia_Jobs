@@ -173,10 +173,11 @@ def test_rescate_de_posts_solo_si_falta_y_con_el_cargo(cfg):
     assert any("Product Designer".lower() in q.lower() for q in consultas)
 
 
-@pytest.mark.parametrize("meta, total, techo_lleno", [(3, 5, False), (10, 6, False), (10, 6, True)])
+@pytest.mark.parametrize("meta, total, techo_lleno", [(3, 3, False), (10, 6, False), (10, 6, True)])
 def test_registrar_asigna_posts_hasta_su_tope_y_sin_repetir(cfg, meta, total, techo_lleno):
     """P-20.2: los posts completan hasta min(meta, 10), nunca menos de 5 (antes, solo hasta 5). Hay 5 posts que la
-    persona no recibió: con meta 3 se queda en 5 (1 formal + 4 posts); con meta 10 recibe los 5 (1 + 5 = 6).
+    persona no recibió: con meta 3 se queda en 3 (1 formal + 2 posts; P-21.37: su meta, ni una más; antes 5); con meta
+    10 recibe los 5 (1 + 5 = 6).
     P-21.5: también con el techo del día lleno por el lote: antes se quedaba en 5 (medición 46478532616: dos
     personas bajo su meta, en 5, con posts aptos sin asignar)."""
     p = cfg["perfiles"][0]
@@ -197,7 +198,7 @@ def test_registrar_asigna_posts_hasta_su_tope_y_sin_repetir(cfg, meta, total, te
                                             v["fecha"], v["remoto"], v["contacto"], hoy()))
     filas_catalogo = [catalogo.fila(x, x["vista_en"]) for x in posts]
     asignaciones = []
-    techo = ejecutor.validar_version({"configuracion": cfg}).techo_diario
+    techo = 120  # P-21.37: un lote grande de otros cargos (ya no hay techo manual; el interno es 600)
 
     class Repo:
         ejecucion = None

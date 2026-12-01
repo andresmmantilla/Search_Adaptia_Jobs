@@ -551,7 +551,7 @@ export function CoberturaPersonas({
                 <tr>
                   <th scope="col">Persona</th>
                   <th scope="col">Cargo</th>
-                  <th scope="col">Hoy / mínimo</th>
+                  <th scope="col">Hoy / su meta (máx. 10)</th>
                   <th scope="col">Por qué le falta</th>
                 </tr>
               </thead>

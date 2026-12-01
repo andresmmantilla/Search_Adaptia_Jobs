@@ -17,7 +17,7 @@ import { PorConfirmar } from "./vistas/PorConfirmar";
 import { Mensajes } from "./vistas/Mensajes";
 import { CargoDialog } from "./vistas/CargoDialog";
 import { ClienteDialog } from "./vistas/ClienteFormulario";
-import { conMetas } from "./perfiles";
+import { LIMITE_TECNICO, conMetas } from "./perfiles";
 import { useVistaPrevia } from "./vistaPrevia";
 import { Historial } from "./vistas/Historial";
 import { CargosYMetas } from "./vistas/CargosYMetas";
@@ -118,7 +118,7 @@ function App() {
   );
   const metas = conMetas(draft),
     total = metas.total,
-    excede = metas.reales > metas.techo,
+    excede = metas.reales > LIMITE_TECNICO,
     clientes = draft.clientes.filter((c) => c.activo),
     cargos = metas.cargos.filter((c) => c.activo);
   function notify(

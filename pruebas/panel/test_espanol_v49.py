@@ -57,9 +57,9 @@ def test_quien_solo_acepta_espanol_se_completa_hasta_su_meta_con_la_bodega(cfg):
 
 def test_del_minimo_a_la_meta_no_se_pasa_del_techo_del_dia(cfg):
     p = cfg["perfiles"][0]
-    cfg["techo_diario"] = 6
     p["meta_diaria"] = 6
     c = Configuracion.model_validate(cfg)
+    c.techo_diario = 6  # P-21.37: el límite es interno (600); aquí se achica para probar el mecanismo
     perfil = next(x for x in c.perfiles if str(x.id) == p["id"])
     # El lote ya usó 4 de las 6 del techo: caben 2 vacantes nuevas más allá del mínimo.
     completar = ejecutor.Completar(c, {}, [], ["l1", "l2", "l3", "l4"])

@@ -91,9 +91,8 @@ export function Resumen({
         }
         cargos={cargos}
         total={total}
-        techo={metas.techo}
         reales={metas.reales}
-        comunidad={metas.comunidad}
+        comunidad={metas.cabe}
         ultima={runs?.[0]}
         porConfirmar={porConfirmar}
         borradores={borradoresHoy}

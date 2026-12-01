@@ -9,7 +9,7 @@ from pathlib import Path
 from buscador import bodega, cobertura, entrega, familias, paises, normalizar
 from buscador import registro
 from panel.afinidad import (AMPLIACIONES, MARCA_VENTANA_POST, MINIMO_POR_PERFIL, TOPE_POSTS_SIN_CONFIRMAR, edad_post,
-                            evaluar, evaluar_ampliada, evaluar_post, ventana_post, post_ubicacion, tope_posts, umbrales_aviso, zonas_del_perfil)
+                            tope_del_dia, evaluar, evaluar_ampliada, evaluar_post, ventana_post, post_ubicacion, tope_posts, umbrales_aviso, zonas_del_perfil)
 from panel.acciones import CLAVE_PEDIDA, ENFOQUE_COMPLETO, ENFOQUE_FALTANTES, ENFOQUE_PEDIDO
 from panel import contenido, gravedad as grav
 from panel.modelos import Configuracion
@@ -304,7 +304,9 @@ def preparar(version, fecha, aprendidos=None, cortos=(), enfocar=None, huellas=N
                       "_perfiles": [p.model_dump(mode="json") for p in perfiles], "_hoy": fecha,
                       "_comunidad": [p.model_dump(mode="json") for p in comunidad]})
     configuracion = {"por_rol": 20, "roles": roles, "preferir_remotas": True, "max_por_empresa": 2,
-                     "dias_frescura": 30, "idiomas": ["es", "en"], "techo": cfg.techo_diario}
+                     # P-21.37: el lote del día no pasa de lo pedido (la suma de las metas, con la Comunidad); antes
+                     # `sobrante_para_comunidad` llenaba hasta el techo manual (120) aunque nadie lo pidiera.
+                     "dias_frescura": 30, "idiomas": ["es", "en"], "techo": cfg.total}
     motor = bodega.config()
     motor["paises_activos"] = sorted(paises_activos)
     # Contrato v27: la antigüedad del perfil solo ordena; la captura trae hasta el límite del sistema.
@@ -471,7 +473,8 @@ DIAS_REUTILIZAR = 14
 class Completar:
     """Contrato v49 (decisión de Oscar): hasta dónde se completa a cada persona con vacantes de días anteriores y de toda
     la bodega. Hasta su meta diaria (mínimo 5); Comunidad sigue en el mínimo. Del mínimo a la meta, una vacante que hoy
-    aún no usa nadie solo entra mientras lote + añadidas no pasen del techo del día (los posts no: `anotar_post`, P-21.5).
+    aún no usa nadie solo entra mientras lote + añadidas no pasen del techo (P-21.37: ya no es manual; es el límite
+    técnico interno de 600) (los posts no: `anotar_post`, P-21.5). P-21.37: el objetivo es `tope_del_dia` (su meta).
     `ya_hoy` ({perfil: {vacantes}}): lo asignado en las pasadas anteriores de hoy (8:30, cada hora, «Buscar ahora»).
     Cuenta para la meta y para el techo: sin esto cada pasada volvía a completar desde cero (un perfil con meta 17
     quedaba con 17, 33, 49…)."""
@@ -484,8 +487,8 @@ class Completar:
         # enlaces son compartidos: quien va primero los aprovecha). Sin gravedad, el orden de siempre.
         self.gravedad = gravedad or {}
         self.ya_hoy = ya_hoy or {}  # P-21.5: para el tope diario de posts «sin confirmar» entre pasadas
-        self.metas = {p.id: MINIMO_POR_PERFIL if p.cliente_id in comunidades
-                      else max(MINIMO_POR_PERFIL, int(p.meta_diaria or 0)) for p in cfg.perfiles}
+        # P-21.37: hasta su meta del día y ni una más (antes, nunca menos de 5 aunque la meta fuera menor).
+        self.metas = {p.id: tope_del_dia(p.meta_diaria, p.cliente_id in comunidades) for p in cfg.perfiles}
         self.usadas = {f["vacante_id"] for f in filas} | set(lote)
         en_filas = {(f["perfil_id"], f["vacante_id"]) for f in filas}
         por_id = {str(p.id): p.id for p in cfg.perfiles}
@@ -1026,19 +1029,24 @@ def registrar(repo, version, fecha, reporte=None, reglas_info=None, vacantes=Non
                 "match_grade": entrega.GRADO_CONTRATO.get(afinidad) or row["match_grade"],
                 "explicacion": [*pruebas, evidencia or {"regla": "similitud textual"}, funciones, *extra],
                 "filtros": p.model_dump(mode="json"), "cargo_configuracion": c}
-    comunidad, de_reales = [], set()
-    # P-21.11: en toda pasada enfocada de «Buscar ahora» (faltantes, cliente, «Para todos», un perfil), lo nuevo del lote
-    # tampoco pasa la meta de cada persona enfocada (la de Completar: mínimo 5), contando las pasadas anteriores de hoy.
-    hoy_de = {} if enfocar is None else {pid: set(v) for pid, v in (ya_hoy or {}).items()}
+    comunidad, de_reales, del_lote = [], set(), []
+    # P-21.37 (Oscar, 1 dic: «cada perfil recibe su meta, no más, por día»): en TODA pasada (antes solo en «Buscar
+    # ahora», P-21.11) lo del lote no pasa la meta de la persona, contando las pasadas anteriores de hoy. Antes, fuera de
+    # «Buscar ahora», cada vacante del lote de su cargo (y de otros cargos que la aceptan, v43) le llegaba sin tope: un
+    # perfil de meta 10 en un cargo con más perfiles, o que recibía el cruce de otro cargo, quedaba con 27.
+    hoy_de = {pid: set(v) for pid, v in (ya_hoy or {}).items()}
 
     def lleno(p, vacante_id):
-        if enfocar is None:
-            return False
         suyas = hoy_de.setdefault(str(p.id), set())
         if vacante_id in suyas:
             return False  # ya era suya hoy: se vuelve a registrar como siempre
-        tope = MINIMO_POR_PERFIL if ya_hoy is None else max(MINIMO_POR_PERFIL, int(p.meta_diaria or 0))
-        return len(suyas) >= tope
+        # Sin lo de hoy (ya_hoy None), `hoy_de` no conoce las pasadas anteriores; `estrictas` sí cuenta las que esta
+        # pasada saltó por recibidas (`_ya_la_tuvo`), así que manda el mayor: de menos, nunca de más.
+        tiene = len(suyas) if ya_hoy is not None else max(len(suyas), estrictas.get(p.id, 0))
+        return tiene >= tope_del_dia(p.meta_diaria, sin_lo_de_hoy=ya_hoy is None)
+
+    def tomar(p, vacante_id):
+        hoy_de.setdefault(str(p.id), set()).add(vacante_id)
     for row in seleccionadas:
         if not row["role_id"].startswith("cargo:"):
             continue
@@ -1072,22 +1080,31 @@ def registrar(repo, version, fecha, reporte=None, reglas_info=None, vacantes=Non
                 if de_comunidad(p):  # después de los clientes reales (abajo)
                     comunidad.append((row, p, cid, match["pruebas"]))
                     continue
-                if lleno(p, row["vacante_id"]):
-                    continue
-                estrictas[p.id] = estrictas.get(p.id, 0) + 1
-                filas.append(fila(row, p, cid, match["pruebas"]))
-                de_reales.add(row["vacante_id"])
-                if enfocar is not None:
-                    hoy_de.setdefault(str(p.id), set()).add(row["vacante_id"])
+                del_lote.append((row, p, cid, match["pruebas"]))
             elif cid == cargo_id and row["snapshot"].get("_ampliacion") in AMPLIACIONES:
                 ampliables.append((row, p, cargo_id))
-    # Contrato v43 (decisión de Oscar): Comunidad hasta su meta, primero con lo que no recibió ningún cliente real.
-    comunidad.sort(key=lambda x: x[0]["vacante_id"] in de_reales)
-    for row, p, cid, pruebas in comunidad:
-        if estrictas.get(p.id, 0) >= (p.meta_diaria or 0):
+    # P-21.37: con el tope del día, primero lo que ya era suyo hoy (se vuelve a registrar), después lo de su propio
+    # cargo y al final lo que le llega del cruce con otro cargo; dentro de cada grupo, la coincidencia más fuerte.
+    grados = list(entrega.GRADO_CONTRATO.values())
+    del_lote.sort(key=lambda x: (x[0]["vacante_id"] not in hoy_de.get(str(x[1].id), ()),
+                                 x[2] != x[0]["role_id"].split(":", 1)[1],
+                                 grados.index(x[0]["match_grade"]) if x[0].get("match_grade") in grados else len(grados)))
+    for row, p, cid, pruebas in del_lote:
+        if lleno(p, row["vacante_id"]):
             continue
         estrictas[p.id] = estrictas.get(p.id, 0) + 1
         filas.append(fila(row, p, cid, pruebas))
+        de_reales.add(row["vacante_id"])
+        tomar(p, row["vacante_id"])
+    # Contrato v43 (decisión de Oscar): Comunidad hasta su meta, primero con lo que no recibió ningún cliente real.
+    # P-21.37: su meta del DÍA (antes se contaba solo esta pasada: cada pasada le volvía a dar su meta).
+    comunidad.sort(key=lambda x: x[0]["vacante_id"] in de_reales)
+    for row, p, cid, pruebas in comunidad:
+        if lleno(p, row["vacante_id"]):
+            continue
+        estrictas[p.id] = estrictas.get(p.id, 0) + 1
+        filas.append(fila(row, p, cid, pruebas))
+        tomar(p, row["vacante_id"])
 
     def con_hoy(p):
         """Lo que la persona ya tiene hoy: esta pasada más las anteriores (sin contar dos veces una vacante)."""
@@ -1101,15 +1118,18 @@ def registrar(repo, version, fecha, reporte=None, reglas_info=None, vacantes=Non
             continue
         if row["vacante_id"] not in set((ya_hoy or {}).get(str(p.id), ())) and con_hoy(p) >= MINIMO_POR_PERFIL:
             continue
+        if lleno(p, row["vacante_id"]):  # P-21.37: una meta menor que 5 también es su tope
+            continue
         match = evaluar_ampliada(row["snapshot"], p, fecha, nivel)
         if match["compatible"]:
             estrictas[p.id] = estrictas.get(p.id, 0) + 1
             filas.append(fila(row, p, cargo_id, match["pruebas"], [{"ampliacion": nivel}]))
+            tomar(p, row["vacante_id"])
     reutilizadas = posts = rescatadas = 0
     completar = Completar(cfg, estrictas, filas, [r["vacante_id"] for r in seleccionadas], ya_hoy, solo=enfocar,
                           gravedad=gravedad)
-    if ya_hoy is None:
-        completar.metas = dict.fromkeys(completar.metas, MINIMO_POR_PERFIL)
+    if ya_hoy is None:  # sin lo de hoy, solo hasta min(meta, 5): se completa de menos, nunca de más
+        completar.metas = {p.id: tope_del_dia(p.meta_diaria, sin_lo_de_hoy=True) for p in cfg.perfiles}
     if recibidas is not None:
         try:
             reutilizadas = _reutilizar(repo, cfg, fecha, completar, filas, fila, operativos, recibidas)
@@ -1179,7 +1199,7 @@ def registrar(repo, version, fecha, reporte=None, reglas_info=None, vacantes=Non
         return aporte_apify
     repo.pedir("PATCH", "panel_ejecuciones", params={"id": "eq." + ejecucion["id"]},
         json={"estado": "parcial" if any(faltantes.values()) or not confirmado or recibidas is None else "completa",
-              "resumen": {"vacantes": sum(conteos.values()), "meta": cfg.total, "techo": cfg.techo_diario,
+              "resumen": {"vacantes": sum(conteos.values()), "meta": cfg.total,
                           # Contrato v43: cifras que no se contradicen en el Resumen.
                           "vacantes_vigentes": sum(n for c, n in conteos.items() if c in cargos_json),
                           "vacantes_anteriores": sum(n for c, n in conteos.items() if c not in cargos_json),

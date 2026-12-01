@@ -345,6 +345,21 @@ def faltas(resultado):
 MINIMO_POR_PERFIL = 5
 
 
+def tope_del_dia(meta, comunidad=False, sin_lo_de_hoy=False):
+    """P-21.37 (Oscar, 1 dic): lo máximo que una persona recibe en el DÍA, sumando todas las pasadas (la nocturna, la de
+    cada hora, «Buscar ahora») y todos los caminos (lote, cruce entre cargos, ampliadas, reutilizadas, rescate, posts,
+    «Por confirmar»): su meta, ni una más. Lo que sobra hoy queda para mañana (reutilización). La Comunidad completa
+    con lo que sobra solo hasta min(su meta, `MINIMO_POR_PERFIL`) fuera del lote (en el lote, hasta su meta, como
+    siempre). `sin_lo_de_hoy`: si no se pudo leer lo asignado en las pasadas anteriores de hoy, solo hasta
+    min(meta, `MINIMO_POR_PERFIL`): se completa de menos, nunca de más. Es la misma regla de «bajo su meta» del panel
+    (`recibidas hoy < meta`)."""
+    try:
+        meta = max(0, int(meta or 0))
+    except (TypeError, ValueError):
+        meta = 0
+    return min(meta, MINIMO_POR_PERFIL) if comunidad or sin_lo_de_hoy else meta
+
+
 def tope_posts(meta):
     """P-20.2: hasta cuántas vacantes del día completan los posts a una persona de un cliente real = min(su meta,
     `POSTS_HASTA`), nunca menos que `MINIMO_POR_PERFIL`. La Comunidad sigue en el mínimo: eso lo decide quien llama

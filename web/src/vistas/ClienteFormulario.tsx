@@ -804,8 +804,8 @@ export function ClienteDialog({
                 Es un grupo de WhatsApp (Comunidad)
               </label>
               <Ayuda etiqueta="grupo Comunidad">
-                Un grupo en vez de una persona. Recibe vacantes solo cuando
-                sobra cupo diario, después de atender a los clientes.
+                Un grupo en vez de una persona. Recibe vacantes hasta su meta,
+                después de atender a los clientes.
               </Ayuda>
             </span>
           </div>
