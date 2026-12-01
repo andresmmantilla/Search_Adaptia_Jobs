@@ -647,7 +647,8 @@ def _previas_utiles(repo, fecha, desde, quienes):
             "select": "vacante_id,delivery_date,match_grade,snapshot", "order": "vacante_id", "limit": len(tanda)})
         if not isinstance(lote, list):
             raise ErrorRepositorio("Lectura de fichas para reutilizar con una respuesta inesperada.")
-        fichas.update((r["vacante_id"], r) for r in lote if r.get("vacante_id") in set(tanda))
+        pedidas = set(tanda)
+        fichas.update((r["vacante_id"], r) for r in lote if r.get("vacante_id") in pedidas)
         if any(i not in fichas for i in tanda):
             raise ErrorRepositorio("Lectura de fichas para reutilizar incompleta.")
     return [fichas[i] for i in utiles]
@@ -1168,9 +1169,12 @@ def registrar(repo, version, fecha, reporte=None, reglas_info=None, vacantes=Non
     confirmado = reporte is None or not (errores_catalogo(reporte) if reporte.get("modo") == "incremental" else problemas(reporte))
     if recibidas is None and ejecucion.get("estado") in ("parcial", "completa") and ejecucion.get("resumen"):
         # P-12.15b: una pasada posterior que no registró nada no pisa el estado ni las cifras que dejó la anterior
-        # (siguen siendo lo asignado hoy); solo anota que esta no pudo leer el historial.
+        # (siguen siendo lo asignado hoy); solo anota que esta no pudo leer el historial y suma sus búsquedas.
+        busquedas = _sumar_busquedas(ejecucion["resumen"].get("busquedas_por_perfil"),
+                                     (reporte or {}).get("busquedas_por_perfil"))
         repo.pedir("PATCH", "panel_ejecuciones", params={"id": "eq." + ejecucion["id"]},
-                   json={"resumen": {**ejecucion["resumen"], "historial_sin_leer": True},
+                   json={"resumen": {**ejecucion["resumen"], "historial_sin_leer": True,
+                                     **({"busquedas_por_perfil": busquedas} if busquedas else {})},
                          "terminada_en": datetime.now().astimezone().isoformat()})
         return aporte_apify
     repo.pedir("PATCH", "panel_ejecuciones", params={"id": "eq." + ejecucion["id"]},

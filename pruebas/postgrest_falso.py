@@ -54,6 +54,7 @@ def como_postgrest(pedir):
         # P-12.15b: muchos simuladores solo guardan los POST de una tabla y, ante un GET, leían `op["json"]` (KeyError):
         # antes el lote se registraba igual; ahora una lectura fallida de lo recibido no registra nada. Un GET llega
         # con `json=[]` y un GET sin respuesta (None) vale como tabla vacía: esos simuladores responden «sin historial».
+        # Ojo: por eso una tabla que un simulador no modela se lee aquí como vacía, no como error.
         filas = pedir(*args, **{"json": [], **op})
         return una_pagina(params, _alias(params, [] if filas is None else filas))
     return envuelto
