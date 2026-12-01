@@ -6329,8 +6329,6 @@ select,
   /* En el flujo, arriba, sin quedarse pegado al bajar: nunca tapa texto (se va solo a los 5 s). */
   .toast {
     position: static;
-    left: auto;
-    bottom: auto;
     transform: none;
     width: auto;
     max-width: none;

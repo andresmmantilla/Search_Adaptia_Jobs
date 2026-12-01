@@ -515,8 +515,7 @@ test("móvil 360 px: ninguna sección se sale de la pantalla y Mensajes apila t�
   // Ajustes de entrega (dic): el aviso «N mensajes preparados…» va en el flujo y no tapa el contenido, tampoco
   // después de bajar por la página (no se queda pegado arriba).
   const tapa = async () => {
-    const a = await page.locator(".toast").boundingBox();
-    if (!a) return 0;
+    const a = (await page.locator(".toast").boundingBox())!;
     return page.evaluate((a) => {
       return [...document.querySelectorAll("main *")].filter((e) => {
         if (e.children.length) return false;
@@ -532,12 +531,13 @@ test("móvil 360 px: ninguna sección se sale de la pantalla y Mensajes apila t�
       }).length;
     }, a);
   };
+  await expect(page.locator(".toast")).toBeVisible();
   expect(await tapa(), "el aviso tapa contenido").toBe(0);
   await page.mouse.wheel(0, 400);
   await expect
     .poll(() => page.evaluate(() => scrollY), { timeout: 2000 })
     .toBeGreaterThan(0);
-  await expect(page.locator(".toast")).toBeAttached();
+  await expect(page.locator(".toast")).toBeVisible();
   expect(await tapa(), "el aviso tapa contenido al bajar").toBe(0);
 });
 
