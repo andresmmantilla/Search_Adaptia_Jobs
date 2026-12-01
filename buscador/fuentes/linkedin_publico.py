@@ -211,10 +211,10 @@ RELEIDAS = "~relectura"
 
 def abierta_a_pais_hispano(v):
     """P-17.3 (E-FUE T3): sin alcance mundial, abierta a un país hispano (LATAM o España, los cubiertos de
-    `datos/paises.yaml`), con la misma regla de países que la entrega (`paises.abiertos`). La modalidad la mira quien
+    `datos/paises.yaml`, sin Brasil: no es hispanohablante), con la misma regla de países que la entrega (`paises.abiertos`). La modalidad la mira quien
     llama."""
     abiertos, mundial, _ = paises.abiertos(v)
-    return not mundial and bool(abiertos & set(paises.datos()["codigos"]))
+    return not mundial and bool(abiertos & (set(paises.datos()["codigos"]) - {"BR"}))
 
 
 def remota_hispana(v):

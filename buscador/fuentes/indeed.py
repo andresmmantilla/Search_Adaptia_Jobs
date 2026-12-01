@@ -44,7 +44,7 @@ def _anotar_vista(*enlaces_aviso):
 def _nombre_en(pais):
     """Nombre en inglés del país de un Indeed de fuera de LATAM y España, o "" (los de la tabla propia no se completan)."""
     from buscador import paises
-    if pais in paises.datos()["codigos"] or pais == "BR":
+    if pais in paises.datos()["codigos"]:
         return ""
     return next((x["nombre_en"] for x in paises.mundo()["lista"] if x["codigo"] == pais), "")
 
