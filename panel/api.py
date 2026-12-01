@@ -23,7 +23,7 @@ from buscador import paises
 from buscador.fuentes.publicaciones_apify import PREFIJOS
 from buscador import registro
 from panel import servicio
-from panel.acciones import (CLAVE_PEDIDA, ENFOQUE_COMPLETO, ENFOQUE_FALTANTES, ENFOQUE_PEDIDO,
+from panel.acciones import (AVISA_LLAVE, CLAVE_PEDIDA, ENFOQUE_COMPLETO, ENFOQUE_FALTANTES, ENFOQUE_PEDIDO,
                             desde_entorno as conexion_github)
 from panel.modelos import AjusteOperador, BorrarCliente, ImportarClientes, CambioBorrador, Configuracion, Contacto, DecisionRevision, EstadoRegla, SubirRevision, Credenciales, EnVivo, Expansion, Guardar, Perfil, PedirBusqueda, Publicar, VistaPrevia, explicar, parcial, solo_perfil
 from panel.repositorio import ErrorRepositorio, RepositorioDemo, RepositorioSupabase, hoy, nombres
@@ -1000,7 +1000,8 @@ def crear_app(demo=False, repositorio=None, origen=None, operadores=None, accion
     @app.post("/api/busqueda")
     def buscar_ahora(body: PedirBusqueda | None = None):
         if not app.state.acciones:
-            raise ErrorRepositorio("Falta la llave de GitHub en el alojamiento del panel (GITHUB_ACCIONES_TOKEN).", 409)
+            raise ErrorRepositorio("Al panel le falta la llave de GitHub para lanzar la búsqueda. " + AVISA_LLAVE,
+                                   409)
         # Contrato v45: el servidor decide (no el navegador) qué búsqueda lanzar, con datos frescos.
         body = body or PedirBusqueda()
         cliente = str(body.cliente_id) if body.cliente_id else None

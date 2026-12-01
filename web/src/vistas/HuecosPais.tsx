@@ -55,7 +55,14 @@ export function HuecosPorPais({
           «Fuente nueva el mismo día» en la guía del panel.
         </Ayuda>
       </h3>
-      <div className="tabla-huecos">
+      <div
+        className="tabla-huecos"
+        // P-21.36 (E-UI A2): región desplazable a lo ancho; con teclado se llega (axe scrollable-region-focusable).
+        // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex
+        tabIndex={0}
+        role="region"
+        aria-label="Huecos por país"
+      >
         <table aria-labelledby="huecos-titulo">
           <thead>
             <tr>
@@ -72,7 +79,7 @@ export function HuecosPorPais({
                 <th scope="row">{f.nombre}</th>
                 <td className="num">{f.perfiles}</td>
                 <td className="num">{f.bajo_minimo}</td>
-                <td>{f.fuentes.join(", ")}</td>
+                <td className="fuentes">{f.fuentes.join(", ")}</td>
                 <td>
                   <span className={"pill " + ESTADO[f.estado][1]}>
                     {ESTADO[f.estado][0]}

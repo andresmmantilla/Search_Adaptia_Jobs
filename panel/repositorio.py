@@ -86,6 +86,11 @@ def ya_recibieron_de(pedir, perfil_ids, vacante_id):
 _SIN_015 = ("Reparte exactamente 120 vacantes", "Los cupos superan 120")
 
 
+# P-21.36 (E-UX A6): con varios operadores, un conflicto lo causa otra persona. El panel muestra «Recargar» cuando el
+# aviso trae esta frase (web/src/main.tsx): no cambiarla sin cambiar allí también.
+CONFLICTO = "Otra persona lo cambió (o tú en otra ventana)."
+
+
 # Contrato v49: los motivos por los que la base no deja aplicar, en lenguaje sencillo y con qué hacer.
 _NO_APLICA = {
     "Cada cargo necesita un perfil activo": "Hay un cargo activo sin ningún perfil activo de un cliente activo: dale un "
@@ -145,7 +150,7 @@ class RepositorioSupabase:
                     self.sesion.close()
                 r = self.sesion.request(metodo, self.url + "/rest/v1/" + ruta, headers=cabeceras, timeout=(10, 45), **op)
             if r.status_code == 409 or r.status_code == 500 and r.json().get("code") == "40001":
-                raise ErrorRepositorio("La configuración cambió en otra ventana. Recarga antes de guardar.", 409)
+                raise ErrorRepositorio(CONFLICTO + " Recarga antes de guardar.", 409)
             if not 200 <= r.status_code < 300:
                 cuerpo = r.json() if r.content else {}
                 if isinstance(cuerpo, dict) and cuerpo.get("code") == "P0001":  # `raise exception` de las funciones SQL
@@ -550,7 +555,7 @@ class RepositorioSupabase:
     def publicar(self, revision):
         actual = self.config()
         if actual["revision"] != revision:
-            raise ErrorRepositorio("La configuración cambió. Recarga antes de aplicar.", 409)
+            raise ErrorRepositorio(CONFLICTO + " Recarga antes de aplicar.", 409)
         Configuracion.model_validate(actual["borrador"]).validar_publicacion()
         return self.pedir("POST", "rpc/panel_publicar", json={"p_revision": revision})
 
@@ -1079,7 +1084,7 @@ class RepositorioDemo:
         cfg = Configuracion.model_validate(configuracion)
         with self.lock:
             if revision != self.estado["revision"]:
-                raise ErrorRepositorio("La configuración cambió. Recarga antes de guardar.", 409)
+                raise ErrorRepositorio(CONFLICTO + " Recarga antes de guardar.", 409)
             self.estado.update(revision=revision + 1, borrador=cfg.model_dump(mode="json"))
             self._guardar()
             return self.config()
@@ -1087,7 +1092,7 @@ class RepositorioDemo:
     def publicar(self, revision):
         with self.lock:
             if revision != self.estado["revision"]:
-                raise ErrorRepositorio("La configuración cambió. Recarga antes de aplicar.", 409)
+                raise ErrorRepositorio(CONFLICTO + " Recarga antes de aplicar.", 409)
             Configuracion.model_validate(self.estado["borrador"]).validar_publicacion()
             if self.estado["publicada"] and self.estado["publicada"]["revision"] == revision:
                 return {k:self.estado["publicada"][k] for k in ("revision","vigente_desde")}

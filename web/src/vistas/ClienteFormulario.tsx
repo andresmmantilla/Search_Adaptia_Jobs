@@ -1,5 +1,5 @@
 // Formulario del cliente y sus perfiles de búsqueda (contrato v30: ubicaciones en filas).
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { Check, Loader2, Plus } from "lucide-react";
 import { Ayuda, Dialog } from "../comunes";
 import type { Cargo, Cliente, Configuracion, Perfil, Contacto } from "../types";
@@ -69,37 +69,40 @@ export function ClienteDialog({
       return structuredClone(
         config.perfiles.filter((p) => p.cliente_id === cliente.id),
       );
-    // Un cliente nuevo empieza con un perfil listo para llenar (sección 7a).
-    const primero = config.cargos.find((x) => x.activo);
-    return primero ? [perfilNuevo(c.id, primero.id)] : [];
+    // Un cliente nuevo empieza con un perfil listo para llenar (sección 7a). P-21.36 (E-UX A10): sin cargo
+    // preseleccionado, para que no se cree con el primero de la lista por descuido.
+    return config.cargos.some((x) => x.activo) ? [perfilNuevo(c.id, "")] : [];
   });
   const [error, setError] = useState("");
   const [aplicando, setAplicando] = useState(false);
+  // P-21.36 (E-UX A5): «Cancelar» con cambios pide confirmar antes de borrar lo escrito.
+  const [confirmarCancelar, setConfirmarCancelar] = useState(false);
   const cargos = config.cargos.filter((c) => c.activo);
   // Reunión del 14 nov: lo escrito se guarda solo en este navegador mientras se edita. Si algo falla (pantalla en
   // blanco, conexión), al volver a abrir el formulario se ofrece recuperarlo. Nada sale del navegador hasta guardar.
   const claveBorrador = "adaptia:borrador-cliente:" + (cliente?.id ?? "nuevo");
-  const inicial = useRef(JSON.stringify({ c, ps, ct: contactoInicial }));
+  const [inicial] = useState(() =>
+    JSON.stringify({ c, ps, ct: contactoInicial }),
+  );
   const [recuperable, setRecuperable] = useState<BorradorCliente | null>(() => {
     const guardado = leerLocal<BorradorCliente>(claveBorrador);
     return guardado &&
       JSON.stringify({ c: guardado.c, ps: guardado.ps, ct: guardado.ct }) !==
-        inicial.current
+        inicial
       ? guardado
       : null;
   });
+  const sucio = JSON.stringify({ c, ps, ct }) !== inicial;
   useEffect(() => {
-    const actual = JSON.stringify({ c, ps, ct });
-    if (actual !== inicial.current)
-      guardarLocal(claveBorrador, { c, ps, ct, guardado: Date.now() });
-  }, [c, ps, ct, claveBorrador]);
+    if (sucio) guardarLocal(claveBorrador, { c, ps, ct, guardado: Date.now() });
+  }, [sucio, c, ps, ct, claveBorrador]);
   function recuperar(b: BorradorCliente) {
     const activos = new Set(config.cargos.map((x) => x.id));
     setC(b.c);
     // Un cargo que ya no existe se cambia por el primero activo para que el perfil siga siendo válido.
     setPs(
       b.ps.map((p) =>
-        activos.has(p.cargo_id) || !cargos.length
+        !p.cargo_id || activos.has(p.cargo_id) || !cargos.length
           ? p
           : { ...p, cargo_id: cargos[0].id },
       ),
@@ -134,6 +137,10 @@ export function ClienteDialog({
             if (aplicando) return;
             if (!ps.length) {
               setError("Añade al menos un perfil de búsqueda.");
+              return;
+            }
+            if (ps.some((p) => !p.cargo_id)) {
+              setError("Elige el cargo de cada perfil.");
               return;
             }
             if (!ps.every((p) => p.idiomas.length)) {
@@ -342,12 +349,18 @@ export function ClienteDialog({
                     id={"cargo-" + p.id}
                     aria-label={"Cargo del perfil " + (i + 1)}
                     value={p.cargo_id}
+                    required
                     onChange={(e) =>
                       e.target.value === "__nuevo"
                         ? setCargoPara(p.id)
                         : patch(p.id, { cargo_id: e.target.value })
                     }
                   >
+                    {!p.cargo_id && (
+                      <option value="" disabled>
+                        Elige un cargo…
+                      </option>
+                    )}
                     {cargos.map((c) => (
                       <option key={c.id} value={c.id}>
                         {c.nombre}
@@ -565,7 +578,7 @@ export function ClienteDialog({
               type="button"
               disabled={!cargos.length}
               className="text-button otro-perfil"
-              onClick={() => setPs([...ps, perfilNuevo(c.id, cargos[0].id)])}
+              onClick={() => setPs([...ps, perfilNuevo(c.id, "")])}
             >
               <Plus size={15} />
               Añadir otro perfil
@@ -575,7 +588,7 @@ export function ClienteDialog({
               type="button"
               disabled={!cargos.length}
               className="button secondary full dashed"
-              onClick={() => setPs([...ps, perfilNuevo(c.id, cargos[0].id)])}
+              onClick={() => setPs([...ps, perfilNuevo(c.id, "")])}
             >
               <Plus size={16} />
               Añadir perfil de búsqueda
@@ -596,30 +609,59 @@ export function ClienteDialog({
               {error}
             </p>
           )}
-          <div className="dialog-actions">
-            <button
-              className="button secondary"
-              type="button"
-              onClick={() => {
-                borrarLocal(claveBorrador);
-                onClose();
-              }}
-            >
-              Cancelar
-            </button>
-            <button className="button primary" disabled={aplicando}>
-              {aplicando
-                ? "Aplicando…"
-                : cliente
-                  ? "Aplicar cambios"
-                  : "Añadir cliente"}
-              {aplicando ? (
-                <Loader2 size={15} className="spin" />
-              ) : (
-                <Check size={15} />
-              )}
-            </button>
-          </div>
+          {confirmarCancelar ? (
+            <div className="dialog-actions confirmar-cancelar" role="alert">
+              <span>¿Descartar lo que escribiste? No se guardará.</span>
+              <button
+                type="button"
+                className="button secondary"
+                autoFocus
+                onClick={() => setConfirmarCancelar(false)}
+              >
+                Seguir editando
+              </button>
+              <button
+                type="button"
+                className="button danger-button"
+                onClick={() => {
+                  borrarLocal(claveBorrador);
+                  onClose();
+                }}
+              >
+                Descartar cambios
+              </button>
+            </div>
+          ) : (
+            <div className="dialog-actions">
+              <button
+                className="button secondary"
+                type="button"
+                onClick={() => {
+                  // Escape y la X cierran sin preguntar a propósito: conservan el borrador (se ofrece recuperarlo).
+                  if (sucio) {
+                    setConfirmarCancelar(true);
+                    return;
+                  }
+                  borrarLocal(claveBorrador);
+                  onClose();
+                }}
+              >
+                Cancelar
+              </button>
+              <button className="button primary" disabled={aplicando}>
+                {aplicando
+                  ? "Aplicando…"
+                  : cliente
+                    ? "Aplicar cambios"
+                    : "Añadir cliente"}
+                {aplicando ? (
+                  <Loader2 size={15} className="spin" />
+                ) : (
+                  <Check size={15} />
+                )}
+              </button>
+            </div>
+          )}
         </form>
       </Dialog>
       {cargoPara !== null && (

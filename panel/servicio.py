@@ -35,7 +35,7 @@ _log = logging.getLogger(__name__)
 LIMITE_SEGUNDOS = 25
 ESPERA_PERFIL = 120
 NOTA_EN_VIVO = ("Es una muestra: las fuentes muestran solo parte de los resultados y esta búsqueda revisa pocas "
-                "páginas; la búsqueda de la noche revisa más y añade otros portales.")
+                "páginas; la búsqueda de las 6:30 revisa más y añade otros portales.")
 _EN_CURSO = threading.Lock()
 _ULTIMA = {}
 

@@ -122,6 +122,9 @@ function App() {
     error = false,
     accion?: { texto: string; hacer: () => void },
   ) {
+    // P-21.36 (E-UX A6): si otra persona cambió la configuración, el aviso trae el botón para recargar.
+    if (error && !accion && texto.includes("Otra persona lo cambió"))
+      accion = { texto: "Recargar", hacer: () => window.location.reload() };
     setToast({ texto, error, accion });
   }
   useEffect(() => {

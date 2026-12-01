@@ -33,6 +33,11 @@ ENFOQUE_PEDIDO = "pedido"
 ENFOQUES = (ENFOQUE_COMPLETO, ENFOQUE_FALTANTES, ENFOQUE_PEDIDO)
 CLAVE_PEDIDA = "busqueda_pedida"
 FLUJO = "bodega.yml"
+# P-21.36 (E-UX A7): los errores de GitHub que ve el operador no nombran variables ni archivos; dicen a quién avisar.
+_RECHAZA = "GitHub rechazó la llave del panel para lanzar la búsqueda (caducó o no tiene permiso). "
+_NO_ENCUENTRA = "GitHub no encuentra el repositorio o la búsqueda. "
+_NO_ACEPTA = "GitHub no aceptó el pedido de la búsqueda. "
+AVISA_LLAVE = "Avisa a quien administra Adaptia (guía «Si algo falla», apartado «Buscar ahora» no aparece o da error)."
 # Flujos con `concurrency: group: publicar` (pruebas/panel/test_buscar_ahora.py lo compara con .github/workflows).
 GRUPO_PUBLICAR = {"bodega.yml", "incremental.yml", "limpiar_fuera_objetivo.yml", "preparar.yml", "profunda.yml",
                   "respaldo.yml", "traspaso.yml"}
@@ -153,13 +158,11 @@ class AccionesGitHub:
         if r.status_code == 429 or (r.status_code == 403 and getattr(r, "headers", {}).get("x-ratelimit-remaining") == "0"):
             raise ErrorRepositorio("GitHub pide esperar unos minutos antes de volver a preguntar.", 503)
         if r.status_code in (401, 403):
-            raise ErrorRepositorio("GitHub rechazó la llave del panel (GITHUB_ACCIONES_TOKEN): revisa que exista, "
-                                   "sea de este repositorio y tenga permiso «Actions».", 502)
+            raise ErrorRepositorio(_RECHAZA + AVISA_LLAVE, 502)
         if r.status_code == 404:
-            raise ErrorRepositorio("GitHub no encuentra el repositorio o la búsqueda: revisa GITHUB_REPOSITORIO.", 502)
+            raise ErrorRepositorio(_NO_ENCUENTRA + AVISA_LLAVE, 502)
         if r.status_code == 422:
-            raise ErrorRepositorio("GitHub no aceptó el pedido: revisa que bodega.yml se pueda lanzar a mano "
-                                   "(workflow_dispatch) en la rama principal.", 502)
+            raise ErrorRepositorio(_NO_ACEPTA + AVISA_LLAVE, 502)
         if r.status_code >= 400:
             raise ErrorRepositorio(f"GitHub respondió {r.status_code}. Vuelve a intentarlo en un momento.", 502)
         return r
@@ -201,9 +204,12 @@ class AccionesGitHub:
         try:
             return self._pedir(metodo, f"/actions/workflows/{FLUJO_CLAUDE}{ruta}", **kw)
         except ErrorRepositorio as e:
-            if "bodega.yml" in e.mensaje or "la búsqueda" in e.mensaje:
-                raise ErrorRepositorio(f"GitHub no encuentra o no acepta el flujo «Por confirmar con Claude» "
-                                       f"({FLUJO_CLAUDE}) en la rama principal.", e.estado) from None
+            if e.mensaje.startswith((_NO_ENCUENTRA, _NO_ACEPTA)):  # un 404/422, no la llave rechazada (401/403)
+                raise ErrorRepositorio("GitHub no encuentra o no acepta «Revisar con Claude». Avisa a quien administra "
+                                       "Adaptia.", e.estado) from None
+            if e.mensaje.startswith(_RECHAZA):  # la misma llave: el aviso habla de Claude, no de «Buscar ahora»
+                raise ErrorRepositorio("GitHub rechazó la llave del panel para «Revisar con Claude» (caducó o no tiene "
+                                       "permiso). Avisa a quien administra Adaptia.", e.estado) from None
             raise
 
     def resumen_claude(self):

@@ -16,7 +16,7 @@ from pydantic import ValidationError
 from buscador import normalizar, paises
 from panel import modelos
 from panel.modelos import META_POR_DEFECTO, Configuracion, Contacto, Perfil
-from panel.repositorio import ErrorRepositorio
+from panel.repositorio import CONFLICTO, ErrorRepositorio
 
 COLUMNAS = ["nombre", "comunidad", "whatsapp", "nombre_saludo", "acepto_whatsapp", "cargo", "meta_diaria", "vive_en",
             "modalidades", "ciudades", "se_mudaria_a", "puede_trabajar_en", "acepta_horario", "idiomas",
@@ -448,7 +448,7 @@ def importar(repo, revision, contenido, actuales="mantener", confirmacion=""):
     borra los contactos y los mensajes preparados de los clientes anteriores."""
     estado = repo.config()
     if estado["revision"] != revision:
-        raise ErrorRepositorio("La configuración cambió. Recarga antes de importar.", 409)
+        raise ErrorRepositorio(CONFLICTO + " Recarga antes de importar.", 409)
     r = previa(estado["borrador"], contenido, actuales)
     if r["errores"]:
         raise ErrorRepositorio("El archivo tiene errores: revisa la vista previa y corrígelos antes de importar.", 422)
@@ -470,7 +470,7 @@ def borrar_cliente(repo, revision, cliente_id):
     preparados. Las versiones ya programadas y las vacantes ya entregadas se conservan (historial)."""
     estado = repo.config()
     if estado["revision"] != revision:
-        raise ErrorRepositorio("La configuración cambió. Recarga antes de borrar.", 409)
+        raise ErrorRepositorio(CONFLICTO + " Recarga antes de borrar.", 409)
     cfg = estado["borrador"]
     if not any(c["id"] == cliente_id for c in cfg.get("clientes", [])):
         raise ErrorRepositorio("Ese cliente ya no está en la configuración.", 404)

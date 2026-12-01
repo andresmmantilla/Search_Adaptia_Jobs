@@ -77,6 +77,8 @@ test("gestión completa: clientes, términos abiertos, cupos, programación y Wh
     /Colombia \+57/,
   );
   await dialog.getByLabel("Aceptó recibir vacantes por WhatsApp").uncheck();
+  // P-21.36 (E-UX A10): el cargo del perfil nuevo no viene elegido.
+  await expect(dialog.getByLabel("Cargo del perfil 1")).toHaveValue("");
   // Sección 8: crear un cargo sin salir del cliente; el formulario conserva lo escrito.
   await dialog
     .getByLabel("Cargo del perfil 1")
@@ -744,8 +746,15 @@ test("reunión 14 nov: comas separan términos y el cliente se recupera tras cer
   await expect(
     dialog.getByLabel("Nombre o referencia del cliente"),
   ).toHaveValue("Cliente a recuperar");
-  // «Cancelar» descarta a propósito: la próxima vez no se ofrece nada.
+  // «Cancelar» con cambios pregunta antes (P-21.36); al confirmar descarta: la próxima vez no se ofrece nada.
   await dialog.getByRole("button", { name: "Cancelar" }).click();
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole("button", { name: "Seguir editando" }).click();
+  await expect(
+    dialog.getByLabel("Nombre o referencia del cliente"),
+  ).toHaveValue("Cliente a recuperar");
+  await dialog.getByRole("button", { name: "Cancelar" }).click();
+  await dialog.getByRole("button", { name: "Descartar cambios" }).click();
   await page
     .getByRole("button", { name: "Nuevo cliente", exact: true })
     .click();
@@ -1244,11 +1253,13 @@ test("contrato v48: tomar las vacantes de un día desde el detalle y copiarlas c
     .click();
   const detalle = page.locator("dialog[open]");
   const tomar = detalle
-    .getByRole("group", { name: /Tomar las vacantes de un día/ })
+    .getByRole("group", {
+      name: /Ver y copiar para WhatsApp las vacantes de un día/,
+    })
     .getByRole("button");
   await expect(tomar.first()).toBeVisible();
   const nombre = (await tomar.first().getAttribute("aria-label")) || "";
-  expect(nombre).toMatch(/^Tomar las \d+ vacantes del /);
+  expect(nombre).toMatch(/^Ver y copiar para WhatsApp las \d+ vacantes del /);
   await tomar.first().click();
   await expect(page).toHaveURL(/#vacantes/);
   const dia = page.getByLabel("Día de la búsqueda");
@@ -1481,6 +1492,15 @@ test("auditoría axe: sin fallos serios de accesibilidad en ninguna pantalla", a
     .click();
   await page.getByRole("dialog").waitFor();
   await graves("formulario de cliente");
+  // P-21.36 (E-UI A2): en el celular, las tablas de Historial se desplazan a lo ancho y se llega con teclado.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/#historial");
+  await page.getByRole("heading", { level: 1 }).waitFor();
+  await expect(
+    page.getByRole("region", { name: "Cobertura por persona", exact: true }),
+  ).toBeVisible();
+  await page.waitForTimeout(300);
+  await graves("historial a 390 px");
 });
 
 test("lista grande 16 nov: detalle en dos paneles, editar perfil y archivar cargos arrastrando", async ({
@@ -2121,6 +2141,7 @@ test("contrato v49: una fila presencial o híbrida sin ciudad no se aplica y el 
     .click();
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel("Nombre o referencia del cliente").fill("Sin ciudad");
+  await dialog.getByLabel("Cargo del perfil 1").selectOption({ label: "QA" });
   await dialog.getByLabel("Híbrido en la ubicación 1 del perfil 1").check();
   const ciudades = dialog.getByLabel("Ciudades de la ubicación 1, perfil 1");
   await expect(ciudades).toHaveAttribute("aria-invalid", "true");
@@ -2139,6 +2160,8 @@ test("contrato v49: una fila presencial o híbrida sin ciudad no se aplica y el 
   await ciudades.press("Enter");
   await expect(ciudades).not.toHaveAttribute("aria-invalid", "true");
   await dialog.getByRole("button", { name: "Cancelar" }).click();
+  await dialog.getByRole("button", { name: "Descartar cambios" }).click();
+  await expect(dialog).toBeHidden();
 
   // Un perfil que ya existía con presencial sin ciudad: aviso en su tarjeta y en su detalle (sin bloquear).
   const estado = await (await request.get("/api/config")).json();

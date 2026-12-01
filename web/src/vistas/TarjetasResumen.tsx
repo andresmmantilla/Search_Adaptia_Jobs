@@ -244,8 +244,8 @@ export function TarjetasResumen({
             <span className="cupos-leyenda">
               {/* Lo pedido por cargo (la suma de las metas de sus perfiles). */}
               {conCupo.map((c) => (
-                <span key={c.id}>
-                  {c.nombre} <b>{c.cupo}</b>
+                <span key={c.id} title={c.nombre}>
+                  <span className="nombre">{c.nombre}</span> <b>{c.cupo}</b>
                 </span>
               ))}
             </span>

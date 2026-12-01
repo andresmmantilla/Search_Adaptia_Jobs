@@ -1405,7 +1405,8 @@ h1 {
 }
 .field input:not([type="checkbox"]),
 .field select,
-.field textarea {
+.field textarea,
+.fecha-resultados input {
   border: 1px solid var(--osc-line-verde, #dfe7d8);
   border-radius: 6px;
   background: var(--osc-bg-neutro-1, #fcfdfa);
@@ -2963,7 +2964,12 @@ button.tarjeta-resumen:hover {
   border-color: var(--foco);
   box-shadow: 0 10px 24px #0a192f1f;
 }
-.tarjeta-resumen:focus-visible,
+/* P-21.36 (E-UI A1): las tarjetas grandes usan el foco del tema (el cian no se ve en modo claro); el cian queda
+   solo para lo que va sobre la banda azul oscuro. */
+.tarjeta-resumen:focus-visible {
+  outline: 3px solid var(--foco);
+  outline-offset: 3px;
+}
 .cliente-mini:focus-visible,
 .tarjeta-clientes .ver-todos:focus-visible {
   outline: 3px solid #00d4ff;
@@ -4606,7 +4612,6 @@ select.margen {
 
 /* Contrato v35 (PR C): formulario del cliente y controles con el mismo estilo en todo el panel. */
 .cliente-cabecera {
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   align-items: end;
 }
 .cliente-cabecera .casilla-comunidad {
@@ -5198,11 +5203,10 @@ input[type="date"]::-webkit-calendar-picker-indicator:hover {
   column-gap: 12px;
   row-gap: 2px;
 }
+/* P-21.36 (E-UI A3): solo el nombre del cargo se corta con puntos suspensivos; la cifra nunca. */
 .resumen-b .cupos-leyenda > span {
+  display: flex;
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 @media (max-width: 1280px) {
   .resumen-arriba {
@@ -5986,4 +5990,70 @@ select,
   margin: 0;
   padding: 0;
   border: 0;
+}
+
+/* P-21.36: arreglos pequeños de la auditoría E-UI (carriles/UI.md) y E-UX A5. A1, A3, A4 y A5 están en sus reglas. */
+/* A2: las tablas de Historial se recorren con teclado y en móvil no parten los nombres palabra por palabra. */
+.tabla-cobertura:focus-visible,
+.tabla-huecos:focus-visible {
+  outline: 3px solid var(--foco);
+  outline-offset: 2px;
+}
+@media (max-width: 600px) {
+  .tabla-cobertura th[scope="row"],
+  .tabla-huecos th[scope="row"] {
+    min-width: 120px;
+  }
+  .tabla-cobertura .causa {
+    min-width: 200px;
+  }
+  .tabla-huecos .fuentes {
+    min-width: 180px;
+  }
+  .tabla-huecos td .button {
+    white-space: nowrap;
+  }
+}
+.cupos-leyenda b {
+  flex: none;
+}
+.cupos-leyenda .nombre {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* A6: la barra de acciones de los formularios queda fija abajo mientras se desplaza. */
+/* Baja hasta el borde del diálogo (cubre su relleno de abajo: 25 px, 21 px en pantallas de 720 px o menos) para
+   que el contenido no asome por debajo de la barra. Mismo fondo que el diálogo. */
+.dialog[open] .dialog-actions {
+  position: sticky;
+  bottom: -25px;
+  margin-bottom: -25px;
+  padding-bottom: 25px;
+  background: var(--osc-bg-neutro-1, #fff);
+  z-index: 2;
+}
+@media (max-width: 720px) {
+  .dialog[open] .dialog-actions {
+    bottom: -21px;
+    margin-bottom: -21px;
+    padding-bottom: 21px;
+  }
+}
+/* E-UX A5: la confirmación de «Cancelar» ocupa la misma barra. */
+.dialog-actions.confirmar-cancelar {
+  flex-wrap: wrap;
+  align-items: center;
+}
+.dialog-actions.confirmar-cancelar > span {
+  margin-right: auto;
+  font-size: 13px;
+  font-weight: 600;
+}
+/* A7: el «·» de Por confirmar no empieza una línea en móvil. */
+@media (max-width: 600px) {
+  .separador-punto {
+    display: none;
+  }
 }

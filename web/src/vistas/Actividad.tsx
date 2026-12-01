@@ -543,7 +543,14 @@ export function CoberturaPersonas({
               ))}
             </div>
           </Plegable>
-          <div className="tabla-cobertura">
+          <div
+            className="tabla-cobertura"
+            // P-21.36 (E-UI A2): región desplazable a lo ancho; con teclado se llega (axe scrollable-region-focusable).
+            // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex
+            tabIndex={0}
+            role="region"
+            aria-label="Cobertura por persona"
+          >
             <table>
               <caption className="sr-only">
                 Cobertura de cada persona en los últimos {datos.dias_ventana}{" "}
