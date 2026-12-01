@@ -100,17 +100,40 @@ def test_consultas_frases_por_lugares_por_cargos_sin_ciudades():
     assert len(terminos) == 1
     frases = CFG["seguimiento"]["semilla"]["frases"]
     lista = sem.consultas(frases, terminos, lugares, 200)
-    assert len(lista) == len(frases) * len(lugares) * (1 + len(terminos)) and len(set(lista)) == len(lista)
-    assert lista[0] == f"{frases[0]} remoto" and lista[1] == f'{frases[0]} "{terminos[0]}" remoto'
+    assert len(lista) == len(frases) * (1 + len(lugares)) * len(terminos) and len(set(lista)) == len(lista)
+    # P-21.39 (corrida 46590916637): SIEMPRE con cargo, primero sin lugar; nunca frase × lugar sola.
+    assert all(f'"{terminos[0]}"' in c for c in lista)
+    assert lista[:len(frases)] == [f'{f} "{terminos[0]}"' for f in frases]
+    assert lista[len(frases)] == f'{frases[0]} "{terminos[0]}" remoto'
     assert not any("Ciudad-Ficticia" in c or "United States" in c for c in lista)
     assert len(sem.consultas(frases, terminos, lugares, 7)) == 7
+    assert sem.consultas(frases, [], lugares, 80) == []  # sin cargos no hay consultas
+    # Con dos cargos, los dos salen antes que cualquier lugar.
+    dos = sem.consultas(frases, ["product designer", "ux designer"], lugares, 200)
+    assert all(" remoto" not in c for c in dos[:2 * len(frases)])
 
 
-def test_posts_por_consulta_reparten_el_tope():
+def test_posts_por_consulta_entre_20_y_40():
     cfg = CFG["seguimiento"]["semilla"]
-    assert sem.posts_por_consulta(1.5, 80, 10, cfg) == 8  # 80 consultas × 8 posts ≈ 1,5
-    assert sem.posts_por_consulta(1.5, 16, 10, cfg) == 25 and sem.posts_por_consulta(1.5, 0, 10, cfg) == 8
-    assert sem.posts_por_consulta(0.2, 80, 10, cfg) == 8  # el tope corta las últimas tandas
+    assert sem.posts_por_consulta(cfg) == 30 and cfg["posts_por_corrida"] >= 30
+    assert sem.posts_por_consulta({"posts_por_consulta": 4}) == 20
+    assert sem.posts_por_consulta({"posts_por_consulta": 400}) == 40 and sem.posts_por_consulta({}) == 30
+    assert sem.posts_por_consulta({"posts_por_consulta": "x"}) == 30
+    # Con el tope por defecto, la reserva fija por corrida alcanza para las `consultas_max`.
+    corridas = -(-cfg["consultas_max"] // cfg["consultas_por_corrida"])
+    assert corridas * pa.costo_posts(cfg["posts_por_corrida"], cfg["consultas_por_corrida"]) <= cfg["tope_usd"]
+
+
+def test_entrada_por_fecha_sin_posted_limit_date():
+    """P-21.39: con `postedLimitDate` y relevancia, una consulta tardó 162 s en vivo y la tanda pasó de 180 s
+    (TIMED-OUT). La semilla pide la ventana con `postedLimit` y orden por fecha."""
+    cuerpo = pa.entrada("harvestapi/linkedin-post-search", ["q"], 30, "2026-12-01", dias=30, por_fecha=True)
+    assert cuerpo["postedLimit"] == "month" and cuerpo["sortBy"] == "date" and "postedLimitDate" not in cuerpo
+    assert cuerpo["maxPosts"] == 30
+    assert pa.entrada("harvestapi/linkedin-post-search", ["q"], 30, "2026-12-01", dias=7, por_fecha=True)[
+        "postedLimit"] == "week"
+    # La recuperación (P-21.17) sigue igual.
+    assert "postedLimitDate" in pa.entrada("harvestapi/linkedin-post-search", ["q"], 30, "2026-12-01", dias=30)
 
 
 # ── La semilla de punta a punta (sin red) ──────────────────────────────────────────────────────────────────────────
@@ -142,8 +165,8 @@ def test_semilla_registra_solo_autores_con_oferta_valida_en_espanol():
     assert resumen["autores_nuevos"] == 1 and resumen["autores_registrados"] == 1
     # Ventana larga y su propio tope, dentro del mes; la marca se guardó con lo reservado.
     _, opciones = llamadas[0]
-    assert opciones["dias"] == 30 and opciones["por_consulta"] == 25  # 16 consultas: cada una lee más hondo
-    assert all(len(lista) * o["por_consulta"] <= 100 for lista, o in llamadas)  # corridas de 100 posts como mucho
+    assert opciones["dias"] == 30 and opciones["por_fecha"] and opciones["por_consulta"] == 30
+    assert all(o["maximo"] == 30 and len(lista) <= 4 for lista, o in llamadas)  # cada corrida reserva 30 posts
     assert 0 < resumen["usd_reservado"] <= 1.5 and marcas[-1] == {"fecha": hoy(), "usd_reservado": resumen["usd_reservado"],
                                                        "autores_nuevos": 1}
     assert sem.cifras_salud(marcas[-1]) == {"semilla_fecha": hoy(), "semilla_autores_nuevos": 1,
@@ -210,6 +233,69 @@ def test_un_fallo_a_mitad_deja_anotados_los_autores_ya_pagados_y_el_tope_tiene_t
     # «15» por «1,5»: nunca más que tope_maximo_usd (2,5).
     resumen, _, control, _, _ = _semilla([[]], tope_usd=15)
     assert resumen["tope_usd"] == 2.5 and sum(control.estado["reservas"].values()) <= 2.5 + 1e-9
+
+
+class ClienteQueFalla(ClientePosts):
+    """Las primeras `fallos` corridas terminan en `estado` (TIMED-OUT, como la 2.ª de la corrida 46590916637)."""
+
+    def __init__(self, items, fallos, estado="TIMED-OUT"):
+        super().__init__(items)
+        self.fallos, self.cuerpos, self.estado = fallos, [], estado
+
+    def post_json(self, url, cuerpo, headers=None, timeout=None):
+        self.cuerpos.append(cuerpo)
+        if "/runs?" in url and len(self.cuerpos) <= self.fallos:
+            self.cargos.append(url)
+            if self.estado is None:  # Apify no confirmó el inicio (sin estado): no se relanza
+                return None
+            return {"data": {"id": "run", "status": self.estado, "defaultDatasetId": "d", "usageTotalUsd": 0.01}}
+        return super().post_json(url, cuerpo, headers, timeout)
+
+
+def _semilla_con_fallos(fallos, items=None, estado="TIMED-OUT"):
+    cliente = ClienteQueFalla(items if items is not None else [_post(BUENO)], fallos, estado)
+    registro = RegistroFalso({})
+    control = apify.Presupuesto({}, hoy(), mensual=5, diario=0.16)
+    roles = [{"id": "r1", "familias": ["diseno-producto-ux"], "_perfiles": [_perfil()]}]
+    mapa = [dict(MAPA[0], consultas=["product designer", "ux designer", "product ux designer"])]
+    resumen = sem.sembrar(CFG, hoy(), roles, mapa, registro, control,
+                          lambda lista, validas, control_gasto, al_valer, **o: pa.buscar_posts(
+                              cliente, "harvestapi/linkedin-post-search", lista, validas, hoy(), token="ficticio",
+                              control_gasto=control_gasto, al_valer=al_valer, **o))
+    return resumen, cliente, registro
+
+
+def test_una_corrida_fallida_se_reintenta_con_menos_posts_y_la_semilla_sigue():
+    resumen, cliente, registro = _semilla_con_fallos(1)
+    assert "error" not in resumen and resumen["corridas_fallidas"] == 1 and resumen["tandas_perdidas"] == 0
+    assert "TIMED-OUT ×1" in resumen["aviso"] and "al reintentar" in resumen["aviso"]
+    assert resumen["usd_reportado"] >= 0.01 and "estados_fallidos" not in resumen  # lo cobrado por la fallida cuenta
+    assert cliente.cuerpos[0]["maxPosts"] == 30 and cliente.cuerpos[1]["maxPosts"] == 15  # el reintento, la mitad
+    assert cliente.cuerpos[1]["searchQueries"] == cliente.cuerpos[0]["searchQueries"]
+    assert all(c["sortBy"] == "date" and "postedLimitDate" not in c for c in cliente.cuerpos)
+    assert resumen["corridas"] == len(cliente.cuerpos) - 1 >= 2  # siguió con las demás tandas
+    assert resumen["consultas"] == resumen["consultas_previstas"]
+    assert {f["enlace"] for lote in registro.escritas for f in lote} == {ESPANOL}
+    assert "Corridas de Apify fallidas | 1" in sem.texto_resumen(resumen)
+
+
+def test_una_tanda_que_falla_dos_veces_se_salta_y_tres_seguidas_paran():
+    resumen, cliente, _ = _semilla_con_fallos(2)
+    assert resumen["tandas_perdidas"] == 1 and resumen["corridas_fallidas"] == 2 and resumen["corridas"] >= 1
+    assert resumen["consultas"] == resumen["consultas_previstas"] - len(cliente.cuerpos[0]["searchQueries"])
+    resumen, cliente, _ = _semilla_con_fallos(99, items=[])
+    assert resumen["tandas_perdidas"] == sem.FALLOS_SEGUIDOS_MAX and resumen["corridas"] == 0
+    assert len(cliente.cuerpos) == 2 * sem.FALLOS_SEGUIDOS_MAX and "se detuvo" in resumen["aviso"]
+    assert "error" not in resumen and "se perdieron" in resumen["aviso"]
+
+
+def test_un_error_sin_estado_no_se_relanza():
+    """«Apify no confirmó el inicio» (o estado/dataset sin leer): la corrida pudo cobrar o seguir viva; no se relanza,
+    la tanda se pierde y la semilla sigue."""
+    resumen, cliente, _ = _semilla_con_fallos(1, estado=None)
+    assert resumen["corridas_fallidas"] == 1 and resumen["tandas_perdidas"] == 1
+    assert cliente.cuerpos[1]["searchQueries"] != cliente.cuerpos[0]["searchQueries"]  # pasó a la tanda siguiente
+    assert "sin estado ×1" in resumen["aviso"] and resumen["corridas"] >= 1
 
 
 def test_semilla_sin_perfiles_en_espanol_no_gasta():
