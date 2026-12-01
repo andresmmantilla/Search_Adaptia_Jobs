@@ -53,7 +53,10 @@ sirvan, o «Añadir todas».
 resaltado. «Metas del día» (antes «Cupo diario») dice cuántas vacantes recibieron hoy los clientes de lo pedido (la
 suma de las metas), por ejemplo «84 de 130 recibidas hoy de lo pedido»; en cada cliente, «7 de 10» son las recibidas
 hoy de su meta. Un cliente está **«bajo su meta»** si hoy recibió menos que su meta: es la misma regla en el Resumen, en
-su detalle y en «Buscar ahora». «3 listas para enviar por WhatsApp» son las vacantes de su mensaje de hoy aún sin
+su detalle y en «Buscar ahora». Al revés, la marca verde **«Le llega bien»** (1 dic) sale en el perfil que llegó a su
+meta 6 o más de sus últimos 7 días con búsqueda; en el Resumen y en Clientes, solo si todos los perfiles del cliente
+cumplen, y nunca el mismo día que «bajo su meta». La tarjeta **«Vacantes»** dice cuántas **llegaron hoy** a tus
+clientes de la meta del día (por ejemplo «108 / 140»); debajo, en pequeño, cuántas eligió la búsqueda por cargo. «3 listas para enviar por WhatsApp» son las vacantes de su mensaje de hoy aún sin
 enviar. «Historial» es lo que antes se llamaba «Actividad»; su columna «Hoy / su meta (máx. 10)» es el umbral de los
 avisos al operador.
 
@@ -164,15 +167,15 @@ directamente en un modo con `?tema=oscuro` o `?tema=claro` al final de la direcc
 eligió con el botón.
 Si a una persona le faltan vacantes para llegar a 5, pueden aparecer **posts de LinkedIn** de quien está contratando su cargo, con la etiqueta «Post» (en el panel) o «📣 Post» (en WhatsApp): no tienen formulario de postulación, se contacta a quien publicó por mensaje o por el correo que deja. Van siempre al final y nunca reemplazan vacantes formales.
 
-**«Revisar con Claude» (1 clic, P-21.30).** En «Por confirmar», el botón «Revisar con Claude» le pide a tu propio Claude
-(tu suscripción, configurada una vez en el traspaso) que revise las pendientes. Tarda unos minutos: Claude lee cada
-aviso con las mismas reglas que tú (lugar, idioma, funciones, otro oficio) y solo resuelve las que tienen una prueba
-clara en el texto; las dudosas se quedan en la bandeja para ti. Claude no ve nombres, correos ni teléfonos de tus
-clientes (solo «P01: Product Designer, vive en Colombia, remoto, español»). Al terminar, el panel dice cuántas resolvió
-y cuántas te dejó. Lo que resolvió cuenta como si lo hubieras decidido tú (llega hoy a sus clientes) y queda anotado
-«Claude (Andrés)» en la asignación. **Consumo:** cada revisión usa aprox. lo mismo que una conversación mediana con
-Claude (revisa hasta 40 pendientes con el modelo Sonnet); se puede pedir **como máximo 2 veces al día**, y el panel te
-dice cuántas llevas.
+**«Revisar con Claude» (1 clic, P-21.30; resuelve todo desde el 1 dic).** En «Por confirmar», el botón «Revisar con
+Claude» le pide a tu propio Claude (tu suscripción, configurada una vez en el traspaso) que revise las pendientes. Tarda
+un par de minutos: Claude lee cada aviso con las mismas reglas que tú (lugar, idioma, funciones, otro oficio) y **deja la
+bandeja vacía**: reparte a tus clientes las que sirven (hasta la meta del día de cada uno, sin repetir) y descarta las
+que no. Si no puede probar con el texto que una vacante sirve, no la manda a ningún cliente. Claude no ve nombres,
+correos ni teléfonos de tus clientes (solo «P01: Product Designer, vive en Colombia, remoto, español»). Al terminar, el
+panel dice cuántas resolvió. Lo que resolvió cuenta como si lo hubieras decidido tú y queda anotado «Claude (Andrés)».
+**Consumo:** revisa hasta 80 pendientes con el modelo Sonnet, ≈ 1,5 minutos; se puede pedir **como máximo 2 veces al
+día**, y el panel te dice cuántas llevas.
 
 **Por confirmar (un par de minutos al día).** Algunas vacantes le servirían a un cliente, pero el aviso no dice con claridad desde qué país se puede postular. En «Por confirmar» aparecen como mucho 10 al día, primero las que ayudan a clientes que hoy no llegan a su meta (o a 10, si su meta es mayor). Lee la frase resaltada, revisa el país sugerido y pulsa «Sirve para…», «Solo para otro país», «No sirve» o «Saltar» (o las teclas 1–4). Las que confirmes llegan ese mismo día a sus clientes. Si varias tienen la misma ubicación, marca «Aplicar a las … con esta misma ubicación»: desde la noche siguiente esa ubicación se resuelve sola. Si un día no revisas, no pasa nada: esas vacantes simplemente no se entregan. El sistema aprende solo de tus decisiones: cuando dos o más coinciden en un lugar (por ejemplo, dos pueblos de «Sant Cugat»), crea una regla y la próxima vez lo resuelve sin preguntarte. Las ves y puedes desactivarlas en «Historial → Reglas de ubicación». Para revisar muchas de una vez, usa «Descargar todas (CSV)», llena las columnas «decision» (sirve, otro país, no sirve o saltar) y «pais», y pulsa «Subir revisión». **Cómo decidir rápido:** responde una sola pregunta: ¿puede postularse alguien desde el país de alguno de tus clientes? Cada vacante trae ya la respuesta sugerida y por qué («Solo menciona EE. UU. (Salem, OR)», «Menciona Colombia», «El aviso no dice desde qué país»). En pantalla pulsa «Aceptar sugerencia» (o Enter). En el CSV, la columna «decision» viene llena: corrige solo lo que veas mal, lee las filas con «decision» vacía (las de verdad dudosas, al final) y sube el archivo. Para una vacante abierta a varios países, elige en «País» una región («LATAM», «Sudamérica, Centroamérica y México», «LATAM y España»…); en el CSV puedes escribir lo mismo. **Descargar la base:** en «Vacantes», «Descargar CSV», en Vacantes, baja las vacantes con las columnas y el formato del contrato de datos v1 (listas separadas por «|», idiomas como «en:B2:1»), sin las que tienen el país sin confirmar ni las descartadas. Se elige la fecha (hoy por defecto) o «Toda la base», y «Todos los clientes» o un cliente: el general trae una fila por vacante y el de un cliente solo lo que el panel le asignó, así que una vacante dada a dos clientes sale en el archivo de cada uno. El aviso del panel dice cuántas vacantes trae y cuántas quedaron fuera. Las descripciones conservan sus saltos de línea: ábrelo con Google Sheets o en Excel con Datos → Desde texto/CSV, para que cada vacante quede en una sola fila. **Depurar toda la base antes de entregarla:** en «Por confirmar» pulsa «Cargar todas las dudosas de la base». Aparecen todas las vacantes con país sin confirmar, también las que hoy no le sirven a ningún cliente. Decide en pantalla o con el CSV. Cada decisión cambia la base al momento y ninguna búsqueda la deshace. Al terminar, ejecuta en GitHub «Revisar y limpiar vacantes fuera del objetivo»: lo que marcaste «otro país» o «no sirve» sale para borrar de `ofertas` con el motivo «descartada por el operador». Revisa el listado y vuelve a ejecutarlo con «aplicar» y la huella.
 
@@ -263,7 +266,8 @@ La captura horaria no consume Apify. La búsqueda nocturna y la profunda pueden 
 hasta USD 5/mes para este programa. Revisar el gasto global de la cuenta, que puede incluir otros trabajos.
 P-21.38 (plan gratis): lo del día se reparte solo con lo que queda del mes (nunca se pasa de USD 5) y va primero a
 seguir a los reclutadores en español del registro privado. Para descubrir reclutadores nuevos hay una búsqueda única,
-a mano, **Semilla de reclutadores** (como mucho USD 1,5; se puede repetir una vez al mes): ver
+a mano, **Semilla de reclutadores** (ya se hizo el 1 dic: 30 reclutadores; como mucho USD 1,5; se puede
+repetir una vez al mes, desde el 21 dic): ver
 [SI_ALGO_FALLA.md](SI_ALGO_FALLA.md#semilla-de-reclutadores).
 Las fuentes y variantes rotan; no se recorren todos los títulos de todos los países en cada ejecución.
 

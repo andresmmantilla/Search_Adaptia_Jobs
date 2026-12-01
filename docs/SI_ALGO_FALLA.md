@@ -504,6 +504,8 @@ una prueba **con vuelta atrás**: si LinkedIn bloquea más, se devuelve.
 - **Qué es (P-21.38):** Apify está en el plan gratis (USD 5 al mes). Cada día la Bodega sigue los posts de los
   reclutadores y empresas que ya publicaron ofertas en español (lo más rentable: unos 6 de cada 10 de sus posts son
   ofertas). La **semilla** es una búsqueda única que descubre muchos de esos reclutadores (hasta 300 en el registro).
+- **Estado al entregar:** ya corrió el 1 dic (registro con 30 reclutadores, guardado en la base). La próxima, si
+  hace falta, desde el 21 dic.
 - **Cuándo relanzarla:** solo si quieres sumar reclutadores nuevos (p. ej. llegaron clientes de otros países o
   cargos). No hace falta: los reclutadores nuevos también entran solos con la búsqueda de cada día.
 - **El paso:** GitHub → Actions → **Semilla de reclutadores** → **Run workflow** (dejar `tope_usd` vacío = USD 1,5)
