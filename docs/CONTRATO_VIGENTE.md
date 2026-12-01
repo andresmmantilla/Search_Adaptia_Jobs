@@ -6,7 +6,7 @@ no el país donde vive: si pide español, solo en español aunque viva en un pa�
 le llegan en inglés aunque viva en un país hispanohablante, en Brasil o en cualquier otro. El origen LATAM/España es
 histórico. Los idiomas de aviso aceptados siguen siendo solo español e inglés.
 
-Fuente principal de las reglas del proyecto (estado al 30 nov 2026, hasta v52 y las decisiones del 27 al 30 nov). Cada regla dice cómo es **hoy**; entre
+Fuente principal de las reglas del proyecto (estado al 1 dic 2026, hasta v52 y las decisiones del 27 al 30 nov). Cada regla dice cómo es **hoy**; entre
 paréntesis va el contrato de donde sale, por si hace falta el detalle. Si una versión posterior corrigió a otra, aquí
 solo queda la posterior. Los `docs/CONTRATO_DATOS_vNN.md` son históricos: se conservan porque el código y las pruebas
 los citan, pero no se editan ni se crean nuevos.
@@ -1254,7 +1254,12 @@ Las «Reglas innegociables» de `CLAUDE.md` son el resumen de esta sección: si 
 
 - **27 nov — objetivo mundial** (ver arriba). Resuelve las dos dudas anteriores: una vacante se conserva si sirve a
   algún perfil (deja de valer el borrado por país de v13) y Brasil es un país como cualquier otro (deja de valer la
-  restricción de v12). El código todavía aplica parte de esas restricciones: ver la lista del PR que lo registró.
+  restricción de v12). Estado del código (revisado el 1 dic, P-21.32): la limpieza manual de `ofertas` ya no borra
+  por país (tampoco por «otro país» del operador; solo idioma y «no sirve»). En modo panel, Brasil ya llega como cualquier país de fuera de la tabla curada (por `paises_mundo`). Siguen
+  a propósito, porque cambiarlos cambiaría qué se entrega hoy: «Remote - LATAM» no incluye Brasil (`cobertura: false`;
+  **pendiente de decisión de Oscar**), `paises_activos` de `datos/config.yaml` (solo el modo heredado; el panel usa los
+  países de sus perfiles) y las regiones del panel («LATAM», «LATAM y España»), que solo convierten una región en sus
+  países al guardar.
 
 ## Dudas para Oscar
 
