@@ -11,7 +11,7 @@ import type {
 } from "../types";
 
 // Guarda la configuración y la deja en uso (`aplicar` de configuracion.ts) con el aviso de éxito dado.
-type Aplicar = (v: Configuracion, exito: string) => Promise<unknown>;
+export type Aplicar = (v: Configuracion, exito: string) => Promise<unknown>;
 import { Dialog } from "../comunes";
 import { useState } from "react";
 import { api } from "../api";

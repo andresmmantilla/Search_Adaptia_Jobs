@@ -10,7 +10,7 @@ import {
   X,
 } from "lucide-react";
 import { api } from "../api";
-import { Ayuda, Plegable, Dialog, TagInput } from "../comunes";
+import { Ayuda, Plegable, Dialog, TagInput, claveNombre } from "../comunes";
 import type { Cargo, Notificar } from "../types";
 import { uid } from "../perfiles";
 
@@ -113,15 +113,6 @@ export function CargoDialog({
   // P-21.41 (R10): «lo que ya tiene» incluye también los cercanos y los excluidos, y se compara sin mayúsculas, tildes
   // ni guiones; antes un nombre que ya estaba en «cercanos» (o escrito con otra tilde) se volvía a sugerir.
   function mostrar(r: Sugerencias, principales: string[]) {
-    const clave = (x: string) =>
-      x
-        .normalize("NFD")
-        .replace(/[\u0300-\u036f]/g, "")
-        .toLowerCase()
-        .replace(/[-_/]+/g, " ")
-        .split(/\s+/)
-        .filter(Boolean)
-        .join(" ");
     const tiene = new Set(
       [
         c.nombre,
@@ -130,22 +121,20 @@ export function CargoDialog({
         ...(c.terminos_cercanos || []),
         ...c.terminos_excluidos,
         ...principales,
-      ].map(clave),
+      ].map(claveNombre),
     );
-    const ya = { has: (x: string) => tiene.has(clave(x)) };
+    const ya = (x: string) => tiene.has(claveNombre(x));
     // El servidor ya quitó de `hermanos_es` lo excluido y lo que el cargo tiene, y de `terminos_es` lo que se usa solo.
     const hermanos = r.hermanos_es || [];
     setSolos(hermanos);
-    const es = (r.terminos_es || []).filter((x) => !ya.has(x.toLowerCase()));
+    const es = (r.terminos_es || []).filter((x) => !ya(x));
     const enEs = new Set([...es, ...hermanos].map((x) => x.toLowerCase()));
     setEnEspanol(es);
     setSugeridos(
-      r.terminos_similares.filter(
-        (x) => !ya.has(x.toLowerCase()) && !enEs.has(x.toLowerCase()),
-      ),
+      r.terminos_similares.filter((x) => !ya(x) && !enEs.has(x.toLowerCase())),
     );
     const base = r.terminos_base || [];
-    setAmplios(base.filter((x) => !ya.has(x.toLowerCase())));
+    setAmplios(base.filter((x) => !ya(x)));
     setConocidos({
       es: (r.terminos_es || []).length + hermanos.length,
       base: base.length,

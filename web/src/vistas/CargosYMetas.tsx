@@ -19,10 +19,10 @@ import type {
   Ejecucion,
   EstimacionCargo,
 } from "../types";
-import { Ayuda, colores, hoyBogota } from "../comunes";
+import { Ayuda, claveNombre, colores, hoyBogota } from "../comunes";
 import type { Metas } from "../perfiles";
 import type { useVistaPrevia } from "../vistaPrevia";
-import { type Archivo } from "./DialogosArchivo";
+import { type Aplicar, type Archivo } from "./DialogosArchivo";
 
 export function CargosYMetas({
   draft,
@@ -40,7 +40,7 @@ export function CargosYMetas({
 }: {
   draft: Configuracion;
   // P-21.41 (R14): reactivar un cargo se aplica al momento (guarda y deja en uso).
-  aplicar: (v: Configuracion, exito: string) => Promise<unknown>;
+  aplicar: Aplicar;
   metas: Metas;
   excede: boolean;
   cargos: Metas["cargos"];
@@ -260,28 +260,15 @@ function imagenDeArrastre(e: React.DragEvent<HTMLElement>) {
   setTimeout(() => copia.remove(), 0);
 }
 
-// P-21.41 (R10): un nombre comparado sin mayúsculas, tildes, guiones ni espacios de más («Growth-Marketing» =
-// «growth marketing»).
-function clave(x: string) {
-  return x
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .toLowerCase()
-    .replace(/[-_/]+/g, " ")
-    .split(/\s+/)
-    .filter(Boolean)
-    .join(" ");
-}
-
 // P-21.41 (R10): el cargo solo se busca con su propio nombre. Antes se miraban solo los «similares», así que un cargo
 // con nombres exactos o cercanos (Growth Marketing) recibía igual el consejo de sumar nombres que ya tenía.
 function soloSuNombre(c: Cargo) {
-  const propio = clave(c.nombre);
+  const propio = claveNombre(c.nombre);
   return ![
     ...c.terminos_exactos,
     ...c.terminos_similares,
     ...(c.terminos_cercanos || []),
-  ].some((t) => clave(t) && clave(t) !== propio);
+  ].some((t) => claveNombre(t) && claveNombre(t) !== propio);
 }
 
 type Recomendacion = {

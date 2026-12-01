@@ -32,7 +32,11 @@ import {
 import { perfilSinCiudad } from "../perfiles";
 
 import { ImportarClientes } from "./ImportarClientes";
-import { BorrarClienteDialog, type Archivo } from "./DialogosArchivo";
+import {
+  BorrarClienteDialog,
+  type Aplicar,
+  type Archivo,
+} from "./DialogosArchivo";
 
 export function Clientes({
   draft,
@@ -58,7 +62,7 @@ export function Clientes({
 }: {
   draft: Configuracion;
   // P-21.41 (R14): reactivar se aplica al momento (guarda y deja en uso).
-  aplicar: (v: Configuracion, exito: string) => Promise<unknown>;
+  aplicar: Aplicar;
   estado: EstadoConfig | null;
   dirty: boolean;
   sesion: Sesion;
