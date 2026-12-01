@@ -4,7 +4,6 @@ import {
   BriefcaseBusiness,
   Download,
   MapPin,
-  MessageCircle,
   Pencil,
   Search,
 } from "lucide-react";
@@ -21,6 +20,11 @@ import { Dialog, REGIONES, diaCorto, fecha, nombrePais } from "../comunes";
 import { TarjetaPorConfirmar } from "./TarjetaPorConfirmar";
 import type { ResumenCliente } from "./TarjetasResumen";
 import { useDeshacer } from "../deshacer";
+import {
+  copiarCuandoLlegue,
+  pedirMensaje,
+  type MensajeWhatsApp,
+} from "../whatsapp";
 import { bajoSuMeta } from "../perfiles";
 
 // Paso 8 (variante B): el detalle de un cliente desde el Resumen, con sus 7 días, lo que más le corta, su CSV y sus
@@ -73,6 +77,58 @@ export function ClienteDetalle({
   }
   useEffect(cargarPendientes, [c.id]);
   const serie = dias.map((d) => ({ fecha: d.fecha, n: d.clientes[c.id] || 0 }));
+  // P-21.40 (R4, Oscar): al tocar la barra de un día se copia de una vez su mensaje de WhatsApp con las vacantes de ese
+  // día (el mismo de «Copiar WhatsApp» en Vacantes; de un día anterior, el servidor comprueba antes los enlaces).
+  // Copiar no envía ni marca nada como enviado. Antes había un botón «Ver y copiar las de…» por día.
+  const [copiando, setCopiando] = useState<string | null>(null);
+  const [copia, setCopia] = useState<{
+    dia: string;
+    texto: string;
+    error?: boolean;
+    respaldo?: boolean;
+  } | null>(null);
+  async function copiarDia(dia: string, n: number) {
+    if (copiando) return;
+    setCopiando(dia);
+    setCopia(null);
+    let llego: MensajeWhatsApp | null = null;
+    const texto = pedirMensaje(c.id, Math.min(500, Math.max(1, n)), dia).then(
+      (r) => {
+        if (!r.texto)
+          throw new Error(
+            r.nota || "Ese día no tiene vacantes con el enlace comprobado.",
+          );
+        llego = r;
+        return r.texto;
+      },
+    );
+    // El resultado se dice dentro del diálogo (Thermos): el aviso general queda detrás del velo del modal.
+    try {
+      await copiarCuandoLlegue(texto);
+      const r = llego as MensajeWhatsApp | null;
+      const v = r?.vacantes ?? 0;
+      setCopia({
+        dia,
+        texto:
+          `Mensaje del ${fecha(dia)} copiado (${v} ${v === 1 ? "vacante" : "vacantes"}). Pégalo en WhatsApp.` +
+          (r?.nota ? " " + r.nota : ""),
+      });
+    } catch (e) {
+      setCopia(
+        llego
+          ? {
+              dia,
+              error: true,
+              respaldo: true,
+              texto:
+                "El navegador no dejó copiar el mensaje. Ábrelo en Vacantes para copiarlo desde ahí.",
+            }
+          : { dia, error: true, texto: (e as Error).message },
+      );
+    } finally {
+      setCopiando(null);
+    }
+  }
   const tope = Math.max(c.meta, 1, ...serie.map((d) => d.n));
   const faltan =
     c.recibidas == null ? c.meta : Math.max(0, c.meta - c.recibidas);
@@ -173,46 +229,77 @@ export function ClienteDetalle({
               <h3>Últimos {serie.length} días</h3>
               <div
                 className="dias-barras"
-                role="img"
-                aria-label={
-                  "Recibidas por día: " +
-                  serie.map((d) => `${fecha(d.fecha)}, ${d.n}`).join("; ")
-                }
+                role="group"
+                aria-label="Copiar el mensaje de WhatsApp de un día"
               >
-                {serie.map((d) => (
-                  <div key={d.fecha} aria-hidden="true">
-                    <b>{d.n}</b>
-                    <i
-                      className={
-                        "barra" + (bajoSuMeta(d.n, c.meta) ? " bajo" : "")
-                      }
-                      style={{ height: Math.max(4, (d.n / tope) * 100) + "%" }}
-                    />
-                    <span>{diaCorto(d.fecha)}</span>
-                  </div>
-                ))}
+                {serie.map((d) => {
+                  // WCAG 2.5.3: el nombre accesible incluye lo que se ve («5», «lun 30»); el resto solo se oye.
+                  const barra = (
+                    <>
+                      <span className="sr-only">
+                        {d.n > 0
+                          ? "Copiar el mensaje de WhatsApp con las "
+                          : "Sin vacantes: "}
+                      </span>
+                      <b>{d.n}</b>
+                      <span className="sr-only">
+                        {d.n > 0 ? " vacantes del " : " el "}
+                      </span>
+                      <i
+                        className={
+                          "barra" + (bajoSuMeta(d.n, c.meta) ? " bajo" : "")
+                        }
+                        style={{
+                          height: Math.max(4, (d.n / tope) * 100) + "%",
+                        }}
+                      />
+                      <span>{diaCorto(d.fecha)}</span>
+                    </>
+                  );
+                  return d.n > 0 ? (
+                    <button
+                      key={d.fecha}
+                      type="button"
+                      className="dia-barra"
+                      aria-busy={copiando === d.fecha || undefined}
+                      aria-disabled={Boolean(copiando) || undefined}
+                      title={`Copiar el mensaje de WhatsApp del ${fecha(d.fecha)}`}
+                      onClick={() => copiarDia(d.fecha, d.n)}
+                    >
+                      {barra}
+                    </button>
+                  ) : (
+                    <div key={d.fecha} className="dia-barra">
+                      {barra}
+                    </div>
+                  );
+                })}
               </div>
               {serie.some((d) => d.n > 0) && (
-                <div
-                  className="dias-tomar"
-                  role="group"
-                  aria-label="Ver y copiar para WhatsApp las vacantes de un día"
+                <p
+                  className={
+                    "field-help" + (copia?.error ? " copia-error" : "")
+                  }
+                  aria-live="polite"
                 >
-                  {serie
-                    .filter((d) => d.n > 0)
-                    .map((d) => (
+                  {copiando
+                    ? `Preparando el mensaje del ${fecha(copiando)}…`
+                    : copia
+                      ? copia.texto
+                      : "Pulsa la barra de un día para copiar su mensaje de WhatsApp."}
+                  {!copiando && copia?.respaldo && (
+                    <>
+                      {" "}
                       <button
-                        key={d.fecha}
                         type="button"
-                        className="button secondary"
-                        aria-label={`Ver y copiar para WhatsApp las ${d.n} vacantes del ${fecha(d.fecha)}`}
-                        onClick={() => onVacantes(d.fecha)}
+                        className="text-button"
+                        onClick={() => onVacantes(copia.dia)}
                       >
-                        <MessageCircle size={14} aria-hidden="true" />
-                        Ver y copiar las de {diaCorto(d.fecha)}
+                        Abrir en Vacantes
                       </button>
-                    ))}
-                </div>
+                    </>
+                  )}
+                </p>
               )}
             </section>
           )}

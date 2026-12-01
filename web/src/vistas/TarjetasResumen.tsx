@@ -127,12 +127,10 @@ function DonaMetas({
     <svg
       className="dona-techo"
       viewBox="0 0 104 104"
-      role="img"
-      aria-label={
-        recibidas == null
-          ? `Lo pedido hoy: ${total} vacantes (suma de las metas)`
-          : `Recibidas hoy: ${recibidas} de ${total} pedidas (suma de las metas)`
-      }
+      // P-21.40 (R1): la dona va a la derecha, después del texto; lo que dice ya lo dice «N de M recibidas hoy…» en
+      // la tarjeta, así que el lector de pantalla no la repite (y el nombre del botón sigue terminando en su acción).
+      aria-hidden="true"
+      focusable="false"
     >
       <circle cx="52" cy="52" r={r} className="dona-fondo" />
       {tramo > 0 && (
@@ -218,8 +216,8 @@ export function TarjetasResumen({
           }
           onClick={() => go("Cargos y metas")}
         >
-          {/* 18 nov: título y cifras en una sola línea para que la dona suba. P-21.37: sin cupo manual; lo pedido
-              hoy es la suma de las metas (clientes y Comunidad). */}
+          {/* P-21.40 (R1, Oscar): el título arriba en una línea; debajo, los textos a la izquierda y la dona, grande
+              y legible, a la derecha. P-21.37: sin cupo manual; lo pedido hoy es la suma de las metas. */}
           <span className="tarjeta-cabeza cupos-cabeza">
             <SlidersHorizontal size={17} />
             Metas del día
@@ -234,13 +232,12 @@ export function TarjetasResumen({
               )}
             </span>
           </span>
-          <span className="tarjeta-detalle">
-            {recibidasHoy == null
-              ? `Lo pedido hoy (suma de las metas): ${total}`
-              : `${recibidasHoy} de ${total} recibidas hoy de lo pedido (suma de las metas)`}
-          </span>
-          <span className="cupos-dona-fila">
-            <DonaMetas recibidas={recibidasHoy} total={total} />
+          <span className="cupos-texto">
+            <span className="tarjeta-detalle">
+              {recibidasHoy == null
+                ? `Lo pedido hoy (suma de las metas): ${total}`
+                : `${recibidasHoy} de ${total} recibidas hoy de lo pedido (suma de las metas)`}
+            </span>
             <span className="cupos-leyenda">
               {/* Lo pedido por cargo (la suma de las metas de sus perfiles). */}
               {conCupo.map((c) => (
@@ -249,11 +246,12 @@ export function TarjetasResumen({
                 </span>
               ))}
             </span>
+            <span className="tarjeta-accion">
+              Editar cargos y metas
+              <ArrowRight size={15} />
+            </span>
           </span>
-          <span className="tarjeta-accion">
-            Editar cargos y metas
-            <ArrowRight size={15} />
-          </span>
+          <DonaMetas recibidas={recibidasHoy} total={total} />
         </button>
 
         <button

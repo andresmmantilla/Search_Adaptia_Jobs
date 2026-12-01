@@ -13,7 +13,8 @@ import {
 import { api } from "../api";
 import { delSistema, guardarTema, temaElegido, type Tema } from "../tema";
 import type { EstadoConfig, Sesion, Notificar } from "../types";
-import { BuscarAhora } from "./BuscarAhora";
+import { BuscarAhora, olvidarEstadoBusqueda } from "./BuscarAhora";
+import { MandarmeTodos } from "./MandarmeTodos";
 
 export function Cabecera({
   sesion,
@@ -95,14 +96,21 @@ export function Cabecera({
                   : "En uso desde la próxima búsqueda"}
               </span>
               {tab === "Resumen" && (
-                <BuscarAhora
-                  sinAplicar={pendienteDeAplicar}
-                  onAplicar={aplicarPendientes}
-                  revision={estado?.publicada?.revision}
-                  demo={Boolean(sesion.demo)}
-                  onAviso={notify}
-                  onTermino={recargarResumen}
-                />
+                <>
+                  <BuscarAhora
+                    sinAplicar={pendienteDeAplicar}
+                    onAplicar={aplicarPendientes}
+                    revision={estado?.publicada?.revision}
+                    demo={Boolean(sesion.demo)}
+                    onAviso={notify}
+                    onTermino={recargarResumen}
+                  />
+                  {/* P-21.40 (R2): el mismo «Mandarme todos a mi WhatsApp» de Mensajes, junto a «Buscar ahora». */}
+                  <MandarmeTodos
+                    notify={notify}
+                    irAMensajes={() => go("Mensajes")}
+                  />
+                </>
               )}
               {pendienteDeAplicar && (
                 <button
@@ -128,6 +136,7 @@ export function Cabecera({
               title="Cerrar sesión"
               onClick={async () => {
                 await api("/auth/logout", { method: "POST" });
+                olvidarEstadoBusqueda();
                 setSesion({ ...sesion, sesion: false });
                 setEstado(null);
               }}

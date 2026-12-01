@@ -35,6 +35,16 @@ type Pedido =
   | { tipo: "bajos" }
   | { tipo: "perfil"; id?: string; nombre?: string; plan?: Plan };
 
+// P-21.40 (R3, Oscar: «Buscar ahora a veces desaparece y vuelve»): el botón vive en la cabecera solo en el Resumen, así
+// que se monta de nuevo cada vez que se vuelve al Resumen (o se abre el detalle de un cliente). Antes empezaba sin
+// estado y no se dibujaba hasta que llegaba /busqueda, que consulta GitHub y calcula el plan (a veces varios segundos):
+// el botón desaparecía y volvía. Ahora el último estado leído se guarda aquí (por cliente; "" = el del Resumen) y el
+// botón aparece al instante con él mientras se pide el nuevo. Solo se oculta si el servidor dice que no está disponible.
+const ultimoEstado = new Map<string, EstadoBusqueda>();
+// Al cerrar sesión se olvida (quien entre después no ve un instante el estado anterior).
+export function olvidarEstadoBusqueda() {
+  ultimoEstado.clear();
+}
 const ESPERA_PEDIDA = 180_000; // ms: GitHub tarda unos segundos (o más) en listar la corrida pedida
 const TIEMPOS: Record<string, string> = {
   completa:
@@ -66,7 +76,9 @@ export function BuscarAhora({
   onAviso: Notificar;
   onTermino: () => void;
 }) {
-  const [estado, setEstado] = useState<EstadoBusqueda | null>(null);
+  const [estado, setEstado] = useState<EstadoBusqueda | null>(
+    () => ultimoEstado.get(cliente?.id || "") ?? null,
+  );
   const [pedidaEn, setPedidaEn] = useState<number | null>(null);
   const [pedido, setPedido] = useState<Pedido | null>(null);
   const [menu, setMenu] = useState(false);
@@ -102,6 +114,7 @@ export function BuscarAhora({
             true,
           );
         }
+        ultimoEstado.set(clienteId, e);
         setEstado(e);
       })
       .catch(() =>
