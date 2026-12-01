@@ -105,7 +105,7 @@ ejemplo, «Buscar denominaciones afines» si solo se busca con su propio nombre)
 
 **Panel (17 nov).** El Resumen muestra arriba las metas del día (dona), vacantes, «por confirmar» y mensajes, después
 Actividad y al final a todos los clientes a lo ancho; toca un cliente para ver su detalle. En Cargos y metas los archivados se reactivan desde sus fichas. En Clientes, toca cualquier
-parte de la tarjeta para editarla. Al crear un cliente o añadirle un perfil, el cargo no viene elegido: elígelo tú. Si pulsas «Cancelar» con cambios, el panel pregunta antes de descartarlos (cerrar con la X o con Escape los guarda para recuperarlos). Los mensajes se ven de dos en dos. Si deshaces un cambio, el panel ya no pide guardar.
+parte de la tarjeta para editarla. Al crear un cliente o añadirle un perfil, el cargo no viene elegido: elígelo tú. Si pulsas «Cancelar» con cambios, el panel pregunta antes de descartarlos (cerrar con la X o con Escape los guarda para recuperarlos). Los mensajes se ven como un chat (desde el 1 dic). Si deshaces un cambio, el panel ya no pide guardar.
 
 **Formulario del cliente (16 nov, contrato v35).** El WhatsApp se llena en una fila: elige el país en la lista y
 escribe solo el número. En «Otras zonas horarias en las que puede trabajar» añade las zonas que acepta (por ejemplo
@@ -176,7 +176,17 @@ quedan más dice «Tengo N vacantes más para ti; si quieres, te las paso». Sol
 con un solo mensaje listo, con un enlace corto por cliente (desde el 18 nov, contrato v46). Lo envías y, desde el
 teléfono, tocas cada enlace: se abre el chat del cliente con su mensaje y lo envías. Los enlaces valen solo ese día y
 mientras el mensaje no esté enviado. Cada mensaje dice cuántas vacantes son de hoy y cuántas de días anteriores. Arriba,
-«Enviados hoy» es una lista para ir marcando. La sesión del panel ya no se cierra cada hora: se renueva sola hasta
+«Enviados hoy» dice cuántos llevas.
+
+**Mensajes como un chat y plantilla (1 dic).** A la izquierda está la lista de personas con su nombre, su cargo, el
+estado y un botón para copiar su mensaje. Toca a una persona y su mensaje aparece a la derecha (en el celular ocupa la
+pantalla; «Volver a la lista» regresa). Ahí puedes corregir el texto, copiarlo, «Abrir en WhatsApp» y, al enviarlo,
+«Marcar como enviado». Un mensaje enviado ya no se puede abrir ni copiar otra vez, para no mandarlo dos veces; si te
+equivocaste, pulsa «No lo envié» (y «Recuperar» devuelve uno descartado). **«Editar plantilla»** cambia cómo se escriben los mensajes: las palabras entre
+llaves se llenan solas ({nombre}, {cargo}, {cantidad}, {vacantes}…; toca una para ponerla donde está el cursor).
+{vacantes} es obligatoria porque lleva la lista y los enlaces. A la derecha ves cómo queda con un ejemplo. Al guardar,
+si ya hay mensajes de hoy, el panel pregunta: «Aplicar a los de hoy» cambia los que todavía no abriste, enviaste ni
+editaste; «Solo a los siguientes» deja los de hoy como están. «Usar la de siempre» vuelve al mensaje original. La sesión del panel ya no se cierra cada hora: se renueva sola hasta
 «Cerrar sesión» o 30 días sin entrar. En «Historial», el embudo de cada cargo dice en qué etapa se pierden más vacantes
 y «Qué hacer».
 

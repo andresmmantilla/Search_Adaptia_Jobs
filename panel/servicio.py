@@ -521,8 +521,10 @@ def whatsapp(repo, cliente_id, fecha=None, resultados=None, contactos=None, cuan
     contacto = next((c for c in contactos
                      if c.get("cliente_id") == cliente_id), {})
     nombre = contacto.get("nombre_saludo", "")
+    # P-21.42: con la plantilla que el operador guardó (la misma que el mensaje del día de esa persona).
+    plantilla = borradores.plantilla_para(borradores.leer_plantilla(repo), dia or hoy(), str(cliente_id or ""))
     texto = borradores.texto(nombre, list(grupos.items()), dia or hoy(), str(cliente_id or ""), mas=sobran,
-                             todas_de_hoy=not anterior)
+                             todas_de_hoy=not anterior, plantilla=plantilla)
     return {"texto": texto, "partes": partir_mensaje(texto), "vacantes": len(listas), "sobran": sobran, "nota": nota}
 
 

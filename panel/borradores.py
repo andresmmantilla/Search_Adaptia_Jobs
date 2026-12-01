@@ -95,31 +95,153 @@ def _empresa(v):
     return " ".join(str(v.get("empresa") or "").casefold().split())
 
 
-def texto(nombre, grupos, fecha, cliente_id="", mas=0, todas_de_hoy=True):
+# ── P-21.42 (R16 de Oscar): plantilla editable del mensaje ────────────────────────────────────────────────────────
+# La plantilla dice cómo se arma el mensaje con piezas que el sistema llena. Se guarda en `panel_ajustes` (clave
+# `CLAVE_PLANTILLA`). Sin plantilla guardada se usa `PLANTILLA_DEFECTO`, que da exactamente el mensaje de siempre.
+CLAVE_PLANTILLA = "plantilla_mensajes"
+PLANTILLA_DEFECTO = "{saludo}\n\n{intro}\n\n{vacantes}\n\n{mas}\n\n{cierre}"
+MAX_PLANTILLA = 1500  # el mensaje entero cabe en 4000 (SQL 013) con 10 vacantes
+VARIABLES = {
+    "saludo": "Saludo con su nombre; cambia cada día («Hola Ana 👋», «¡Buen día, Ana!»…)",
+    "nombre": "Nombre para saludar (vacío si el cliente no tiene)",
+    "intro": "Frase que presenta las vacantes; cambia cada día y no dice «hoy» si alguna es de días anteriores",
+    "cargo": "Cargo o cargos de las vacantes («Diseño UX y Research»)",
+    "cantidad": "Cuántas vacantes lleva el mensaje",
+    "vacantes": "La lista numerada con cada vacante y su enlace (obligatoria)",
+    "mas": "«Tengo N vacantes más para ti…» si sobraron; si no, queda vacío",
+    "cierre": "Despedida; cambia cada día",
+}
+_VARIABLE = re.compile(r"\{([^{}]*)\}")
+
+
+def validar_plantilla(plantilla):
+    """La plantilla limpia, o ValueError con un mensaje para el operador. Vacía = la de siempre."""
+    limpia = str(plantilla or "").replace("\r\n", "\n").strip()
+    if not limpia:
+        return PLANTILLA_DEFECTO
+    if len(limpia) > MAX_PLANTILLA:
+        raise ValueError(f"La plantilla es muy larga: máximo {MAX_PLANTILLA} caracteres.")
+    desconocidas = sorted({m for m in _VARIABLE.findall(limpia) if m not in VARIABLES})
+    if desconocidas:
+        raise ValueError("No existe " + ", ".join("{" + m + "}" for m in desconocidas)
+                         + ". Usa solo las piezas de la lista.")
+    resto = _VARIABLE.sub("", limpia)
+    if "{" in resto or "}" in resto:
+        raise ValueError("Hay una llave { o } sin cerrar. Cada pieza se escribe así: {nombre}.")
+    if "{vacantes}" not in limpia:
+        raise ValueError("Falta {vacantes}: sin ella el mensaje no lleva las vacantes ni sus enlaces.")
+    return limpia
+
+
+def llenar(plantilla, valores):
+    """Cambia cada {pieza} por su valor (sin `str.format`: el texto lo escribe una persona). Una pieza vacía no deja
+    líneas de más. Si la plantilla guardada no sirve (no debería pasar: se valida al guardar), usa la de siempre."""
+    try:
+        plantilla = validar_plantilla(plantilla)
+    except ValueError as e:
+        from buscador import registro
+        registro.aviso("borradores:plantilla-rota", e)
+        plantilla = PLANTILLA_DEFECTO
+    salida = _VARIABLE.sub(lambda m: str(valores.get(m.group(1), "")), plantilla)
+    salida = "\n".join(linea.rstrip() for linea in salida.split("\n"))
+    return re.sub(r"\n{3,}", "\n\n", salida).strip()
+
+
+def plantilla_para(guardada, fecha, cliente_id):
+    """La plantilla que toca a ese mensaje. Si al guardar se eligió «solo a los siguientes», los mensajes que ya
+    existían ese día siguen con la anterior aunque se rehagan (una decisión de «Por confirmar» los rehace)."""
+    guardada = guardada if isinstance(guardada, dict) else {}
+    anterior = guardada.get("anterior") or {}
+    if anterior.get("fecha") == fecha and str(cliente_id) in {str(c) for c in anterior.get("clientes") or []}:
+        return anterior.get("texto") or PLANTILLA_DEFECTO
+    return guardada.get("texto") or PLANTILLA_DEFECTO
+
+
+def leer_plantilla(repo):
+    """Lo guardado en `panel_ajustes` ({} si el repositorio no tiene ajustes o falla la lectura: la de siempre)."""
+    if not hasattr(repo, "ajuste"):
+        return {}
+    try:
+        return repo.ajuste(CLAVE_PLANTILLA, {}) or {}
+    except Exception as e:  # noqa: BLE001 — sin la plantilla, el mensaje sale con la de siempre
+        from buscador import registro
+        registro.aviso("borradores:plantilla", e)
+        return {}
+
+
+def guardar_plantilla(repo, nueva, aplicar, fecha, resultados=None):
+    """Guarda la plantilla (ya validada). `aplicar="hoy"`: rehace los mensajes de hoy con las reglas de siempre
+    (`generar` no toca abiertos, enviados, descartados ni editados: no se envía dos veces). `"siguientes"`: los mensajes
+    que ya existen hoy siguen con la plantilla que les tocaba aunque se rehagan. Límite: se recuerda UNA plantilla
+    anterior por día; si los de hoy tenían dos distintas (dos «siguientes» seguidos), conserva la más usada.
+    Devuelve {"rehechos", "conservados", "clientes"} (los clientes que se rehicieron o se pueden rehacer)."""
+    de_hoy = repo.borradores(fecha=fecha)
+    if aplicar == "hoy":
+        repo.guardar_ajuste(CLAVE_PLANTILLA, {"texto": nueva})
+        clientes = {str(x["cliente_id"]) for x in de_hoy}
+        r = generar(repo, fecha, resultados=resultados, clientes=clientes, hilos=1) if clientes else {}
+        return {"rehechos": r.get("generados", 0), "conservados": r.get("conservados", 0), "clientes": sorted(clientes)}
+    guardada = leer_plantilla(repo)
+    previas = {str(x["cliente_id"]): plantilla_para(guardada, fecha, x["cliente_id"]) for x in de_hoy}
+    distintas = {c for c, t in previas.items() if t != nueva}
+    viejas = [previas[c] for c in distintas]
+    vieja = max(set(viejas), key=viejas.count) if viejas else ""
+    conservan = sorted(c for c in distintas if previas[c] == vieja)
+    valor = {"texto": nueva}
+    if conservan:
+        valor["anterior"] = {"texto": vieja, "fecha": fecha, "clientes": conservan}
+    repo.guardar_ajuste(CLAVE_PLANTILLA, valor)
+    return {"rehechos": 0, "conservados": 0, "clientes": []}
+
+
+def texto(nombre, grupos, fecha, cliente_id="", mas=0, todas_de_hoy=True, plantilla=None):
     """Mensaje humano: saludo, una frase con el cargo, la lista corta y un cierre. `grupos`: [(cargo, [vacantes])].
     `mas` (contrato v31): cuántas otras vacantes listas quedaron fuera del tope de 10.
-    `todas_de_hoy` (contrato v46): False si alguna viene de días anteriores (la frase no dice «hoy»)."""
+    `todas_de_hoy` (contrato v46): False si alguna viene de días anteriores (la frase no dice «hoy»).
+    `plantilla` (P-21.42): cómo se ordenan las piezas; sin ella, `PLANTILLA_DEFECTO` (el mensaje de siempre)."""
     semilla = f"{fecha}:{cliente_id}"
     n = sum(len(vs) for _, vs in grupos)
-    nombre = " ".join(str(nombre or "").split()) or "¿cómo estás?"
-    saludo = _elegir(SALUDOS, semilla + "s").format(nombre=nombre) if nombre != "¿cómo estás?" else "¡Hola! 👋"
+    limpio = " ".join(str(nombre or "").split())
+    saludo = _elegir(SALUDOS, semilla + "s").format(nombre=limpio) if limpio else "¡Hola! 👋"
     intros = INTROS if todas_de_hoy else INTROS_ANTERIORES
-    partes = [saludo, _elegir(intros, semilla + "i").format(n=n, cargo=_lista([c for c, _ in grupos]))]
+    cargo = _lista([c for c, _ in grupos])
+    bloques = []
     i = 0
-    for cargo, vacantes in grupos:
+    for cargo_grupo, vacantes in grupos:
         if len(grupos) > 1:
-            partes.append(f"*{cargo}*")
+            bloques.append(f"*{cargo_grupo}*")
         lineas = []
         for v in sorted(vacantes, key=es_post):  # los posts siempre al final
             i += 1
             lineas.append(_linea(i, v))
-        partes.append("\n\n".join(lineas))
+        bloques.append("\n\n".join(lineas))
     if any(es_post(v) for _, vs in grupos for v in vs):
-        partes.append(NOTA_POSTS)
-    if mas > 0:
-        partes.append(f"Tengo {mas} vacante{'s' if mas != 1 else ''} más para ti; si quieres, te las paso.")
-    partes.append(_elegir(CIERRES, semilla + "c"))
-    return "\n\n".join(partes)
+        bloques.append(NOTA_POSTS)
+    valores = {
+        "saludo": saludo, "nombre": limpio, "intro": _elegir(intros, semilla + "i").format(n=n, cargo=cargo),
+        "cargo": cargo, "cantidad": str(n), "vacantes": "\n\n".join(bloques),
+        "mas": f"Tengo {mas} vacante{'s' if mas != 1 else ''} más para ti; si quieres, te las paso." if mas > 0 else "",
+        "cierre": _elegir(CIERRES, semilla + "c"),
+    }
+    salida = llenar(plantilla or PLANTILLA_DEFECTO, valores)
+    if len(salida) <= 4000:
+        return salida
+    # El mensaje cabe en la base (SQL 013: 4000); si una plantilla larga lo pasa, se usa la de siempre y se avisa.
+    from buscador import registro
+    registro.aviso("borradores:plantilla-larga", ValueError(f"mensaje de {len(salida)} caracteres"))
+    return llenar(PLANTILLA_DEFECTO, valores)
+
+
+def vista_previa(plantilla):
+    """El mensaje de ejemplo (datos ficticios) con esa plantilla; ValueError si no es válida."""
+    plantilla = validar_plantilla(plantilla)
+    ejemplo = [
+        {"id": "e1", "titulo": "Diseñadora UX Senior", "empresa": "Empresa Ejemplo", "modalidad": "remoto",
+         "enlace": "https://empresa.example.org/empleo/1", "numero": 1234},
+        {"id": "e2", "titulo": "UX Researcher", "empresa": "Otra Empresa", "modalidad": "hibrido",
+         "enlace": "https://otra.example.org/empleo/2", "numero": 1235},
+    ]
+    return texto("Ana", [("Diseño UX", ejemplo)], hoy(), "ejemplo", mas=3, plantilla=plantilla)
 
 
 def generar(repo, fecha=None, dias_atras=3, resultados=None, clientes=None, hilos=4, excluir=()):
@@ -147,6 +269,7 @@ def generar(repo, fecha=None, dias_atras=3, resultados=None, clientes=None, hilo
     if not contactos:
         return resultado
     existentes = {b["cliente_id"]: b for b in repo.borradores(fecha=fecha)}
+    guardada = leer_plantilla(repo)  # P-21.42: una lectura por tanda
     por_hacer = []
     for cliente_id, contacto in contactos.items():
         if cliente_id not in activos or (solo is not None and cliente_id not in solo) or cliente_id in fuera:
@@ -155,7 +278,7 @@ def generar(repo, fecha=None, dias_atras=3, resultados=None, clientes=None, hilo
         if actual and (actual.get("estado") != "pendiente" or actual.get("editado")):
             resultado["conservados"] += 1
             continue
-        por_hacer.append((cliente_id, contacto))
+        por_hacer.append((cliente_id, contacto, plantilla_para(guardada, fecha, cliente_id)))
     # Cada cliente es independiente: se calculan de a cuatro a la vez (antes uno tras otro), pero se guardan aquí, en
     # el orden de siempre (`ex.map` conserva el orden), para que la lista de mensajes no cambie de orden entre días.
     with ThreadPoolExecutor(max(1, hilos)) as ex:
@@ -167,7 +290,7 @@ def generar(repo, fecha=None, dias_atras=3, resultados=None, clientes=None, hilo
     return resultado
 
 
-def _uno(repo, fecha, dias_atras, resultados, cliente_id, contacto):
+def _uno(repo, fecha, dias_atras, resultados, cliente_id, contacto, plantilla=None):
     """Borrador del día de un cliente, sin guardarlo. Devuelve (conteos que suma a `generar`, fila o None)."""
     resultado = {"generados": 0, "con_pocas": 0, "sin_vacantes": 0, "por_recomprobar": 0}
     ya = {vid for b in repo.borradores(cliente_id=cliente_id) if b.get("fecha") != fecha for vid in b.get("vacantes", [])}
@@ -200,7 +323,7 @@ def _uno(repo, fecha, dias_atras, resultados, cliente_id, contacto):
     grupos = list(nombres.items())
     # Solo el nombre que el operador eligió para saludar: la referencia interna del cliente no va en el mensaje.
     cuerpo = texto(contacto.get("nombre_saludo") or "", grupos, fecha, cliente_id, mas=len(sobran),
-                   todas_de_hoy=all(v["id"] in de_hoy for v in elegidas))
+                   todas_de_hoy=all(v["id"] in de_hoy for v in elegidas), plantilla=plantilla)
     resultado["generados"] += 1
     resultado["con_pocas"] += len(elegidas) < MINIMO
     return resultado, {"fecha": fecha, "cliente_id": cliente_id, "texto": cuerpo, "vacantes": [v["id"] for v in elegidas],

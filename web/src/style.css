@@ -5879,6 +5879,194 @@ select,
   }
 }
 
+/* P-21.42 (R16 de Oscar): Mensajes como un chat. Personas a la izquierda, su mensaje a la derecha; en el celular, una
+   pantalla y luego la otra. Y el diálogo «Editar plantilla». */
+.mensajes-cuenta {
+  margin: 0 0 4px;
+  font-weight: 600;
+}
+.chat {
+  display: grid;
+  grid-template-columns: minmax(240px, 320px) minmax(0, 1fr);
+  gap: 14px;
+  align-items: start;
+}
+.chat-lista {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+  max-height: 70vh;
+  overflow-y: auto;
+}
+.chat-persona {
+  display: flex;
+  align-items: stretch;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+}
+.chat-persona.elegida {
+  border-color: var(--green);
+  background: var(--osc-bg-azul-2);
+  box-shadow: inset 3px 0 0 var(--green);
+}
+.chat-elegir {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+  justify-items: start;
+  text-align: left;
+  padding: 10px 12px;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  cursor: pointer;
+  border-radius: 10px 0 0 10px;
+}
+.chat-elegir strong,
+.chat-elegir .muted {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.chat-elegir .muted {
+  font-size: 13px;
+}
+.chat-elegir .pill {
+  margin-top: 4px;
+}
+.chat-copiar {
+  align-self: center;
+  margin: 0 6px;
+  min-width: 44px;
+  min-height: 44px;
+}
+.chat-copiar[aria-disabled="true"] {
+  opacity: 0.55;
+}
+.chat-elegir:focus-visible,
+.chat-copiar:focus-visible,
+.chat-panel h3:focus-visible {
+  outline: 2px solid var(--foco);
+  outline-offset: 2px;
+}
+.chat-panel {
+  margin: 0;
+}
+.chat-panel > textarea {
+  min-height: 300px;
+}
+.chat-panel > .alerts-actions {
+  justify-content: flex-start;
+  flex-wrap: wrap;
+}
+.chat-volver {
+  display: none;
+  justify-self: start;
+}
+@media (min-width: 900px) {
+  /* La regla de la lista grande ponía datos y texto lado a lado; en el chat, uno debajo del otro. */
+  .chat-panel.mensaje {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: none;
+  }
+  .chat-panel.mensaje > * {
+    grid-area: auto;
+  }
+}
+@media (max-width: 720px) {
+  .chat {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .chat-lista {
+    max-height: none;
+  }
+  .chat[data-vista="mensaje"] .chat-lista,
+  .chat[data-vista="lista"] .chat-panel {
+    display: none;
+  }
+  .chat-volver {
+    display: inline-flex;
+    min-height: 44px;
+  }
+}
+.plantilla-editor {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
+  gap: 14px;
+}
+.plantilla-editor textarea {
+  width: 100%;
+  font: inherit;
+  font-size: 13px;
+  line-height: 1.5;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 10px 12px;
+  resize: vertical;
+  background: var(--surface);
+  color: var(--ink);
+  white-space: pre-wrap;
+}
+.plantilla-previa {
+  display: grid;
+  gap: 6px;
+  align-content: start;
+}
+.plantilla-previa textarea {
+  background: var(--osc-bg-neutro-2);
+}
+.plantilla-error {
+  min-height: 1.2em;
+  margin: 4px 0 0;
+  color: var(--osc-text-rojo-medio);
+  font-size: 13px;
+}
+.plantilla-piezas {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 8px 14px 12px;
+  margin: 12px 0;
+}
+.plantilla-piezas legend {
+  font-weight: 600;
+  padding: 0 4px;
+}
+.plantilla-piezas ul {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+.plantilla-piezas li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  font-size: 13px;
+}
+.chip-pieza {
+  font-family: var(--fuente-titulo);
+  font-size: 13px;
+  min-height: 32px;
+  padding: 4px 10px;
+  border: 1px solid var(--osc-line-azul);
+  border-radius: 999px;
+  background: var(--osc-bg-azul-2);
+  color: var(--ink);
+  cursor: pointer;
+}
+.chip-pieza:focus-visible {
+  outline: 2px solid var(--foco);
+  outline-offset: 2px;
+}
+.plantilla-pregunta h3 {
+  margin: 0 0 6px;
+}
 /* P-21.41 (R12): en Clientes, el nombre y el cargo de cada cliente en negrita. */
 .client-card .client-title h3 {
   font-weight: 800;

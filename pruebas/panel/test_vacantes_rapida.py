@@ -130,7 +130,8 @@ def _cuerpos():
             "/api/clientes/importar/previa": {"contenido": "nombre\nCliente nuevo\n"},
             "/api/auth/login": {"email": "operador@example.org", "password": "x"},
             "/api/auth/logout": None,
-            "/api/por-confirmar/claude": None}  # P-21.30: solo lanza el flujo
+            "/api/por-confirmar/claude": None,  # P-21.30: solo lanza el flujo
+            "/api/borradores/plantilla/vista-previa": {"texto": "{vacantes}"}}  # P-21.42: solo arma un ejemplo
 
 
 def test_la_lista_de_solo_lectura_es_la_que_se_prueba():
