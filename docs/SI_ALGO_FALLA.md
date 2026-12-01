@@ -501,6 +501,23 @@ una prueba **con vuelta atrás**: si LinkedIn bloquea más, se devuelve.
   (`/api/avisos/searchV2` con `query` vacía) o la página `/empleos-en-remoto`, y si el robots.txt sigue permitiéndolo.
   **Si el robots.txt lo prohíbe o aparece un desafío anti-bot, el barrido se apaga** (no se intenta saltar).
 
+<a id="cobertura-profunda"></a>
+### Computrabajo, Elempleo o Bumeran se bloquean tras la cobertura profunda (P-21.26)
+
+- **Qué es:** desde el 1 dic la Bodega pide más en esas fuentes (Computrabajo ~400 páginas y 600 fichas, Elempleo ~90
+  páginas, Bumeran 6 nombres por combinación, Indeed hasta 1.000 búsquedas), con las mismas pausas.
+- **Cómo se reconoce:** en `datos/salud_bodega_completa.json` de la rama `publicado` (la salud de la última Bodega
+  completa; ya no la pisa la segunda pasada) → la fuente → `fallidas` cerca de `busquedas`, o `busquedas` muy por
+  debajo del presupuesto con pocos segundos (se cortó tras 4 bloqueos seguidos). En Computrabajo, `sin_visitar` alto
+  dice cuántas combinaciones quedaron sin visitar esa noche. Si una fuente pasa de ~40 min (`segundos` > 2.400), empieza
+  a alargar la Bodega.
+- **¿Afecta al cliente?** Ese día llegan menos vacantes de esa fuente; las demás siguen. Un bloqueo nunca se salta.
+- **El paso — bajarlo sin tocar mucho código:** si pasa 2 noches seguidas, [llama a un desarrollador](#llamar-desarrollador)
+  para bajar en `panel/ejecutor.py` el presupuesto de esa fuente al de antes (Computrabajo 90, Elempleo 30, Bumeran
+  240, Indeed 400) o, en `buscador/fuentes/jobint.py`, `NOMBRES, NOMBRES_ES = 3, 6`. Las fichas se bajan en
+  `datos/config.yaml` (`computrabajo_fichas: 300`, `elempleo_fichas: 80`) y el refuerzo de esas fuentes se apaga
+  poniendo a 0 `computrabajo_busquedas`, `jobint_busquedas` o `elempleo_busquedas` dentro de `refuerzo:`.
+
 ### Trabajando.com o Tecoloco dejan de traer vacantes
 
 - **Qué es:** dos portales donde se postula en el mismo sitio (P-21.22): Trabajando.com (Chile) y Tecoloco (El

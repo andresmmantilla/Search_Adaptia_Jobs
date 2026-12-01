@@ -89,6 +89,8 @@ def _salida(tmp_path):
         json.dump(vacantes, f)
     _json(salida / "datos" / "salud.json", _reporte())
     _json(salida / "datos" / "salud_bodega.json", _reporte())
+    _json(salida / "datos" / "salud_bodega_completa.json", _reporte())  # P-21.26
+    _json(t / "salud_bodegas.json", {HOY: _reporte()})
     return salida
 
 

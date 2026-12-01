@@ -547,7 +547,10 @@ class RepositorioSupabase:
         "fecha_publicacion:datos->>fecha_publicacion,fecha_estimada:datos->fecha_estimada,"
         "ids_agrupados:datos->ids_agrupados,anos_min:datos->anos_min,ingles:datos->>ingles,"
         "requisito_ingles:datos->requisito_ingles,duplicada_de:datos->>duplicada_de,"
-        "verificacion:datos->verificacion->>estado,tipo:datos->>tipo,salario:datos->>salario")
+        "verificacion:datos->verificacion->>estado,tipo:datos->>tipo,salario:datos->>salario,"
+        # P-21.29 (16.3): lo que usa `paises.abiertos` y el horario; sin ellos, una remota mundial contaba como sin país.
+        "paises_mundo:datos->paises_mundo,alcance_mundial:datos->alcance_mundial,ubicacion:datos->>ubicacion,"
+        "nota_pais:datos->>nota_pais,zona_utc:datos->zona_utc,franja_utc:datos->franja_utc")
 
     def _leer_catalogo(self):
         from panel.afinidad import ligera

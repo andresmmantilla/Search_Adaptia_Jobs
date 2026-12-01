@@ -243,15 +243,18 @@ El token de Apify pasa a ser **el de la cuenta de Andrés**.
   **Update secret**.
 - [ ] Quien tenía el token viejo lo borra en su cuenta de Apify cuando el nuevo ya funcione (paso 8).
 
-## 7. Claude: quitar la suscripción de Oscar (2 min)
+## 7. Claude: cambiar la suscripción de Oscar por la de Andrés (5 min)
 
-`CLAUDE_CODE_OAUTH_TOKEN` es de la suscripción personal de Oscar y solo servía para revisar PR con IA; la búsqueda y
-el panel no lo usan. Los dos flujos que lo usaban («Claude Code» y «Claude Code Review») **ya se quitaron del
-repositorio** (1 dic, P-21.28): la revisión de cada PR la hace el flujo **Pruebas** sin IA (pruebas, PostgreSQL,
-Playwright, ruff, pip-audit, bandit, eslint y npm audit). Queda solo borrar el secreto. Mejor si lo hace **Oscar antes
-del paso 4**, mientras aún es dueño; si no, lo hace Andrés:
+`CLAUDE_CODE_OAUTH_TOKEN` es hoy de la suscripción personal de Oscar. Los dos flujos que revisaban PR con IA
+(«Claude Code» y «Claude Code Review») **ya se quitaron del repositorio** (1 dic, P-21.28): la revisión de cada PR la
+hace el flujo **Pruebas** sin IA. El secreto **no se borra**: lo usará el flujo nuevo «Revisar con Claude»
+(`por_confirmar_claude.yml`, P-21.30) con la suscripción de Andrés. La búsqueda y el panel no lo usan.
 
-- [ ] Settings → Secrets and variables → Actions → `CLAUDE_CODE_OAUTH_TOKEN` → papelera → confirmar.
+- [ ] **Andrés:** en la terminal de su computador, `claude setup-token` con su cuenta de Claude; guardar el resultado
+  en el gestor.
+- [ ] **Andrés:** Settings → Secrets and variables → Actions → `CLAUDE_CODE_OAUTH_TOKEN` → lápiz → pegar → **Update
+  secret** (se reemplaza el de Oscar, no se borra).
+
 **InfoJobs (opcional, no se hace el martes):** hoy no hay secretos de InfoJobs (`INFOJOBS_CLIENT_ID` /
 `INFOJOBS_CLIENT_SECRET`): InfoJobs tiene cerrado el registro de aplicaciones nuevas (visto el 29 nov 2026). Sin ellos,
 InfoJobs se sigue leyendo por su página, como hasta hoy. Si un día InfoJobs vuelve a abrir el registro, Andrés puede

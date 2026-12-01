@@ -104,9 +104,13 @@ def test_preparar_pesa_por_gravedad_solo_en_la_pasada_enfocada():
     pesos = {p["perfil"]: p for p in motor["personas_busqueda"]}
     assert pesos[a["id"]]["peso"] > 2 * pesos[b["id"]]["peso"]
     assert pesos[a["id"]]["vueltas"] == 3 and pesos[b["id"]]["vueltas"] == 2
-    # Sin enfoque (la completa del día) la gravedad no se usa.
-    _, _, normal = ejecutor.preparar({"configuracion": c}, hoy(), gravedad=g)
-    assert all("gravedad" not in p for p in normal["personas_busqueda"])
+    # Sin enfoque (la completa del día) la gravedad no cambia turnos, pesos ni vueltas; P-21.26: solo viaja en la
+    # persona para repartir la profundidad (páginas y nombres de más).
+    _, _, normal = ejecutor.preparar({"configuracion": c}, hoy(), gravedad=g, profundidad=g)
+    _, _, sin = ejecutor.preparar({"configuracion": c}, hoy())
+    assert all("vueltas" not in p and "prioridad" not in p for p in normal["personas_busqueda"])
+    assert [p["peso"] for p in normal["personas_busqueda"]] == [p["peso"] for p in sin["personas_busqueda"]]
+    assert {p["perfil"]: p.get("gravedad") for p in normal["personas_busqueda"]}[a["id"]] == 1
 
 
 def test_consultas_de_posts_proporcionales_a_la_gravedad_con_minimo_para_los_de_0():

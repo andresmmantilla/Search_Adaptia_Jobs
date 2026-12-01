@@ -84,6 +84,58 @@ def por_gravedad(claves, pais=lambda k: k):
     return sorted(claves, key=clave)
 
 
+# P-21.26: profundidad por gravedad, también de noche. Cada persona puede traer su `gravedad` (0 a 1, `panel.gravedad`:
+# en la pasada enfocada, la de hoy; en la Bodega, la del último día). Las fuentes con páginas o varios nombres dan más
+# a las combinaciones de quien va más grave; la primera página de todas va siempre antes (nadie la pierde).
+GRAVE = 0.5  # desde aquí la combinación recibe un nombre más por visita
+
+
+def gravedades(combinaciones):
+    """{id(combinación): la mayor gravedad de las personas a las que sirve}; {} si ninguna persona trae gravedad."""
+    if not any(p.get("gravedad") for p in _PERSONAS):
+        return {}
+    salida = {}
+    for i, lista in de_personas(combinaciones).items():
+        g = float(_PERSONAS[i].get("gravedad") or 0)
+        for c in lista:
+            salida[id(c)] = max(g, salida.get(id(c), 0.0))
+    return salida
+
+
+def nombres_por_visita(base, gravedad=0.0):
+    """P-21.26: nombres del cargo por visita a una combinación: `base`, y uno más si quien la necesita va grave."""
+    return base + (1 if gravedad >= GRAVE else 0)
+
+
+def paginas_siguientes(pendientes, pedir, seguir):
+    """P-21.26: las páginas siguientes de las búsquedas que llenaron su primera página, por rondas (todas las páginas 2,
+    luego las 3…) pero adelantando a quien va grave: la página p de una búsqueda con gravedad g va en la ronda
+    p − round(g · (última − primera)); con g = 1 sus páginas van antes que las de nadie. `pendientes`: [(gravedad,
+    primera página por pedir, última, dato)] en el orden de la noche. `pedir(dato, página)` → True si se llenó, False si
+    no, None si falló; `seguir()` False corta. Devuelve cuántas páginas se leyeron."""
+    import heapq
+    cola = []
+    for orden, (g, primera, ultima, dato) in enumerate(pendientes):
+        if primera <= ultima:
+            adelanto = round(max(0.0, min(1.0, g)) * (ultima - primera))
+            heapq.heappush(cola, (primera - adelanto, -g, orden, primera, ultima, adelanto, dato))
+    leidas = 0
+    while cola and seguir():
+        _, menos_g, orden, pagina, ultima, adelanto, dato = heapq.heappop(cola)
+        llena = pedir(dato, pagina)
+        leidas += llena is not None
+        if llena and pagina < ultima:
+            heapq.heappush(cola, (pagina + 1 - adelanto, menos_g, orden, pagina + 1, ultima, adelanto, dato))
+    return leidas
+
+
+def desfase_nombres(hoy, cantidad, k):
+    """P-21.26: el desfase con que `rotar(frases, hoy, 1, desfase)` da el nombre `k` de los `cantidad` del día: los
+    mismos que `rotar(frases, hoy, cantidad)`, así cada día llegan `cantidad` nombres nuevos (y no uno nuevo y uno
+    repetido), cada uno con su propia clave en el estado (`clave_consulta`)."""
+    return date.fromisoformat(hoy).toordinal() * (max(1, cantidad) - 1) + k
+
+
 def anotar_posts(perfil, consultas, usd=0.0):
     """P-21.22: consultas de posts elegidas por esa persona y su parte estimada del crédito de Apify."""
     actual = POSTS.setdefault(str(perfil), {"consultas": 0, "usd": 0.0})
