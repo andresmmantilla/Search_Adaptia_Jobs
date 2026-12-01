@@ -302,6 +302,8 @@ export type ResumenClientes = {
   fecha: string;
   busqueda_de_hoy: boolean;
   dias: { fecha: string; estado: string; clientes: Record<string, number> }[];
+  // «Le llega bien» (Oscar, 1 dic): por perfil; la regla está en el servidor (`panel/cobertura.py`).
+  perfiles?: Record<string, { le_llega_bien: boolean }>;
 };
 // Importar clientes desde un CSV (15 nov): la vista previa que devuelve el servidor (no guarda nada).
 export type PreviaImportacion = {

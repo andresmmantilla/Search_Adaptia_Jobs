@@ -20,7 +20,8 @@ from panel.terminos import grado, sugerir
 from panel.cobertura import (CAUSA_AJUSTE_PERFIL, CAUSA_LISTAS_SIN_RECIBIR, CAUSA_OTRO_PAIS,  # noqa: F401
                              CAUSA_POCAS_EN_FUENTES, CAUSA_POR_COMPROBAR, CAUSA_SIN_VACANTES_CARGO, DIAS_AMPLIAR,
                              DIAS_BAJO_PARA_AMPLIAR, DIAS_COBERTURA, DIAS_PARA_MEDIR, DIAS_TECHO, MAX_AMPLIAR,
-                             ampliar_perfil, cobertura, debe_ampliar, fuentes_de_persona, que_hacer, techo_mercado)
+                             ampliar_perfil, cobertura, debe_ampliar, fuentes_de_persona, llega_bien_por_perfil, que_hacer,
+                             techo_mercado)
 from panel.planes import (MAX_SUGERIDOS, PLAN_COMPLETO, buscar_perfiles, plan_busqueda, plan_cliente,  # noqa: F401
                           plan_perfil, plan_todos)
 from panel.vista_previa import SUGERENCIAS, _contar, vista_previa  # noqa: F401
@@ -477,7 +478,15 @@ def resumen_clientes(repo, fecha=None, dias=7):
             if ejecucion == str(e["id"]):
                 clientes[cliente] = clientes.get(cliente, 0) + n
         por_dia.append({"fecha": str(e["fecha"]), "estado": e.get("estado", ""), "clientes": clientes})
-    return {"fecha": fecha, "busqueda_de_hoy": any(d["fecha"] == fecha for d in por_dia), "dias": por_dia}
+    # «Le llega bien» (Oscar, 1 dic): por perfil, para la marca verde de las tarjetas (regla en `cobertura.py`).
+    perfiles = {}
+    if hasattr(repo, "asignaciones_por_perfil"):
+        try:
+            perfiles = {pid: {"le_llega_bien": bien} for pid, bien in llega_bien_por_perfil(repo, fecha).items()}
+        except Exception as e:  # noqa: BLE001 - sin la marca verde el Resumen se muestra igual
+            registro.aviso("servicio:le-llega-bien", e)
+    return {"fecha": fecha, "busqueda_de_hoy": any(d["fecha"] == fecha for d in por_dia), "dias": por_dia,
+            "perfiles": perfiles}
 
 
 SEGUNDOS_DIA_ANTERIOR = 30  # contrato v48: tope para comprobar al momento los enlaces de un día anterior

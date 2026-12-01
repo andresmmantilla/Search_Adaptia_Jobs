@@ -16,7 +16,14 @@ import type {
   Revision,
   Notificar,
 } from "../types";
-import { Dialog, REGIONES, diaCorto, fecha, nombrePais } from "../comunes";
+import {
+  Dialog,
+  LeLlegaBien,
+  REGIONES,
+  diaCorto,
+  fecha,
+  nombrePais,
+} from "../comunes";
 import { TarjetaPorConfirmar } from "./TarjetaPorConfirmar";
 import type { ResumenCliente } from "./TarjetasResumen";
 import { useDeshacer } from "../deshacer";
@@ -311,6 +318,12 @@ export function ClienteDetalle({
                 <li key={p.id || i} className="perfil-fila">
                   <span>
                     {p.cargo} · meta de {p.meta} al día
+                    {p.leLlegaBien && (
+                      <>
+                        {" "}
+                        <LeLlegaBien />
+                      </>
+                    )}
                     {p.sinCiudad && (
                       <>
                         {" "}

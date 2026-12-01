@@ -1,6 +1,6 @@
 // Piezas compartidas del panel (lista grande, PR 3): ayudas, diálogos, vacíos, países y formatos.
 import React, { useEffect, useId, useRef, useState } from "react";
-import { ChevronDown, Info, Plus, X, Users } from "lucide-react";
+import { Check, ChevronDown, Info, Plus, X, Users } from "lucide-react";
 
 export const fecha = (v: string) =>
   new Date(v + "T12:00:00").toLocaleDateString("es-CO", {
@@ -488,6 +488,23 @@ export function DistintivoComunidad() {
     >
       <Users size={11} aria-hidden="true" />
       Comunidad
+    </span>
+  );
+}
+
+// «Le llega bien» (Oscar, 1 dic): la marca verde de un perfil que llegó a su meta 6 o más de sus últimos 7 días con
+// búsqueda (la regla está en el servidor, `panel/cobertura.py`). El texto se ve: no depende solo del color.
+export const TITULO_LLEGA_BIEN =
+  "Llegó a su meta 6 o más de sus últimos 7 días";
+export function LeLlegaBien({ oculto = false }: { oculto?: boolean }) {
+  return (
+    <span
+      className="le-llega-bien"
+      title={TITULO_LLEGA_BIEN}
+      aria-hidden={oculto || undefined}
+    >
+      <Check size={12} strokeWidth={3} aria-hidden="true" />
+      Le llega bien
     </span>
   );
 }

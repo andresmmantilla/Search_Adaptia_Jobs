@@ -128,22 +128,26 @@ export function Cabecera({
               )}
             </>
           )}
-          <BotonTema />
-          {!sesion.demo && (
-            <button
-              className="button secondary boton-tema cerrar-sesion"
-              aria-label="Cerrar sesión"
-              title="Cerrar sesión"
-              onClick={async () => {
-                await api("/auth/logout", { method: "POST" });
-                olvidarEstadoBusqueda();
-                setSesion({ ...sesion, sesion: false });
-                setEstado(null);
-              }}
-            >
-              <LogOut size={17} />
-            </button>
-          )}
+          {/* Arreglo móvil (dic): el tema y «Cerrar sesión» van juntos; en tableta y teléfono se alinean con el
+              título para no quedar solos en una fila. */}
+          <span className="heading-tema">
+            <BotonTema />
+            {!sesion.demo && (
+              <button
+                className="button secondary boton-tema cerrar-sesion"
+                aria-label="Cerrar sesión"
+                title="Cerrar sesión"
+                onClick={async () => {
+                  await api("/auth/logout", { method: "POST" });
+                  olvidarEstadoBusqueda();
+                  setSesion({ ...sesion, sesion: false });
+                  setEstado(null);
+                }}
+              >
+                <LogOut size={17} />
+              </button>
+            )}
+          </span>
         </div>
       </div>
       {noAplica &&

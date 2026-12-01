@@ -31,6 +31,56 @@ async function ir(page: Page, seccion: string) {
   ).toBeVisible();
 }
 
+// Va primero: otros recorridos cambian clientes y metas de la demostración.
+test("«Le llega bien»: marca verde en el Resumen, en Clientes y en el detalle del perfil", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const lista = page.getByRole("list", { name: "Clientes y su avance" });
+  // En la demostración, «Cliente de ejemplo 01» llega a su meta todos los días.
+  const sano = lista.getByRole("button", {
+    name: /^Cliente de ejemplo 01\s*:/,
+  });
+  await expect(sano).toHaveAccessibleName(
+    /por confirmar, le llega bien\. Ver detalle$/,
+  );
+  const marca = sano.locator(".le-llega-bien");
+  await expect(marca).toBeVisible();
+  await expect(marca).toHaveText("Le llega bien");
+  await expect(marca).toHaveAttribute(
+    "title",
+    "Llegó a su meta 6 o más de sus últimos 7 días",
+  );
+  // Nunca a la vez que «bajo su meta»: el que va bajo no la lleva.
+  const bajo = lista.getByRole("button", {
+    name: /^Cliente de ejemplo 02\s*:/,
+  });
+  await expect(bajo).toHaveAccessibleName(/bajo su meta/);
+  await expect(bajo.locator(".le-llega-bien")).toHaveCount(0);
+  await expect(lista.locator(".cliente-mini.bajo .le-llega-bien")).toHaveCount(
+    0,
+  );
+  expect(await page.evaluate(revisarContraste)).toEqual([]);
+  // En el detalle, junto a la meta de su perfil.
+  await sano.click();
+  await expect(
+    page.locator(".perfil-fila").getByText("Le llega bien"),
+  ).toBeVisible();
+  await page.keyboard.press("Escape");
+  // En Clientes, en su tarjeta.
+  await ir(page, "Clientes");
+  await expect(
+    page
+      .locator(".client-card", { hasText: "Cliente de ejemplo 01" })
+      .getByText("Le llega bien"),
+  ).toBeVisible();
+  await expect(
+    page
+      .locator(".client-card", { hasText: "Cliente de ejemplo 02" })
+      .getByText("Le llega bien"),
+  ).toHaveCount(0);
+});
+
 test("gestión completa: clientes, términos abiertos, cupos, programación y WhatsApp", async ({
   page,
   request,
@@ -462,6 +512,91 @@ test("móvil 360 px: ninguna sección se sale de la pantalla y Mensajes apila t�
   await preparar.click();
   await expect(page.locator(".chat-elegir").first()).toBeVisible();
   expect(await cabe(), "desborda Mensajes con mensajes").toBe(true);
+  // Ajustes de entrega (dic): el aviso «N mensajes preparados…» va en el flujo y no tapa el contenido.
+  const aviso = (await page.locator(".toast").boundingBox())!;
+  const tapados = await page.evaluate((a) => {
+    return [...document.querySelectorAll("main *")].filter((e) => {
+      if (e.children.length) return false;
+      const b = e.getBoundingClientRect();
+      return (
+        b.width > 0 &&
+        b.height > 0 &&
+        b.top < a.y + a.height &&
+        b.bottom > a.y &&
+        b.left < a.x + a.width &&
+        b.right > a.x
+      );
+    }).length;
+  }, aviso);
+  expect(tapados, "el aviso tapa contenido").toBe(0);
+});
+
+test("Resumen: la tarjeta Vacantes cuenta lo que llegó hoy de la meta del día", async ({
+  page,
+}) => {
+  // Oscar (1 dic): la cifra grande es lo que llegó a los clientes (la misma que la dona), no lo que eligió la búsqueda.
+  await page.goto("/");
+  const dona = page.locator(".tarjeta-cupos .tarjeta-detalle");
+  await expect(dona).toContainText("recibidas hoy");
+  const [, llegaron, meta] = (await dona.innerText()).match(
+    /(\d+) de (\d+) recibidas hoy/,
+  )!;
+  const tarjeta = page.locator(".tarjeta-vacantes");
+  await expect(tarjeta.locator(".tarjeta-numero")).toHaveText(
+    `${llegaron} / ${meta}`,
+  );
+  await expect(tarjeta).toContainText(
+    `Llegaron hoy a tus clientes (meta del día: ${meta})`,
+  );
+  await expect(tarjeta.locator(".tarjeta-eligio")).toContainText(
+    /La búsqueda eligió \d+ por cargo/,
+  );
+});
+
+test("móvil: el botón de tema va junto al título y los controles miden 40 px", async ({
+  page,
+}) => {
+  // Ajustes de entrega (dic): el tema nunca queda solo en una fila de la cabecera (360 y 768 px).
+  for (const [ancho, rutas] of [
+    [360, ["", "clientes", "cargos", "vacantes", "historial"]],
+    [768, ["", "clientes", "historial"]],
+  ] as const) {
+    await page.setViewportSize({ width: ancho, height: 780 });
+    for (const ruta of rutas) {
+      await page.goto("/#" + ruta);
+      const h1 = page.getByRole("heading", { level: 1 });
+      await h1.waitFor();
+      await page.waitForLoadState("networkidle");
+      const t = (await h1.boundingBox())!;
+      const tema = (await page
+        .locator(".page-heading")
+        .getByRole("button", { name: /Cambiar a modo/ })
+        .boundingBox())!;
+      expect(tema.y, `tema solo en #${ruta} a ${ancho}`).toBeLessThan(
+        t.y + t.height,
+      );
+      expect(tema.x + tema.width).toBeLessThanOrEqual(ancho);
+    }
+  }
+  await page.setViewportSize({ width: 360, height: 780 });
+  // Listas desplegables (Vacantes, Por confirmar) y botones de texto de Historial: al menos 40 px.
+  await page.goto("/#vacantes");
+  await page.locator("#result-cliente").waitFor();
+  expect(
+    (await page.locator("#result-cliente").boundingBox())!.height,
+  ).toBeGreaterThanOrEqual(40);
+  await page.goto("/");
+  await ir(page, "Por confirmar");
+  await page.locator("#revision-cliente").waitFor();
+  expect(
+    (await page.locator("#revision-cliente").boundingBox())!.height,
+  ).toBeGreaterThanOrEqual(40);
+  await page.goto("/#historial");
+  await page.getByRole("heading", { level: 1 }).waitFor();
+  await page.waitForLoadState("networkidle");
+  for (const boton of await page.locator(".plegable-boton").all())
+    if (await boton.isVisible())
+      expect((await boton.boundingBox())!.height).toBeGreaterThanOrEqual(40);
 });
 
 test("bandeja Por confirmar: un clic confirma, atajo 4 aparta y el contador baja", async ({

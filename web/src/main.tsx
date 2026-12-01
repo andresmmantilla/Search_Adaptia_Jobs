@@ -325,6 +325,9 @@ function App() {
   return (
     <div className="app-shell">
       <div className="main-shell">
+        {/* Fuera de <main> (que queda inerte con un diálogo abierto). En escritorio flota abajo; en el teléfono va
+            en el flujo, arriba, para no tapar el contenido (arreglo móvil, dic). */}
+        {toast && <Aviso toast={toast} setToast={setToast} />}
         <main className="main" inert={modal || busy ? true : undefined}>
           <Cabecera
             sesion={sesion}
@@ -393,6 +396,7 @@ function App() {
               setArchive={setArchive}
               setModal={setModal}
               go={go}
+              llegaBien={porCliente?.perfiles}
             />
           )}
           {tab === "Cargos y metas" && (
@@ -527,7 +531,6 @@ function App() {
           setModal={setModal}
         />
       )}
-      {toast && <Aviso toast={toast} setToast={setToast} />}
     </div>
   );
 }

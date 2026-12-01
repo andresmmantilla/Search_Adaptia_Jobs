@@ -6249,3 +6249,91 @@ select,
     inset: -7px;
   }
 }
+
+/* «Le llega bien» (Oscar, 1 dic): la marca verde de los perfiles que llegan a su meta 6 o más de sus últimos 7 días.
+   Con los colores de éxito del tema; en la tarjeta de clientes del Resumen (oscura en los dos temas) los del tema
+   oscuro. El texto se ve: no depende solo del color. */
+.le-llega-bien {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--exito-fondo);
+  color: var(--exito-texto);
+  font-size: 12px;
+  font-weight: 650;
+  line-height: 1.4;
+  white-space: nowrap;
+  vertical-align: middle;
+}
+.client-llega-bien {
+  margin-top: 6px;
+}
+.cliente-mini .le-llega-bien {
+  align-self: flex-start;
+  background: #10291c;
+  color: #3cdd7a;
+  box-shadow: 0 0 0 1px #3cdd7a55;
+}
+
+/* Ajustes de entrega (dic), lo que faltaba del arreglo móvil:
+   - el botón de tema (y «Cerrar sesión») se alinea con el título en tableta y teléfono: nunca queda solo en una fila;
+   - las listas desplegables y los botones de texto de Historial miden al menos 40 px en el teléfono;
+   - en el teléfono el aviso tras una acción va en el flujo, arriba, y empuja el contenido en vez de taparlo. */
+.heading-tema {
+  display: contents;
+}
+/* Tarjeta «Vacantes» del Resumen: lo que eligió la búsqueda va en una línea chica, debajo de lo que llegó. */
+.tarjeta-eligio {
+  font-size: 12px;
+}
+@media (max-width: 980px) {
+  .page-heading {
+    position: relative;
+  }
+  .heading-tema {
+    position: absolute;
+    top: 0;
+    right: 0;
+    display: flex;
+    gap: 9px;
+  }
+  .page-heading > :first-child {
+    padding-right: 56px;
+  }
+  .page-heading:has(.cerrar-sesion) > :first-child {
+    padding-right: 109px;
+  }
+  /* El tema ya no ocupa sitio en las acciones; si no hay otra, las acciones no dejan una fila vacía. */
+  .heading-actions:not(:has(> :not(.heading-tema))) {
+    display: contents;
+  }
+}
+@media (min-width: 721px) and (max-width: 980px) {
+  .heading-actions {
+    padding-right: 56px;
+  }
+  .page-heading:has(.cerrar-sesion) .heading-actions {
+    padding-right: 109px;
+  }
+}
+@media (max-width: 640px) {
+  .main select,
+  .dialog select {
+    min-height: 40px;
+  }
+  .plegable-boton {
+    min-height: 40px;
+  }
+  .toast {
+    position: sticky;
+    top: 0;
+    left: auto;
+    bottom: auto;
+    transform: none;
+    width: auto;
+    max-width: none;
+    margin: 8px 12px 0;
+  }
+}

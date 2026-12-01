@@ -175,6 +175,50 @@ def ampliar_perfil(p, candidatos, ya, fecha):
 # ── Contrato v37: cobertura por persona ──────────────────────────────────────────────────────────────────────────────
 DIAS_COBERTURA = 14
 DIAS_PARA_MEDIR = 3  # con menos búsquedas medidas, «aún sin datos»
+# «Le llega bien» (Oscar, 1 dic): la marca verde del panel para los perfiles sanos.
+DIAS_LLEGA_BIEN = 7       # se miran sus últimos 7 días con búsqueda…
+ACIERTOS_LLEGA_BIEN = 6   # …y llegó a su meta en 6 o más (hoy incluido: si hoy va bajo, manda «bajo su meta»)
+
+
+def le_llega_bien(recibidas_dias, objetivo):
+    """«Le llega bien»: en sus últimos `DIAS_LLEGA_BIEN` días con búsqueda (`recibidas_dias`, del más reciente al más
+    antiguo) llegó a su meta del día (`objetivo`) en `ACIERTOS_LLEGA_BIEN` o más, con al menos `DIAS_PARA_MEDIR` días
+    medidos. Si en el día más reciente no llegó, no: ese día el panel lo marca «bajo su meta» (hoy manda)."""
+    dias = list(recibidas_dias)[:DIAS_LLEGA_BIEN]
+    if not objetivo or len(dias) < DIAS_PARA_MEDIR or dias[0] < objetivo:
+        return False
+    return sum(1 for n in dias if n >= objetivo) >= ACIERTOS_LLEGA_BIEN
+
+
+def llega_bien_por_perfil(repo, fecha):
+    """{perfil_id: bool} de «Le llega bien» para cada perfil activo de la versión en uso, con el mismo historial que
+    `cobertura` (sus búsquedas de los últimos `DIAS_COBERTURA` días en que estaba activo) pero sin leer el catálogo:
+    lo usa el Resumen del panel (`servicio.resumen_clientes`)."""
+    from panel.ejecutor import validar_version
+    version = repo.operativa(fecha)
+    if not version:
+        return {}
+    cfg = validar_version(version)
+    ejecuciones = [e for e in repo.historial_ejecuciones(DIAS_COBERTURA) or []
+                   if str(e.get("fecha", "")) <= fecha][:DIAS_COBERTURA]
+    conteo = repo.asignaciones_por_perfil([str(e["id"]) for e in ejecuciones])
+    configs = repo.versiones([e["revision"] for e in ejecuciones if e.get("revision") is not None])
+    presentes = {r: {str(p["id"]) for p in (c or {}).get("perfiles", []) if p.get("activo", True)}
+                 for r, c in configs.items()}
+    cargos = {c.id for c in cfg.cargos if c.activo}
+    clientes = {c.id for c in cfg.clientes if c.activo}
+    salida = {}
+    for p in cfg.perfiles:
+        if not p.activo or p.cargo_id not in cargos or p.cliente_id not in clientes:
+            continue
+        pid = str(p.id)
+        dias = [conteo.get((str(e["id"]), pid), 0) for e in ejecuciones
+                if pid in presentes.get(e.get("revision"), set())]
+        objetivo = tope_del_dia(p.meta_diaria)
+        # Como en `cobertura`: «hoy» es la última búsqueda, aunque el perfil no estuviera en ella (entonces, no).
+        hoy_n = conteo.get((str(ejecuciones[0]["id"]), pid), 0) if ejecuciones else 0
+        salida[pid] = hoy_n >= objetivo and le_llega_bien(dias, objetivo)
+    return salida
 
 # 8.1b: código estable de la causa de `cobertura()` (la lógica decide con él; el texto es solo para el operador y puede
 # cambiar). Vacío cuando no hay causa (llegó al mínimo).
@@ -327,7 +371,9 @@ def cobertura(repo, fecha=None):
                       "listas": listas, "por_comprobar": pendientes, "causa": causa, "causa_codigo": codigo,
                       # Contrato v40: páginas buscadas para esta persona en la última búsqueda, por fuente.
                       "busquedas_hoy": busquedas_ultima.get(pid, {}), "pocas_fuentes": pocas_fuentes,
-                      "umbral": umbral})  # P-11.3b: su umbral de aviso (lo usan la tabla de huecos y el panel)
+                      "umbral": umbral,  # P-11.3b: su umbral de aviso (lo usan la tabla de huecos y el panel)
+                      # «Le llega bien» (Oscar, 1 dic): 6 o más de sus últimos 7 días en su meta; hoy bajo, no.
+                      "le_llega_bien": hoy_n >= objetivo and le_llega_bien(recibidas_dias, objetivo)})
     orden = {"pendiente": 0, "sin_datos": 1, "cubierto": 2}
     filas.sort(key=lambda f: (orden[f["estado"]], f["hoy"], f["cliente"]))
 

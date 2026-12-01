@@ -240,6 +240,18 @@ título al cargo · *Comunidad* = el cliente que es el grupo de WhatsApp.
 - **Una sola regla de «bajo su meta»** en todo el panel (Resumen, detalle del cliente, «Buscar ahora»): recibió hoy
   menos que su meta. Los avisos y prioridades del operador siguen con min(meta, 10) (P-11.3b), que el Historial muestra
   como «Hoy / su meta (máx. 10)».
+- **«Le llega bien»** (Oscar, 1 dic): marca verde, con texto visible, para el perfil que en sus últimos 7 días con
+  búsqueda (de la ventana de 14 de la cobertura) llegó a su meta del día 6 o más veces, con al menos 3 días medidos
+  (`panel/cobertura.py`: `le_llega_bien`, `DIAS_LLEGA_BIEN`, `ACIERTOS_LLEGA_BIEN`; `/api/resumen-clientes` la trae por
+  perfil). Si hoy va bajo su meta, manda «bajo su meta» y no se muestra. Se ve en el detalle del cliente (por perfil) y,
+  en las tarjetas de cliente del Resumen y de Clientes, cuando se cumple en todos sus perfiles activos.
+- **Tarjeta «Vacantes» del Resumen** (Oscar, 1 dic): la cifra grande es lo que **llegó hoy** a los clientes de la meta
+  del día («108 / 140»: «Llegaron hoy a tus clientes (meta del día: 140)»), la misma cifra que la dona de «Metas del
+  día» y la suma de las tarjetas de cliente. Lo que llegó es lo asignado hoy a cada cliente **activo**, Comunidad incluida
+  (por cliente, de `/api/resumen-clientes`); la meta es la suma de las metas de esos mismos clientes activos (lo de
+  Comunidad que cabe incluido). Un cliente archivado después de la búsqueda sale de las dos cifras.
+  Lo que la búsqueda eligió por cargo va en una línea chica («La búsqueda eligió 140 por cargo»). Antes la cifra grande
+  era lo elegido («140 / 140») aunque a las personas les hubieran llegado 108.
 - **Comunidad** (grupo de WhatsApp): recibe **después** de los clientes reales, primero lo que no llegó a ningún
   cliente real, **hasta su meta del día** (también sumando las pasadas); puede recibir vacantes que también llegaron a
   clientes (v21, v43). El lote del día no pasa de lo pedido: si los cargos no llenan su cupo, lo que sobra se completa
