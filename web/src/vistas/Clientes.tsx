@@ -9,6 +9,7 @@ import {
   Pencil,
   Plus,
   Search,
+  Trash2,
   Upload,
   Users,
 } from "lucide-react";
@@ -35,7 +36,7 @@ import { BorrarClienteDialog, type Archivo } from "./DialogosArchivo";
 
 export function Clientes({
   draft,
-  cambiar,
+  aplicar,
   estado,
   dirty,
   sesion,
@@ -47,7 +48,7 @@ export function Clientes({
   setImportando,
   aBorrar,
   setABorrar,
-  recibirEstado,
+  dejarEnUso,
   notify,
   setEditCliente,
   setSelectedClient,
@@ -56,7 +57,8 @@ export function Clientes({
   go,
 }: {
   draft: Configuracion;
-  cambiar: (v: Configuracion) => void;
+  // P-21.41 (R14): reactivar se aplica al momento (guarda y deja en uso).
+  aplicar: (v: Configuracion, exito: string) => Promise<unknown>;
   estado: EstadoConfig | null;
   dirty: boolean;
   sesion: Sesion;
@@ -68,7 +70,7 @@ export function Clientes({
   setImportando: (v: boolean) => void;
   aBorrar: Cliente | null;
   setABorrar: (c: Cliente | null) => void;
-  recibirEstado: (e: EstadoConfig) => void;
+  dejarEnUso: (e: EstadoConfig, exito: string) => void;
   notify: Notificar;
   setEditCliente: (c: Cliente | null) => void;
   setSelectedClient: (id: string) => void;
@@ -111,7 +113,7 @@ export function Clientes({
           revision={estado?.revision ?? 0}
           dirty={dirty}
           notify={notify}
-          onListo={recibirEstado}
+          onListo={dejarEnUso}
           onClose={() => setImportando(false)}
         />
       )}
@@ -121,7 +123,7 @@ export function Clientes({
           revision={estado?.revision ?? 0}
           dirty={dirty}
           notify={notify}
-          onListo={recibirEstado}
+          onListo={dejarEnUso}
           onClose={() => setABorrar(null)}
         />
       )}
@@ -152,6 +154,7 @@ export function Clientes({
                 });
                 setModal("archivo");
               }}
+              onDelete={() => setABorrar(c)}
             />
           ))}
       </div>
@@ -185,18 +188,22 @@ export function Clientes({
                 <button
                   className="text-button"
                   onClick={() =>
-                    cambiar({
-                      ...draft,
-                      clientes: draft.clientes.map((x) =>
-                        x.id === c.id ? { ...x, activo: true } : x,
-                      ),
-                    })
+                    aplicar(
+                      {
+                        ...draft,
+                        clientes: draft.clientes.map((x) =>
+                          x.id === c.id ? { ...x, activo: true } : x,
+                        ),
+                      },
+                      `«${c.nombre}» reactivado. Cambios aplicados: la próxima búsqueda lo usa.`,
+                    )
                   }
                 >
                   Reactivar
                 </button>
                 <button
                   className="text-button peligro"
+                  aria-label={"Eliminar definitivamente " + c.nombre}
                   onClick={() => setABorrar(c)}
                 >
                   Eliminar definitivamente
@@ -217,6 +224,7 @@ function ClientCard({
   onEdit,
   onResults,
   onArchive,
+  onDelete,
 }: {
   c: Cliente;
   index?: number;
@@ -226,6 +234,7 @@ function ClientCard({
   onEdit: () => void;
   onResults: () => void;
   onArchive?: () => void;
+  onDelete?: () => void;
 }) {
   // Sección 7a (13 nov): más baja, sin foto ni «Activo»; editar y vacantes a la vista.
   const p = perfiles[0],
@@ -240,7 +249,7 @@ function ClientCard({
             {c.nombre}
             {c.comunidad && <DistintivoComunidad />}
           </h3>
-          <span>
+          <span className="client-cargo">
             {cargo?.nombre || "Sin perfil"}
             {perfiles.length > 1 ? " + " + (perfiles.length - 1) : ""}
           </span>
@@ -316,6 +325,17 @@ function ClientCard({
             onClick={onArchive}
           >
             <Archive size={15} />
+          </button>
+        )}
+        {/* P-21.41 (R13): eliminar definitivamente sin pasar por archivar; pide confirmar en una ventana. */}
+        {onDelete && (
+          <button
+            className="icon peligro"
+            aria-label={"Eliminar definitivamente " + c.nombre}
+            title="Eliminar definitivamente"
+            onClick={onDelete}
+          >
+            <Trash2 size={15} />
           </button>
         )}
         {!(cargo?.activo && perfiles.some((p) => (p.meta_diaria ?? 1) > 0)) && (

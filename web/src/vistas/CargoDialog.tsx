@@ -110,12 +110,29 @@ export function CargoDialog({
   }
   // Sesión de prueba (17 nov): los nombres principales entran solos; los afines quedan como fichas para añadir con un
   // clic. Lo que ya tiene el cargo (y `principales`, que entran solos) no se ofrece otra vez como ficha.
+  // P-21.41 (R10): «lo que ya tiene» incluye también los cercanos y los excluidos, y se compara sin mayúsculas, tildes
+  // ni guiones; antes un nombre que ya estaba en «cercanos» (o escrito con otra tilde) se volvía a sugerir.
   function mostrar(r: Sugerencias, principales: string[]) {
-    const ya = new Set(
-      [...c.terminos_exactos, ...c.terminos_similares, ...principales].map(
-        (x) => x.toLowerCase(),
-      ),
+    const clave = (x: string) =>
+      x
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .toLowerCase()
+        .replace(/[-_/]+/g, " ")
+        .split(/\s+/)
+        .filter(Boolean)
+        .join(" ");
+    const tiene = new Set(
+      [
+        c.nombre,
+        ...c.terminos_exactos,
+        ...c.terminos_similares,
+        ...(c.terminos_cercanos || []),
+        ...c.terminos_excluidos,
+        ...principales,
+      ].map(clave),
     );
+    const ya = { has: (x: string) => tiene.has(clave(x)) };
     // El servidor ya quitó de `hermanos_es` lo excluido y lo que el cargo tiene, y de `terminos_es` lo que se usa solo.
     const hermanos = r.hermanos_es || [];
     setSolos(hermanos);

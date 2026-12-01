@@ -10,12 +10,9 @@ import {
   perfilNuevo,
   uid,
 } from "../perfiles";
-import { useVistaPrevia } from "../vistaPrevia";
 import { CargoDialog } from "./CargoDialog";
 import { separarTelefono, unirTelefono } from "../telefonos";
 import { PaisTelefono } from "./PaisTelefono";
-import { PreviewPerfil } from "./PreviewPerfil";
-import { EnVivo } from "./EnVivo";
 import { FiltrosPerfil } from "./FiltrosPerfil";
 import {
   type BorradorCliente,
@@ -121,7 +118,6 @@ export function ClienteDialog({
     ],
     perfiles: [...config.perfiles.filter((p) => p.cliente_id !== c.id), ...ps],
   };
-  const previa = useVistaPrevia(borrador);
   const metasBorrador = conMetas(borrador);
   return (
     <>
@@ -559,18 +555,8 @@ export function ClienteDialog({
                 )}
               </div>
               <FiltrosPerfil p={p} i={i} patch={patch} />
-              <PreviewPerfil
-                info={previa.datos?.perfiles?.[p.id]}
-                estado={previa.estado}
-                motivo={previa.motivo}
-                pendiente={previa.datos?.incompletos?.[p.id]}
-                onAjustar={(cambio) => patch(p.id, cambio)}
-              />
-              <EnVivo
-                config={borrador}
-                perfilId={p.id}
-                onAjustar={(cambio) => patch(p.id, cambio)}
-              />
+              {/* P-21.41 (R15): sin el bloque de «vacantes que cumplieron este perfil» ni «Buscar en internet
+                  ahora» (Oscar: no aportaba). La meta y Buscar ahora siguen en el Resumen. */}
             </section>
           ))}
           {ps.length ? (

@@ -82,6 +82,7 @@ function App() {
     aplicar,
     anadirTermino,
     recibir,
+    dejarEnUso,
     guardarCargo,
     guardarCliente,
   } = useConfiguracion(notify);
@@ -102,11 +103,12 @@ function App() {
   const [detalle, setDetalle] = useState("");
   const [importando, setImportando] = useState(false);
   const [aBorrar, setABorrar] = useState<Cliente | null>(null);
-  function recibirEstado(e: EstadoConfig) {
-    recibir(e);
+  // P-21.41 (R14): importar o eliminar un cliente lo guarda el servidor; aquí se deja en uso al momento.
+  function recibirEstado(e: EstadoConfig, exito: string) {
     setImportando(false);
     setABorrar(null);
     setSelectedClient(e.borrador.clientes.find((x) => x.activo)?.id || "");
+    dejarEnUso(e, exito);
   }
   const [borradoresHoy, setBorradoresHoy] = useState<Borrador[] | null>(null);
   const previaCargos = useVistaPrevia(
@@ -358,7 +360,7 @@ function App() {
           {tab === "Clientes" && (
             <Clientes
               draft={draft}
-              cambiar={cambiar}
+              aplicar={aplicar}
               estado={estado}
               dirty={dirty}
               sesion={sesion}
@@ -370,7 +372,7 @@ function App() {
               setImportando={setImportando}
               aBorrar={aBorrar}
               setABorrar={setABorrar}
-              recibirEstado={recibirEstado}
+              dejarEnUso={recibirEstado}
               notify={notify}
               setEditCliente={setEditCliente}
               setSelectedClient={setSelectedClient}
@@ -382,7 +384,7 @@ function App() {
           {tab === "Cargos y metas" && (
             <CargosYMetas
               draft={draft}
-              cambiar={cambiar}
+              aplicar={aplicar}
               metas={metas}
               excede={excede}
               cargos={cargos}
@@ -488,8 +490,7 @@ function App() {
           borrarCargo={borrarCargo}
           setBorrarCargo={setBorrarCargo}
           draft={draft}
-          cambiar={cambiar}
-          notify={notify}
+          aplicar={aplicar}
         />
       )}
       {modal === "archivo" && archive && (
@@ -498,8 +499,7 @@ function App() {
           clientCount={clientCount}
           setModal={setModal}
           draft={draft}
-          cambiar={cambiar}
-          notify={notify}
+          aplicar={aplicar}
         />
       )}
       {modal === "whatsapp" && (

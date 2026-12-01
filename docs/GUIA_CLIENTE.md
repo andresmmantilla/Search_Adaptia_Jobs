@@ -12,9 +12,8 @@ cupo lleno (el sistema prepara hasta 600 vacantes al día entre todos; solo si l
 pide bajarlas). **Cada persona recibe su meta al día, no más**, aunque la búsqueda corra varias veces: lo que sobra
 queda para mañana. El cupo de cada cargo es la suma de las metas de sus perfiles. Un cliente marcado «Comunidad»
 (grupo de WhatsApp) recibe después de los clientes reales, hasta su meta. Los filtros pertenecen a cada perfil y pueden producir cantidades diferentes por cliente.
-Mientras se edita un perfil, el panel estima (la cifra se actualiza sola en uno o dos segundos) cuántas vacantes ya
-guardadas y aún no entregadas lo cumplirían hoy y qué ajuste de ubicación o idioma añadiría más; «Buscar en internet
-ahora» lo comprueba en LinkedIn público y Get on Board. En «Cargos y metas» cada cargo indica si alcanza para su meta. En cada perfil se puede elegir el margen de años (±3 o ±4;
+(1 dic, P-21.41) La edición de un perfil ya no muestra la estimación de vacantes ni «Buscar en internet ahora». En
+«Cargos y metas», si un cargo tiene algo que mejorar, su tarjeta muestra un triángulo ámbar. En cada perfil se puede elegir el margen de años (±3 o ±4;
 con 5 años o más no llegan vacantes junior ni de prácticas, y con 2 o menos no se filtra la experiencia), añadir
 «Prioridades» (sectores y palabras preferidas que solo ordenan) y reglas en «Este perfil NO acepta…» (salario menor
 en cualquier moneda, con un margen del 10 %; palabras o tipo de contrato). **Desde el 16 nov solo la ubicación y el
@@ -70,7 +69,11 @@ paréntesis, por ejemplo «(ID 1234)»: es el mismo en el panel, en «Por confir
 que tú y el cliente puedan nombrarla.
 
 **Aplicar cambios (26 nov, contrato v49; antes «Confirmar y aplicar», v43).** Es el único botón: «Guardar borrador»
-se retiró y el botón de los formularios de cliente y de cargo aplica de verdad. En el detalle de cada cliente hay un
+se retiró y el botón de los formularios de cliente y de cargo aplica de verdad. **Desde el 1 dic (P-21.41)** todo lo
+demás también se aplica solo al hacerlo: archivar, reactivar o eliminar un cliente o un cargo, arrastrar un cargo a
+«Archivados» e importar clientes. Ya no hay que pulsar «Aplicar cambios» arriba. Ese botón solo aparece si algo no se
+pudo dejar en uso; el motivo se lee debajo. Si otra persona cambió la configuración al mismo tiempo, el cambio no se
+guarda y el aviso trae «Recargar». En el detalle de cada cliente hay un
 «Buscar ahora» solo para sus perfiles.
 
 **Cómo rige (18 nov, contrato v43).** Un solo botón: la configuración vale desde la próxima búsqueda, aunque
@@ -97,18 +100,17 @@ grande («Cambridge», «Richmond») no se adivinan. Para un apodo que falte (co
 **Cobertura por persona (17 nov, contrato v37).** En Historial verás, para cada persona, si hoy llegó a 5, en
 cuántos de sus últimos días lo logró, cuántas vacantes tiene listas y por qué le faltan. «Aún sin datos» quiere decir
 que todavía hay pocas búsquedas con ese perfil. Quien queda corto tiene turno primero en la búsqueda siguiente. Si un
-cargo dice «Solo busca …», ábrelo y pulsa «Buscar denominaciones afines» para sumar nombres en inglés y parecidos.
+cargo tiene el triángulo ámbar en «Cargos y metas», tócalo: dice qué hacer para que le lleguen más vacantes (por
+ejemplo, «Buscar denominaciones afines» si solo se busca con su propio nombre).
 
 **Panel (17 nov).** El Resumen muestra arriba las metas del día (dona), vacantes, «por confirmar» y mensajes, después
-Actividad y al final a todos los clientes a lo ancho; toca un cliente para ver su detalle. En Cargos y metas cada cargo
-dice para cuántos días alcanza lo guardado, y los archivados se reactivan desde sus fichas. En Clientes, toca cualquier
+Actividad y al final a todos los clientes a lo ancho; toca un cliente para ver su detalle. En Cargos y metas los archivados se reactivan desde sus fichas. En Clientes, toca cualquier
 parte de la tarjeta para editarla. Al crear un cliente o añadirle un perfil, el cargo no viene elegido: elígelo tú. Si pulsas «Cancelar» con cambios, el panel pregunta antes de descartarlos (cerrar con la X o con Escape los guarda para recuperarlos). Los mensajes se ven de dos en dos. Si deshaces un cambio, el panel ya no pide guardar.
 
 **Formulario del cliente (16 nov, contrato v35).** El WhatsApp se llena en una fila: elige el país en la lista y
 escribe solo el número. En «Otras zonas horarias en las que puede trabajar» añade las zonas que acepta (por ejemplo
 «UTC−5 · Bogotá, Lima, Nueva York»). En «Este perfil NO acepta…», «Otra…» deja escribir cualquier cosa que no esté en
-las opciones; como las demás, no descarta: esas vacantes llegan después, con una etiqueta. La cifra azul dice cuántas
-vacantes cumplieron el perfil en los últimos 30 días y cuántas son al día.
+las opciones; como las demás, no descarta: esas vacantes llegan después, con una etiqueta.
 
 **«Por confirmar» rápido (16 nov, contrato v34).** Cada noche se guarda un resumen corto de cada vacante pendiente y
 la pantalla solo lee eso, así que cambiar de página es inmediato. Cada vacante muestra ubicación, modalidad, salario,
@@ -124,8 +126,11 @@ la pantalla, con «Volver a la lista». En Vacantes, «Oportunidades para» y el
 confirmar» muestra todas las pendientes por páginas de 25, con el total real, el filtro «Para» por cliente y la marca
 «Más útil hoy» en las 10 que más ayudan; después de decidir pasa sola a la siguiente.
 
-**Cargos y metas (16 nov).** Los cargos activos van en tres columnas, ordenados de mayor a menor meta; cada uno
-muestra «Meta del día», «Llegaron hoy» y «Para mañana» (vacantes guardadas sin entregar). La cuarta columna es
+**Cargos y metas (16 nov; 1 dic, P-21.41).** «Añadir cargo» es el botón principal. Los cargos activos van en tres
+columnas, ordenados de mayor a menor meta. Cada tarjeta muestra el cargo, cuántos clientes lo tienen, «Editar»,
+«Archivar» y sus tres cifras: «Meta del día», «Llegaron hoy» y «Para mañana» (vacantes guardadas sin entregar). Si hay
+una recomendación real, aparece un triángulo ámbar. Tócalo para leerla: faltan vacantes para mañana, el cargo solo se
+busca con su nombre o ningún cliente lo tiene. La cuarta columna es
 «Archivados»: se archiva arrastrando un cargo ahí o con su botón, y desde ahí se reactiva. Un cargo archivado también
 aparece al editar un perfil y se reactiva solo al guardarlo. Arriba de los cargos se lee «Lo pedido hoy» (la suma de
 las metas; ya no hay un número que escribir). Arriba, junto a los botones, se lee si la configuración está «Lista: se usa
@@ -138,10 +143,12 @@ pulsar «Importar». Quien ya está en el panel (mismo nombre, o el de la column
 el nombre) se actualiza: conserva lo que ya recibió y no se le repiten vacantes. Si el cargo ya existe, `nombres_del_cargo` y
 `funciones_del_cargo` le **añaden** nombres y funciones, sin quitar ninguno. Se elige qué hacer con los clientes que no están en el archivo: mantenerlos, archivarlos o borrarlos del todo
 (escribiendo BORRAR). Los clientes importados quedan igual que si se hubieran creado a mano: se editan, se archivan y
-reciben vacantes desde la búsqueda siguiente a «Confirmar y aplicar» (18 nov, contrato v43): la próxima búsqueda
-(la manual, la de las 8:30 o la de cada hora) ya los usa, y lo que ya se entregó hoy no cambia. El cliente marcado «Comunidad» lleva una etiqueta discreta junto a su nombre. Un cliente archivado también se puede
-«Eliminar definitivamente». Borrar quita al cliente, sus perfiles, su WhatsApp y sus mensajes preparados; las
-vacantes que ya recibió y las versiones ya programadas se conservan en el historial.
+quedan en uso al importarlos (1 dic, P-21.41): la próxima búsqueda (la manual, la de las 8:30 o la de cada hora) ya los
+usa, y lo que ya se entregó hoy no cambia. El cliente marcado «Comunidad» lleva una etiqueta discreta junto a su
+nombre. **Eliminar un cliente (1 dic, P-21.41):** el ícono de papelera de su tarjeta (o «Eliminar definitivamente» en
+los archivados) abre una confirmación de un clic, sin archivarlo antes ni escribir BORRAR. Borrar quita al cliente, sus
+perfiles, su WhatsApp y sus mensajes preparados; las vacantes que ya recibió y las versiones ya programadas se
+conservan en el historial.
 
 **Modo oscuro.** El panel sigue el modo claro u oscuro del computador. El botón con el sol o la luna (arriba a la
 derecha, en todas las secciones) lo fija y queda recordado en ese navegador. Si Adaptia integra el panel, puede abrirlo
@@ -296,7 +303,7 @@ Las fuentes y variantes rotan; no se recorren todos los títulos de todos los pa
 - **Para un perfil…:** escribe el nombre de la persona o el cargo y elige entre las sugerencias (como mucho 8; si hay
   más, escribe un poco más). Busca solo para ese perfil, aunque ya haya llegado a su meta (unos 15 a 20 minutos, no es
   instantáneo); ese día no recibe más de su meta y lo nuevo queda guardado para los días siguientes. Útil para buscarle
-  rápido a un posible cliente: créalo, pulsa «Aplicar cambios» y luego búscale.
+  rápido a un posible cliente: créalo con «Añadir cliente» (queda en uso al momento) y luego búscale.
 - En el detalle de cada cliente, cada perfil tiene **«Buscar solo para este perfil»**.
 
 Mientras una búsqueda está en cola o corriendo, el botón dice «En cola/Buscando desde …» y no deja pedir otra.

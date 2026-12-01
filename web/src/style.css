@@ -6057,3 +6057,66 @@ select,
     display: none;
   }
 }
+
+/* P-21.41 (R12): en Clientes, el nombre y el cargo de cada cliente en negrita. */
+.client-card .client-title h3 {
+  font-weight: 800;
+  color: var(--ink);
+}
+.client-card .client-title > .client-cargo {
+  font-weight: 700;
+  color: var(--osc-text-neutro-fuerte, var(--ink));
+}
+
+/* P-21.41 (R10): tarjeta de cargo compacta; la recomendación es un triángulo ámbar que abre un globo flotante (la
+   tarjeta no cambia de tamaño). */
+.role-card {
+  position: relative;
+}
+.recomendacion-cargo {
+  display: inline-flex;
+}
+.icon.aviso-cargo {
+  color: var(--osc-text-ambar-medio, #9a4f06);
+  background: var(--osc-bg-ambar-3, #fdecc8);
+  border-radius: 8px;
+}
+.icon.aviso-cargo:hover,
+.icon.aviso-cargo[aria-expanded="true"] {
+  color: var(--osc-text-ambar-fuerte, #7c4a03);
+  outline: 1px solid var(--osc-line-ambar, #e2b45c);
+}
+.recomendacion-texto {
+  position: absolute;
+  z-index: 40;
+  top: 58px;
+  left: 12px;
+  right: 12px;
+  display: grid;
+  gap: 8px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  border: 1px solid var(--osc-line-ambar, #e2b45c);
+  background: var(--osc-bg-ambar-1, #fffaf0);
+  color: var(--osc-text-ambar-fuerte, #7c4a03);
+  font-size: 13px;
+  line-height: 1.45;
+  box-shadow: 0 8px 20px #0a192f26;
+}
+.recomendacion-item {
+  display: block;
+}
+.recomendacion-item .text-button {
+  display: inline;
+  margin-left: 6px;
+  font-size: 13px;
+}
+
+/* P-21.41 (R11): la imagen que se arrastra es una copia de la tarjeta, de su tamaño, con una sombra corta. */
+.role-card-arrastre {
+  position: fixed;
+  top: -2000px;
+  left: -2000px;
+  pointer-events: none;
+  box-shadow: 0 6px 16px #0a192f33;
+}
