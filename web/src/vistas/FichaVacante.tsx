@@ -5,6 +5,7 @@ import {
   Briefcase,
   Check,
   Clock3,
+  Copy,
   ExternalLink,
   Globe2,
   Languages,
@@ -232,6 +233,53 @@ export function EtiquetaAmpliada({ v }: { v: Vacante }) {
   );
 }
 
+// P-21.40 (R5, Oscar: «buscar la ID en Supabase debe encontrar la vacante exacta»). La «ID 1234» que se ve aquí, en
+// los mensajes de WhatsApp y en el CSV es la columna `numero` de `catalogo_vacantes` (SQL 020: número fijo y único que
+// la base da a cada vacante la primera vez que llega). La llave de la vacante es su `id` de 16 caracteres; también es
+// `vacante_id` en las demás tablas (`ofertas`, asignaciones…). La ficha muestra esa llave para copiarla y buscarla.
+function ClaveVacante({ id, numero }: { id: string; numero?: number | null }) {
+  const [copiada, setCopiada] = useState<boolean | null>(null);
+  return (
+    <p className="ficha-clave">
+      <span>
+        En Supabase (tabla <code>catalogo_vacantes</code>):{" "}
+        {numero ? (
+          <>
+            <code>numero</code> = {numero} · <code>id</code> ={" "}
+          </>
+        ) : (
+          <>
+            <code>id</code> ={" "}
+          </>
+        )}
+        <code className="ficha-clave-id">{id}</code>
+      </span>
+      <button
+        type="button"
+        className="text-button"
+        onClick={async () => {
+          try {
+            await navigator.clipboard.writeText(id);
+            setCopiada(true);
+          } catch {
+            setCopiada(false);
+          }
+        }}
+      >
+        <Copy size={13} aria-hidden="true" />
+        Copiar id
+      </button>
+      <span className="ficha-clave-estado" role="status">
+        {copiada === true
+          ? "Copiado"
+          : copiada === false
+            ? "No se pudo copiar: selecciónalo a mano"
+            : ""}
+      </span>
+    </p>
+  );
+}
+
 export function FichaVacante({
   v,
   volver,
@@ -272,6 +320,7 @@ export function FichaVacante({
           </li>
         }
       />
+      <ClaveVacante key={v.id} id={v.id} numero={v.numero} />
       <div className="vacancy-tags">
         <span>{grados[v.match_grade] || v.match_grade}</span>
         {v.tipo === "post" && (

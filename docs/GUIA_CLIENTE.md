@@ -62,12 +62,20 @@ avisos al operador.
 WhatsApp». Van 2 por empresa como máximo; las demás se mencionan con «Tengo N más…». Si eliges más de 10, el mensaje
 sale en partes de 10: copia y pega una parte, y vuelve por la siguiente.
 
-**Mensaje de otro día y número de cada vacante (22 nov, contrato v48).** En el Resumen, abre un cliente: bajo «Últimos
-7 días» cada día con vacantes tiene «Ver y copiar las de …» (por ejemplo «Ver y copiar las de lun 30»). Te lleva a Vacantes con ese cliente y ese día; también puedes
-elegir cualquier día en el calendario. Pulsa «Copiar WhatsApp»: si son de un día anterior, el panel comprueba en ese
-momento que sus enlaces sigan abiertos (unos segundos) y quita las que cerraron. Cada vacante lleva su número entre
-paréntesis, por ejemplo «(ID 1234)»: es el mismo en el panel, en «Por confirmar» y en la columna «numero» del CSV, para
-que tú y el cliente puedan nombrarla.
+**Mensaje de otro día y número de cada vacante (22 nov, contrato v48; 1 dic, P-21.40).** En el Resumen, abre un
+cliente: en «Últimos 7 días», **pulsa la barra de un día** y se copia de una vez su mensaje de WhatsApp con las vacantes
+de ese día; pégalo en WhatsApp. Si es de un día anterior, el panel comprueba antes que sus enlaces sigan abiertos (unos
+segundos) y quita las que cerraron. Copiar no envía nada ni lo marca como enviado. En Vacantes también puedes elegir
+cualquier día en el calendario y pulsar «Copiar WhatsApp». Cada vacante lleva su número entre paréntesis, por ejemplo
+«(ID 1234)»: es el mismo en el panel, en «Por confirmar» y en la columna «numero» del CSV, para que tú y el cliente
+puedan nombrarla. En Supabase es la columna `numero` de la tabla `catalogo_vacantes`; la ficha de cada vacante muestra
+además su llave (`id`, 16 letras y números) con el botón «Copiar id», que la encuentra en cualquier tabla.
+
+**Resumen y Vacantes (1 dic, P-21.40).** Junto a «Buscar ahora» está también «Mandarme todos a mi WhatsApp» (el mismo
+de Mensajes; «Mi número» se guarda en Mensajes). En Vacantes todo va en una tarjeta: el cliente, cuántas hay para
+enviar, «Copiar WhatsApp», la búsqueda, el calendario y un botón pequeño «Descargar CSV» que abre sus opciones (fecha,
+clientes, toda la base). Ya no hay «Recargar lista»: la lista se vuelve a leer sola mientras alguna vacante está
+«Comprobando el enlace…» y al volver a la pestaña del panel.
 
 **Aplicar cambios (26 nov, contrato v49; antes «Confirmar y aplicar», v43).** Es el único botón: «Guardar borrador»
 se retiró y el botón de los formularios de cliente y de cargo aplica de verdad. En el detalle de cada cliente hay un

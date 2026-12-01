@@ -287,19 +287,15 @@ test("gestión completa: clientes, términos abiertos, cupos, programación y Wh
   expect(cfg.publicada.configuracion.techo_diario).toBe(600); // P-21.37: solo el límite técnico interno
   await ir(page, "Vacantes");
   await expect(page.locator(".item-vacante")).toHaveCount(50);
-  // Contrato v29: a 1366 px, la lista y la ficha de la vacante elegida, lado a lado; «Recargar lista» y las ayudas
-  // explican qué hace cada cosa.
+  // Contrato v29: a 1366 px, la lista y la ficha de la vacante elegida, lado a lado; las ayudas explican qué hace
+  // cada cosa. P-21.40 (R7): sin «Recargar lista» (la lista se vuelve a leer sola).
   await page.setViewportSize({ width: 1366, height: 900 });
   const lista = await page.locator(".dividida-lista").boundingBox();
   const ficha = await page.locator(".dividida-detalle").boundingBox();
   expect(ficha!.x).toBeGreaterThan(lista!.x + lista!.width - 1);
   await expect(
     page.getByRole("button", { name: "Recargar lista", exact: true }),
-  ).toBeVisible();
-  await page
-    .getByRole("button", { name: "Más información: Recargar lista" })
-    .hover();
-  await expect(page.getByText(/No\s+busca vacantes nuevas/)).toBeVisible();
+  ).toHaveCount(0);
   await expect(
     page
       .getByRole("button", {
@@ -589,9 +585,11 @@ test("revisión masiva por CSV y reglas aprendidas sin IA", async ({
   await expect(regla.getByRole("button", { name: "Activar" })).toBeVisible();
   // Descarga de la base desde Vacantes, con el conteo a la vista.
   await ir(page, "Vacantes");
+  // P-21.40 (R7): «Descargar CSV» abre sus opciones; «Descargar» baja el archivo.
   await page
     .getByRole("button", { name: "Descargar CSV", exact: true })
     .click();
+  await page.getByRole("button", { name: "Descargar", exact: true }).click();
   await expect(
     page.getByText(
       /CSV descargado: 1 vacantes \(1 sin confirmar quedaron fuera\)/,
@@ -769,6 +767,9 @@ test("CSV por cliente o de todos, del día o de toda la base", async ({
 }) => {
   await page.goto("/");
   await ir(page, "Vacantes");
+  await page
+    .getByRole("button", { name: "Descargar CSV", exact: true })
+    .click();
   await expect(page.getByLabel("Fecha", { exact: true })).toBeEnabled();
   await page.getByLabel("Toda la base").check();
   await expect(page.getByLabel("Fecha", { exact: true })).toBeDisabled();
@@ -777,7 +778,7 @@ test("CSV por cliente o de todos, del día o de toda la base", async ({
   const nombre = (await cliente.locator("option:checked").textContent()) || "";
   const [descarga] = await Promise.all([
     page.waitForEvent("download"),
-    page.getByRole("button", { name: "Descargar CSV", exact: true }).click(),
+    page.getByRole("button", { name: "Descargar", exact: true }).click(),
   ]);
   expect(descarga.suggestedFilename()).toMatch(
     /^vacantes-base-[a-z0-9-]+\.csv$/,
@@ -1072,8 +1073,11 @@ test("paso 8: una tarjeta por cliente, detalle con 7 días y dos columnas desde 
   const detalle = page.locator("dialog[open]");
   await expect(detalle.getByRole("heading", { name: nombre })).toBeVisible();
   await expect(detalle.getByText("Últimos 7 días")).toBeVisible();
+  // P-21.40 (R4): las barras de los 7 días son los botones que copian el WhatsApp de cada día.
   await expect(
-    detalle.getByRole("img", { name: /^Recibidas por día:/ }),
+    detalle.getByRole("group", {
+      name: "Copiar el mensaje de WhatsApp de un día",
+    }),
   ).toBeVisible();
   await expect(detalle.getByText("Lo que más corta en su cargo")).toBeVisible();
   await expect(
@@ -1229,7 +1233,7 @@ test("paso 9: modo oscuro con botón, recordado, por la dirección o por el sist
 });
 
 // Va al final: reemplaza a los clientes de la demostración.
-test("contrato v48: tomar las vacantes de un día desde el detalle y copiarlas con su ID", async ({
+test("contrato v48 y P-21.40 (R4): la barra de un día copia su WhatsApp con su ID", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1440, height: 1000 });
@@ -1252,28 +1256,41 @@ test("contrato v48: tomar las vacantes de un día desde el detalle y copiarlas c
     .getByRole("button", { name: new RegExp("^" + cliente.nombre + "\\s*:") })
     .click();
   const detalle = page.locator("dialog[open]");
-  const tomar = detalle
-    .getByRole("group", {
-      name: /Ver y copiar para WhatsApp las vacantes de un día/,
-    })
+  // P-21.40 (R4): sin botones «Ver y copiar las de…»; la barra del día copia de una vez su mensaje de WhatsApp.
+  await expect(
+    detalle.getByRole("button", { name: /^Ver y copiar las de/ }),
+  ).toHaveCount(0);
+  const barras = detalle
+    .getByRole("group", { name: "Copiar el mensaje de WhatsApp de un día" })
     .getByRole("button");
-  await expect(tomar.first()).toBeVisible();
-  const nombre = (await tomar.first().getAttribute("aria-label")) || "";
-  expect(nombre).toMatch(/^Ver y copiar para WhatsApp las \d+ vacantes del /);
-  await tomar.first().click();
+  await expect(barras.first()).toBeVisible();
+  const nombre = (await barras.first().textContent()) || "";
+  expect(nombre).toMatch(
+    /^Copiar el mensaje de WhatsApp con las \d+ vacantes del /,
+  );
+  await page.evaluate(() => navigator.clipboard.writeText(""));
+  await barras.first().click();
+  await expect(page.getByText(/^Mensaje del .+ copiado/)).toBeVisible();
+  const copiado = await page.evaluate(() => navigator.clipboard.readText());
+  expect(copiado).toMatch(/\(ID \d+\)\r?\nhttps:\/\//);
+  // Teclado: la barra se enfoca y se usa con teclado.
+  await barras.first().focus();
+  await expect(barras.first()).toBeFocused();
+  // «Ver sus vacantes» sigue llevando a Vacantes; el calendario elige el día.
+  await detalle.getByRole("button", { name: "Ver sus vacantes" }).click();
   await expect(page).toHaveURL(/#vacantes/);
   const dia = page.getByLabel("Día de la búsqueda");
   await expect(dia).toHaveAttribute("type", "date");
-  // El calendario queda en el día del botón (el primero es el más antiguo con vacantes).
   const esperado = resumen.dias.find(
     (d: { clientes: Record<string, number> }) => d.clientes[cliente.id] > 0,
   ).fecha;
+  await dia.fill(esperado);
   await expect(dia).toHaveValue(esperado);
   const copiar = page.getByRole("button", {
     name: "Copiar WhatsApp",
     exact: true,
   });
-  await expect(copiar).toBeFocused();
+  await expect(copiar).toBeEnabled();
   // El número corto también se ve en la lista de vacantes.
   await expect(page.getByText(/^ID \d+$/).first()).toBeVisible();
   await copiar.click();
@@ -2421,4 +2438,168 @@ test("12.5: el arranque pide cada dato una vez y el JS llega comprimido y guarda
   const cabeceras = await respuesta.allHeaders();
   expect(cabeceras["cache-control"]).toContain("immutable");
   expect(cabeceras["content-encoding"]).toBe("gzip");
+});
+
+// ── P-21.40 (1 dic, pedidos de Oscar R1–R8): Resumen, detalle del cliente, Vacantes e IDs ─────────────────────────
+test("P-21.40 (R1, R2, R3): dona legible, «Mandarme todos» junto a «Buscar ahora» y el botón no desaparece", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.goto("/");
+  await page.getByRole("heading", { level: 1, name: "Resumen" }).waitFor();
+  // R1: la dona a la derecha del texto y con letras legibles (antes ~15 px la cifra y ~7 px «de N»).
+  const tarjeta = page.locator(".tarjeta-cupos");
+  const dona = tarjeta.locator(".dona-techo");
+  const texto = tarjeta.locator(".cupos-texto");
+  const [cajaDona, cajaTexto] = [
+    await dona.boundingBox(),
+    await texto.boundingBox(),
+  ];
+  expect(cajaDona!.x).toBeGreaterThan(cajaTexto!.x + cajaTexto!.width - 1);
+  expect(cajaDona!.width).toBeGreaterThanOrEqual(120);
+  const alto = async (sel: string) =>
+    (await tarjeta.locator(sel).boundingBox())!.height;
+  expect(await alto(".dona-cifra")).toBeGreaterThanOrEqual(24);
+  expect(await alto(".dona-sub")).toBeGreaterThanOrEqual(12);
+  // R2: el mismo «Mandarme todos a mi WhatsApp» de Mensajes, junto a «Buscar ahora».
+  const acciones = page.locator(".heading-actions");
+  const buscar = acciones.getByRole("button", { name: /^Buscar ahora$/ });
+  await expect(buscar).toBeVisible();
+  const mandar = acciones.getByRole(/* enlace o botón */ "link", {
+    name: /Mandarme todos a mi WhatsApp/,
+  });
+  const mandarBoton = acciones.getByRole("button", {
+    name: "Mandarme todos a mi WhatsApp",
+  });
+  await expect(mandar.or(mandarBoton)).toBeVisible();
+  if (await mandarBoton.count()) {
+    // Sin «Mi número» o sin mensajes: dice por qué y lleva a Mensajes.
+    await mandarBoton.click({ force: true });
+    await page.getByRole("button", { name: "Ir a Mensajes" }).click();
+    await expect(
+      page.getByRole("heading", { level: 1, name: "Mensajes" }),
+    ).toBeVisible();
+  } else {
+    await expect(mandar).toHaveAttribute("href", /wa\.me|whatsapp/);
+    await ir(page, "Vacantes");
+  }
+  // R3: al volver al Resumen el botón aparece al instante aunque /busqueda tarde (antes se ocultaba hasta que
+  // respondía: «desaparece y vuelve»).
+  await page.route("**/api/busqueda", async (route) => {
+    await new Promise((r) => setTimeout(r, 4000));
+    await route.continue();
+  });
+  await page.getByRole("button", { name: "Volver al resumen" }).click();
+  await expect(
+    page.getByRole("button", { name: /^Buscar ahora$/ }),
+  ).toBeVisible({ timeout: 1500 });
+  await page.unroute("**/api/busqueda");
+  expect(await page.evaluate(revisarContraste)).toEqual([]);
+});
+
+test("P-21.40 (R5, R8): la ficha muestra la llave de Supabase y el detalle del cliente no se desliza de lado", async ({
+  page,
+}) => {
+  for (const ancho of [1440, 390]) {
+    await page.setViewportSize({ width: ancho, height: 900 });
+    await page.goto("/");
+    await page.locator(".cliente-mini").first().click();
+    const detalle = page.locator("dialog[open]");
+    await expect(detalle.locator(".detalle-derecha")).toBeVisible();
+    // Un resumen con un enlace larguísimo sin espacios no ensancha la columna (caso de Oscar).
+    await detalle.locator(".tarjeta-confirmar-resumen").evaluateAll((ps) =>
+      ps.forEach((p) => {
+        p.textContent = "https://ejemplo.com/" + "x".repeat(300);
+      }),
+    );
+    const desborda = await detalle.evaluate((d) =>
+      [
+        d,
+        ...d.querySelectorAll<HTMLElement>(
+          ".detalle-derecha, .detalle-izquierda",
+        ),
+      ]
+        .filter((e) => e.scrollWidth > e.clientWidth + 1)
+        .map((e) => e.className),
+    );
+    expect(desborda, `a ${ancho} px`).toEqual([]);
+    await page.keyboard.press("Escape");
+  }
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.goto("/#vacantes");
+  const clave = page.locator(".ficha-clave");
+  await expect(clave).toContainText("catalogo_vacantes");
+  const id = (await clave.locator(".ficha-clave-id").textContent()) || "";
+  expect(id).toMatch(/^[a-f0-9]{16}$/);
+  // El id de la llave es el de la vacante elegida (el mismo de la dirección #vacantes/<id>).
+  await expect(page).toHaveURL(new RegExp("#vacantes/" + id));
+  await clave.getByRole("button", { name: "Copiar id" }).click();
+  await expect(clave.getByRole("status")).toHaveText("Copiado");
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(id);
+});
+
+test("P-21.40 (R6, R7): Vacantes en una tarjeta a todo lo ancho, CSV en un desplegable y recarga sola", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  let lecturas = 0;
+  let comprobando = true;
+  await page.route(/\/api\/resultados\?/, async (route) => {
+    lecturas += 1;
+    const r = await route.fetch();
+    const datos = await r.json();
+    // La primera vacante sale «comprobando» hasta la segunda lectura (como tras un «Sirve», P-21.34).
+    if (comprobando && datos.vacantes?.length)
+      datos.vacantes[0].estado = "comprobando";
+    await route.fulfill({ response: r, json: datos });
+  });
+  await page.goto("/#vacantes");
+  const panel = page.getByRole("region", { name: "Vacantes del cliente" });
+  await expect(panel).toBeVisible();
+  // R7: a todo lo ancho, con la búsqueda y el calendario dentro.
+  const caja = await panel.boundingBox();
+  const main = await page.locator("main").boundingBox();
+  expect(caja!.width).toBeGreaterThan(main!.width * 0.85);
+  await expect(panel.getByLabel("Buscar vacante")).toBeVisible();
+  await expect(panel.getByLabel("Día de la búsqueda")).toBeVisible();
+  await expect(panel).toContainText(/listas? para enviar por WhatsApp/);
+  // CSV: botón pequeño; abre sus opciones, Escape las cierra y el foco vuelve al botón.
+  const csv = panel.getByRole("button", { name: "Descargar CSV", exact: true });
+  await expect(csv).toHaveAttribute("aria-expanded", "false");
+  await csv.click();
+  await expect(csv).toHaveAttribute("aria-expanded", "true");
+  const opciones = page.getByRole("group", { name: "Opciones del CSV" });
+  await expect(opciones.getByLabel("Fecha", { exact: true })).toBeFocused();
+  await expect(opciones.getByLabel("Toda la base")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(opciones).toBeHidden();
+  await expect(csv).toBeFocused();
+  // Recarga sola: con una «comprobando», vuelve a leer en unos segundos sin botón.
+  const antes = lecturas;
+  comprobando = false;
+  await expect.poll(() => lecturas, { timeout: 15000 }).toBeGreaterThan(antes);
+  // R6: un día anterior lo dice en palabras del operador.
+  await page.route(/\/api\/resultados\?.*fecha=/, async (route) => {
+    const r = await route.fetch();
+    const datos = await r.json();
+    datos.dia_anterior = true;
+    await route.fulfill({ response: r, json: datos });
+  });
+  const dia = panel.getByLabel("Día de la búsqueda");
+  const hoy = await dia.inputValue();
+  const ayer = new Date(hoy + "T12:00:00Z");
+  ayer.setUTCDate(ayer.getUTCDate() - 1);
+  await dia.fill(ayer.toISOString().slice(0, 10));
+  await expect(panel.locator(".results-count")).toContainText(
+    /Al copiar revisamos que sigan abiertas/,
+  );
+  // Móvil: sin desborde horizontal y sin «Recargar lista».
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= window.innerWidth,
+    ),
+  ).toBe(true);
+  await expect(page.getByRole("button", { name: /Recargar/ })).toHaveCount(0);
+  expect(await page.evaluate(revisarContraste)).toEqual([]);
 });

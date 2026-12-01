@@ -1,7 +1,9 @@
 // «Vacantes»: elegir el cliente, copiar su WhatsApp, descargar el CSV y ver la lista del día.
+import { useEffect, useId, useRef, useState } from "react";
 import {
   ArrowDownToLine,
   BriefcaseBusiness,
+  ChevronDown,
   MessageCircle,
   RefreshCw,
   Search,
@@ -13,7 +15,7 @@ import type {
   Sesion,
   Vacante,
 } from "../types";
-import { Ayuda, Empty, fecha, hoyBogota } from "../comunes";
+import { Empty, fecha, hoyBogota } from "../comunes";
 import { ListaVacantes } from "./Vacantes";
 import type { useResultados } from "../resultados";
 import type { useWhatsApp } from "../whatsapp";
@@ -63,23 +65,18 @@ export function SeccionVacantes({
   } = resultados;
   const { cuantasWhats, setCuantasWhats, abriendoWhatsApp, abrirWhatsApp } =
     whatsapp;
-  const {
-    csvFecha,
-    setCsvFecha,
-    csvTodo,
-    setCsvTodo,
-    csvCliente,
-    setCsvCliente,
-    descargandoBase,
-    descargarBase,
-  } = csv;
   return (
     <>
-      {/* Lista grande, PR 3: «Oportunidades para» más angosto y el CSV arriba a la derecha. */}
-      <div className="vacantes-cabecera">
-        <div className="results-control card">
-          <div className="field">
-            <label htmlFor="result-cliente">MOSTRAR OPORTUNIDADES PARA</label>
+      {/* P-21.40 (R7, Oscar): una sola tarjeta a todo lo ancho con el cliente, cuántas hay para copiar, el WhatsApp,
+          el CSV (un botón pequeño que abre sus opciones), la búsqueda y el calendario. Sin «Recargar lista»: la lista
+          se vuelve a leer sola (ver resultados.ts). */}
+      <section
+        className="vacantes-panel card"
+        aria-label="Vacantes del cliente"
+      >
+        <div className="vacantes-fila">
+          <div className="field vacantes-cliente">
+            <label htmlFor="result-cliente">Mostrar oportunidades para</label>
             <select
               id="result-cliente"
               value={selectedClient}
@@ -96,10 +93,14 @@ export function SeccionVacantes({
           </div>
           <div className="results-count">
             <strong>{paraCopiar}</strong>
+            {/* P-21.40 (R6): dicho como lo diría el operador. Un día anterior trae vacantes que pudieron cerrar: al
+                copiarlas se revisa que sigan publicadas y las cerradas no entran en el mensaje. */}
             <span>
               {diaAnterior
-                ? "de ese día (se comprueban al copiar)"
-                : "listas para compartir"}
+                ? `${paraCopiar === 1 ? "vacante" : "vacantes"} del ${fecha(diaResultados)}. Al copiar revisamos que sigan abiertas`
+                : paraCopiar === 1
+                  ? "lista para enviar por WhatsApp"
+                  : "listas para enviar por WhatsApp"}
             </span>
           </div>
           <label className="cuantas-whatsapp">
@@ -133,16 +134,143 @@ export function SeccionVacantes({
                 : "Preparando…"
               : "Copiar WhatsApp"}
           </button>
+          <MenuCsv clientes={clientes} csv={csv} />
         </div>
-        <div className="csv-descarga card">
-          <div className="csv-titulo">
-            <strong>Descargar CSV</strong>
-            <Ayuda etiqueta="Descargar CSV">
-              Usa las columnas del contrato, listas para subir a la plataforma
-              de los candidatos. Una fila por vacante; no incluye las que tienen
-              el país sin confirmar.
-            </Ayuda>
+        <div className="vacantes-fila">
+          <div className="search-input">
+            <Search size={17} />
+            <input
+              placeholder="Buscar por cargo o empresa…"
+              aria-label="Buscar vacante"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+            />
           </div>
+          {/* Contrato v48: cualquier día en un calendario, como en la descarga del CSV. */}
+          <label className="fecha-resultados">
+            <span className="visually-hidden">Día de la búsqueda</span>
+            <input
+              type="date"
+              aria-label="Día de la búsqueda"
+              value={resultDate || diaResultados}
+              max={hoyBogota()}
+              onChange={(e) => setResultDate(e.target.value)}
+            />
+          </label>
+          {resultDate && results && !loadingResults && !results.ejecucion && (
+            <span className="fecha-sin-busqueda" role="status">
+              Ese día no hubo búsqueda.
+            </span>
+          )}
+        </div>
+      </section>
+      {results?.ejecucion && (
+        <div className="results-date">
+          {sesion.demo ? "Captura simulada" : "Captura del"}{" "}
+          {fecha(results.ejecucion.fecha)}
+          <span>·</span>Solo se copian enlaces con comprobación vigente
+        </div>
+      )}
+      {!loadingResults && !errorResultados && shown.length > 0 && (
+        <ListaVacantes vacantes={shown} />
+      )}
+      {loadingResults && (
+        <p role="status" className="helper">
+          Consultando vacantes…
+        </p>
+      )}
+      {/* Auditoría H1: un fallo no se confunde con «no hay vacantes». */}
+      {!loadingResults && errorResultados && (
+        <Empty
+          icon={BriefcaseBusiness}
+          title="No se pudieron cargar las vacantes"
+          texto="El panel no recibió respuesta del servidor. Revisa tu conexión y vuelve a intentarlo; tu configuración no cambió."
+          action={() => cargarResultados()}
+          actionIcon={RefreshCw}
+          label="Reintentar"
+        />
+      )}
+      {!loadingResults && !errorResultados && !shown.length && (
+        <Empty icon={BriefcaseBusiness} {...vacioVacantes(estado, results)} />
+      )}
+    </>
+  );
+}
+
+// P-21.40 (R7): «Descargar CSV» como botón pequeño que abre sus opciones de siempre (fecha, clientes, toda la base).
+// Es un desplegable con campos (no un menú de opciones): el foco entra al primer campo; Escape o un clic fuera lo
+// cierran y Escape devuelve el foco al botón.
+function MenuCsv({
+  clientes,
+  csv,
+}: {
+  clientes: Cliente[];
+  csv: ReturnType<typeof useDescargaCsv>;
+}) {
+  const {
+    csvFecha,
+    setCsvFecha,
+    csvTodo,
+    setCsvTodo,
+    csvCliente,
+    setCsvCliente,
+    descargandoBase,
+    descargarBase,
+  } = csv;
+  const [abierto, setAbierto] = useState(false);
+  const caja = useRef<HTMLDivElement>(null);
+  const boton = useRef<HTMLButtonElement>(null);
+  const idPanel = useId();
+  useEffect(() => {
+    if (!abierto) return;
+    caja.current
+      ?.querySelector<HTMLElement>(
+        ".menu-csv-panel input, .menu-csv-panel select",
+      )
+      ?.focus();
+    const fuera = (e: MouseEvent) => {
+      if (caja.current && !caja.current.contains(e.target as Node))
+        setAbierto(false);
+    };
+    const tecla = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      e.preventDefault();
+      setAbierto(false);
+      boton.current?.focus();
+    };
+    document.addEventListener("mousedown", fuera);
+    document.addEventListener("keydown", tecla);
+    return () => {
+      document.removeEventListener("mousedown", fuera);
+      document.removeEventListener("keydown", tecla);
+    };
+  }, [abierto]);
+  return (
+    <div className="menu-csv" ref={caja}>
+      <button
+        ref={boton}
+        type="button"
+        className="button secondary boton-csv"
+        aria-expanded={abierto}
+        aria-controls={abierto ? idPanel : undefined}
+        onClick={() => setAbierto((v) => !v)}
+      >
+        <ArrowDownToLine size={15} aria-hidden="true" />
+        Descargar CSV
+        <ChevronDown size={14} aria-hidden="true" />
+      </button>
+      {abierto && (
+        <div
+          id={idPanel}
+          className="menu-csv-panel"
+          role="group"
+          aria-label="Opciones del CSV"
+        >
+          <p className="menu-csv-ayuda">
+            Columnas del contrato, listas para subir a la plataforma de los
+            candidatos. Una fila por vacante; no incluye las que tienen el país
+            sin confirmar.
+          </p>
           <div className="field">
             <label htmlFor="csv-fecha">Fecha</label>
             <input
@@ -178,83 +306,17 @@ export function SeccionVacantes({
             Toda la base
           </label>
           <button
-            className="button secondary"
+            type="button"
+            className="button primary"
             onClick={() => descargarBase()}
             disabled={descargandoBase}
           >
-            <ArrowDownToLine size={16} />
-            {descargandoBase ? "Descargando…" : "Descargar CSV"}
+            <ArrowDownToLine size={16} aria-hidden="true" />
+            {descargandoBase ? "Descargando…" : "Descargar"}
           </button>
         </div>
-      </div>
-      <div className="toolbar">
-        <div className="search-input">
-          <Search size={17} />
-          <input
-            placeholder="Buscar por cargo o empresa…"
-            aria-label="Buscar vacante"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-          />
-        </div>
-        <div className="results-tools">
-          {/* Contrato v48: cualquier día en un calendario, como en la descarga del CSV. */}
-          <label className="fecha-resultados">
-            <span className="visually-hidden">Día de la búsqueda</span>
-            <input
-              type="date"
-              aria-label="Día de la búsqueda"
-              value={resultDate || diaResultados}
-              max={hoyBogota()}
-              onChange={(e) => setResultDate(e.target.value)}
-            />
-          </label>
-          {resultDate && results && !loadingResults && !results.ejecucion && (
-            <span className="fecha-sin-busqueda" role="status">
-              Ese día no hubo búsqueda.
-            </span>
-          )}
-          <button className="button secondary" onClick={cargarResultados}>
-            <RefreshCw size={15} />
-            Recargar lista
-          </button>
-          <Ayuda etiqueta="Recargar lista">
-            Vuelve a leer las vacantes de este día desde la base. No busca
-            vacantes nuevas ni vuelve a comprobar los enlaces: eso lo hacen las
-            búsquedas de cada día.
-          </Ayuda>
-        </div>
-      </div>
-      {results?.ejecucion && (
-        <div className="results-date">
-          {sesion.demo ? "Captura simulada" : "Captura del"}{" "}
-          {fecha(results.ejecucion.fecha)}
-          <span>·</span>Solo se copian enlaces con comprobación vigente
-        </div>
       )}
-      {!loadingResults && !errorResultados && shown.length > 0 && (
-        <ListaVacantes vacantes={shown} />
-      )}
-      {loadingResults && (
-        <p role="status" className="helper">
-          Consultando vacantes…
-        </p>
-      )}
-      {/* Auditoría H1: un fallo no se confunde con «no hay vacantes». */}
-      {!loadingResults && errorResultados && (
-        <Empty
-          icon={BriefcaseBusiness}
-          title="No se pudieron cargar las vacantes"
-          texto="El panel no recibió respuesta del servidor. Revisa tu conexión y vuelve a intentarlo; tu configuración no cambió."
-          action={cargarResultados}
-          actionIcon={RefreshCw}
-          label="Reintentar"
-        />
-      )}
-      {!loadingResults && !errorResultados && !shown.length && (
-        <Empty icon={BriefcaseBusiness} {...vacioVacantes(estado, results)} />
-      )}
-    </>
+    </div>
   );
 }
 

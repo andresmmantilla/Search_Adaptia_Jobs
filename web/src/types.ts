@@ -350,7 +350,12 @@ export type PreviaImportacion = {
 };
 
 // El aviso inferior del panel: un texto y si es un error (P-21.35, #166: un tipo único para `notify`).
-export type Notificar = (s: string, error?: boolean) => void;
+// P-21.40: el aviso puede traer un botón (como en main.tsx: «Ir a Mensajes», «Abrir en Vacantes»).
+export type Notificar = (
+  s: string,
+  error?: boolean,
+  accion?: { texto: string; hacer: () => void },
+) => void;
 
 // «Buscar ahora» (P-21.35: salen de vistas/BuscarAhora.tsx para que su menú no importe de ella).
 // Contrato v45: qué hará el botón, decidido por el servidor. v49: «pedido» es el de un cliente cuando hoy ya hay lote.

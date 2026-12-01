@@ -3368,13 +3368,39 @@ button.tarjeta-resumen:hover {
   align-items: end;
   height: 110px;
 }
-.dias-barras > div {
+.dias-barras > .dia-barra {
+  position: relative;
   display: grid;
   grid-template-rows: auto 1fr auto;
   justify-items: center;
   gap: 4px;
   height: 100%;
   min-width: 0;
+}
+/* P-21.40 (R4): la barra de un día es el botón que copia su mensaje de WhatsApp. */
+.dias-barras > button.dia-barra {
+  padding: 2px 0;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: none;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+.dias-barras > button.dia-barra:hover {
+  border-color: var(--line);
+  background: var(--osc-bg-neutro-2, #f4f6f3);
+}
+.dias-barras > button.dia-barra:focus-visible {
+  outline: 3px solid var(--foco);
+  outline-offset: 2px;
+}
+.dias-barras > button.dia-barra[aria-busy="true"] {
+  cursor: progress;
+  opacity: 0.7;
+}
+.dias-barras > button.dia-barra[aria-disabled="true"]:not([aria-busy]) {
+  cursor: not-allowed;
 }
 .dias-barras .barra {
   align-self: end;
@@ -4037,6 +4063,8 @@ select.margen {
 .detalle-derecha {
   max-height: 60vh;
   overflow-y: auto;
+  overflow-x: hidden;
+  min-width: 0;
   padding-right: 4px;
 }
 .detalle-seccion .editar-perfil {
@@ -4168,6 +4196,128 @@ select.margen {
 .vacantes-cabecera .results-control .field {
   flex: 1 1 180px;
 }
+/* P-21.40 (R7, Oscar): Vacantes con una sola tarjeta a todo lo ancho: cliente, cuántas, WhatsApp y CSV arriba; la
+   búsqueda y el calendario debajo. El CSV abre sus opciones en un desplegable. */
+.vacantes-panel {
+  display: grid;
+  gap: 12px;
+  padding: 16px 18px;
+  margin-bottom: 14px;
+}
+.vacantes-fila {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 16px;
+  min-width: 0;
+}
+.vacantes-panel .vacantes-cliente {
+  flex: 1 1 240px;
+  max-width: 420px;
+  margin: 0;
+}
+.vacantes-panel .vacantes-cliente > label {
+  font-size: 12px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.vacantes-panel .vacantes-cliente select {
+  font-size: 13px;
+  font-weight: 600;
+}
+.vacantes-panel .results-count {
+  flex-direction: row;
+  align-items: baseline;
+  gap: 8px;
+  margin-left: auto;
+  max-width: 340px;
+}
+.vacantes-panel .results-count span {
+  line-height: 1.4;
+}
+.vacantes-panel .search-input {
+  flex: 1 1 260px;
+  min-width: 0;
+  min-height: 40px;
+}
+.vacantes-panel .fecha-resultados input {
+  width: auto;
+}
+.menu-csv {
+  position: relative;
+}
+.boton-csv {
+  min-height: 36px;
+  padding: 6px 12px;
+  font-size: 13px;
+}
+.menu-csv-panel {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 30;
+  display: grid;
+  gap: 12px;
+  width: 300px;
+  max-width: calc(100vw - 32px);
+  padding: 14px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  box-shadow: 0 12px 28px -12px rgb(0 0 0 / 35%);
+}
+.menu-csv-panel .field {
+  margin: 0;
+}
+.menu-csv-ayuda {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+@media (max-width: 640px) {
+  .vacantes-panel .vacantes-cliente {
+    flex-basis: 100%;
+    max-width: none;
+  }
+  .vacantes-panel .results-count {
+    margin-left: 0;
+    flex-basis: 100%;
+    max-width: none;
+  }
+  .vacantes-panel .button.whatsapp {
+    flex: 1 1 auto;
+    justify-content: center;
+  }
+  .menu-csv-panel {
+    left: 0;
+    right: auto;
+  }
+}
+
+/* P-21.40 (R5): la llave de la vacante en Supabase, para buscarla exacta (la «ID 1234» es su columna `numero`). */
+.ficha-clave {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  margin: 0;
+  font-size: 12px;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.ficha-clave code {
+  font-family: var(--fuente-titulo);
+  font-size: 12px;
+}
+.ficha-clave-id {
+  color: var(--ink);
+  user-select: all;
+}
+.ficha-clave .text-button {
+  font-size: 12px;
+}
+
 .dividida {
   display: grid;
   grid-template-columns: minmax(260px, 2fr) minmax(0, 3fr);
@@ -4803,12 +4953,6 @@ input[type="date"]::-webkit-calendar-picker-indicator:hover {
 .resumen-b .clientes-lista.en-grilla {
   grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
 }
-.cupos-dona-fila {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  width: 100%;
-}
 .dona-techo {
   width: 96px;
   height: 96px;
@@ -4824,12 +4968,13 @@ input[type="date"]::-webkit-calendar-picker-indicator:hover {
 .dona-techo .dona-cifra {
   fill: var(--ink);
   font-family: var(--fuente-titulo);
-  font-size: 22px;
+  font-size: 26px;
   font-weight: 700;
 }
 .dona-techo .dona-sub {
   fill: var(--muted);
-  font-size: 10px;
+  font-size: 13px;
+  font-weight: 600;
 }
 .resumen-b .cupos-leyenda {
   display: grid;
@@ -5193,10 +5338,33 @@ input[type="date"]::-webkit-calendar-picker-indicator:hover {
   height: 100%;
   padding: 10px 12px;
 }
-/* El cupo ocupa menos alto: dona más pequeña y cargos en dos columnas. */
+/* P-21.40 (R1, Oscar): la tarjeta de metas con los textos a la izquierda y la dona grande a la derecha. Las letras de
+   la dona van en unidades del dibujo (104): a 136 px, la cifra se ve de unos 34 px y «de 140» de unos 17 px. */
+.resumen-arriba > .tarjeta-cupos {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px 18px;
+}
+.resumen-arriba > .tarjeta-cupos > .cupos-cabeza {
+  grid-column: 1 / -1;
+}
+.cupos-texto {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  min-width: 0;
+}
 .resumen-b .dona-techo {
-  width: 72px;
-  height: 72px;
+  width: 136px;
+  height: 136px;
+}
+@media (max-width: 480px) {
+  .resumen-b .dona-techo {
+    width: 112px;
+    height: 112px;
+  }
 }
 .resumen-b .cupos-leyenda {
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -5416,6 +5584,9 @@ input[type="date"]::-webkit-calendar-picker-indicator:hover {
 /* 18 nov: tarjeta de «Por confirmar» en el detalle del cliente (estructura tipo Open Seat, colores del panel). */
 .tarjeta-confirmar {
   display: grid;
+  /* P-21.40 (R8): la columna no crece con una palabra o un enlace largo del resumen; el detalle no se desliza de lado. */
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
   gap: 10px;
   padding: 16px;
   border: 1px solid var(--line);
@@ -5430,6 +5601,19 @@ input[type="date"]::-webkit-calendar-picker-indicator:hover {
   display: flex;
   align-items: flex-start;
   gap: 12px;
+}
+.tarjeta-confirmar-cabeza > div {
+  min-width: 0;
+}
+.tarjeta-confirmar-cabeza h4,
+.tarjeta-confirmar-empresa,
+.tarjeta-confirmar-fichas li,
+.tarjeta-confirmar-resumen,
+.tarjeta-confirmar-pais {
+  overflow-wrap: anywhere;
+}
+.tarjeta-confirmar-fichas li {
+  max-width: 100%;
 }
 .tarjeta-confirmar-cabeza h4 {
   margin: 0;
@@ -5833,18 +6017,6 @@ select,
   vertical-align: middle;
 }
 
-/* Contrato v48: «Tomar vacantes» de un día, en el detalle del cliente. */
-.dias-tomar {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-top: 12px;
-}
-.dias-tomar .button {
-  min-height: 32px;
-  padding: 4px 12px;
-  font-size: 13px;
-}
 .fecha-sin-busqueda {
   font-size: 12px;
   color: var(--muted);
