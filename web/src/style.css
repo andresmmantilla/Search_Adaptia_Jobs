@@ -6249,3 +6249,30 @@ select,
     inset: -7px;
   }
 }
+
+/* «Le llega bien» (Oscar, 1 dic): la marca verde de los perfiles que llegan a su meta 6 o más de sus últimos 7 días.
+   Con los colores de éxito del tema; en la tarjeta de clientes del Resumen (oscura en los dos temas) los del tema
+   oscuro. El texto se ve: no depende solo del color. */
+.le-llega-bien {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--exito-fondo);
+  color: var(--exito-texto);
+  font-size: 12px;
+  font-weight: 650;
+  line-height: 1.4;
+  white-space: nowrap;
+  vertical-align: middle;
+}
+.client-llega-bien {
+  margin-top: 6px;
+}
+.cliente-mini .le-llega-bien {
+  align-self: flex-start;
+  background: #10291c;
+  color: #3cdd7a;
+  box-shadow: 0 0 0 1px #3cdd7a55;
+}

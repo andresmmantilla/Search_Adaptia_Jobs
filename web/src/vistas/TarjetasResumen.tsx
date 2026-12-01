@@ -23,6 +23,7 @@ import {
   hoyBogota,
   origenMensaje,
   DistintivoComunidad,
+  LeLlegaBien,
 } from "../comunes";
 import { bajoSuMeta, conMetas, perfilSinCiudad } from "../perfiles";
 
@@ -52,7 +53,13 @@ export type ResumenCliente = {
   recibidas: number | null;
   porConfirmar: number;
   comunidad: boolean;
-  perfiles: { id: string; cargo: string; meta: number; sinCiudad: boolean }[];
+  perfiles: {
+    id: string;
+    cargo: string;
+    meta: number;
+    sinCiudad: boolean;
+    leLlegaBien: boolean;
+  }[];
 };
 // Paso 8: los datos de cada tarjeta de cliente (meta = suma de las metas de sus perfiles activos, como el servidor).
 export function resumenDeClientes(
@@ -77,6 +84,7 @@ export function resumenDeClientes(
         cargo: cargosActivos.get(p.cargo_id) || "",
         meta: m.metaDe(p),
         sinCiudad: perfilSinCiudad(p),
+        leLlegaBien: !!conteo?.perfiles?.[p.id]?.le_llega_bien,
       }));
       const nombres = [...new Set(perfiles.map((p) => p.cargo))];
       return {
@@ -106,6 +114,12 @@ export function resumenDeClientes(
 }
 // P-21.37 (UX A4): la misma regla en todo el panel: bajo su meta = recibió hoy menos que su meta.
 const bajoMeta = (c: ResumenCliente) => bajoSuMeta(c.recibidas, c.meta);
+// «Le llega bien» (Oscar, 1 dic): la tarjeta del cliente lo muestra si se cumple en todos sus perfiles; si hoy va bajo
+// su meta, manda «bajo su meta» y no se muestra.
+export const llegaBien = (c: ResumenCliente) =>
+  c.perfiles.length > 0 &&
+  c.perfiles.every((p) => p.leLlegaBien) &&
+  !bajoMeta(c);
 // Desde 9 clientes las tarjetas pasan a dos columnas (decisión de Oscar, 14 nov).
 const CLIENTES_EN_GRILLA = 9;
 // P-21.37: la dona muestra cuánto de lo pedido hoy (la suma de las metas) ya recibieron los clientes. Antes era el
@@ -499,12 +513,14 @@ export function TarjetasResumen({
                         <span className="cliente-cifra">{cifra}</span>
                       )}
                       <span className="sr-only">
-                        {`, ${pendiente}${bajoMeta(c) ? ", bajo su meta" : ""}. Ver detalle`}
+                        {`, ${pendiente}${bajoMeta(c) ? ", bajo su meta" : ""}${llegaBien(c) ? ", le llega bien" : ""}. Ver detalle`}
                       </span>
                     </span>
                     <span className="cliente-barra" aria-hidden="true">
                       <span style={{ width: pct + "%" }} />
                     </span>
+                    {/* El nombre accesible ya lo dice en .sr-only (como «bajo su meta»); la marca visible no se repite. */}
+                    {llegaBien(c) && <LeLlegaBien oculto />}
                     {porEnviar > 0 && (
                       <span className="cliente-por-enviar">
                         <span className="sr-only">, </span>

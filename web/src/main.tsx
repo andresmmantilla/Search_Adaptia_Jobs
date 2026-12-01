@@ -393,6 +393,7 @@ function App() {
               setArchive={setArchive}
               setModal={setModal}
               go={go}
+              llegaBien={porCliente?.perfiles}
             />
           )}
           {tab === "Cargos y metas" && (

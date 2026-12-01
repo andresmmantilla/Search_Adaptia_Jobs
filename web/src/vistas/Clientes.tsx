@@ -19,6 +19,7 @@ import type {
   Configuracion,
   EstadoConfig,
   Perfil,
+  ResumenClientes,
   Sesion,
   Notificar,
 } from "../types";
@@ -28,6 +29,7 @@ import {
   modos,
   nombrePais,
   DistintivoComunidad,
+  LeLlegaBien,
 } from "../comunes";
 import { perfilSinCiudad } from "../perfiles";
 
@@ -59,6 +61,7 @@ export function Clientes({
   setArchive,
   setModal,
   go,
+  llegaBien,
 }: {
   draft: Configuracion;
   // P-21.41 (R14): reactivar se aplica al momento (guarda y deja en uso).
@@ -81,6 +84,8 @@ export function Clientes({
   setArchive: (a: Archivo) => void;
   setModal: (m: "cliente" | "archivo") => void;
   go: (t: string) => void;
+  // «Le llega bien» por perfil (de /resumen-clientes; la regla está en el servidor).
+  llegaBien?: ResumenClientes["perfiles"];
 }) {
   return (
     <>
@@ -140,6 +145,7 @@ export function Clientes({
               c={c}
               index={i}
               perfiles={profiles(c.id)}
+              llegaBien={llegaBien}
               cargos={draft.cargos}
               paises={sesion.paises}
               onEdit={() => {
@@ -229,10 +235,12 @@ function ClientCard({
   onResults,
   onArchive,
   onDelete,
+  llegaBien,
 }: {
   c: Cliente;
   index?: number;
   perfiles: Perfil[];
+  llegaBien?: ResumenClientes["perfiles"];
   cargos: Cargo[];
   paises: Sesion["paises"];
   onEdit: () => void;
@@ -245,6 +253,11 @@ function ClientCard({
     cargo = cargos.find((x) => x.id === p?.cargo_id);
   // Contrato v49: perfiles con presencial o híbrido sin ciudad (no les llegan esas vacantes).
   const sinCiudad = perfiles.filter(perfilSinCiudad).length;
+  // «Le llega bien» (Oscar, 1 dic): como en el Resumen, si se cumple en todos sus perfiles activos.
+  const activos = perfiles.filter((x) => x.activo);
+  const leLlegaBien =
+    activos.length > 0 &&
+    activos.every((x) => llegaBien?.[x.id]?.le_llega_bien);
   return (
     <article className="client-card card">
       <div className="client-top">
@@ -257,6 +270,11 @@ function ClientCard({
             {cargo?.nombre || "Sin perfil"}
             {perfiles.length > 1 ? " + " + (perfiles.length - 1) : ""}
           </span>
+          {leLlegaBien && (
+            <div className="client-llega-bien">
+              <LeLlegaBien />
+            </div>
+          )}
         </div>
         {p && (
           <div className="client-lugar">

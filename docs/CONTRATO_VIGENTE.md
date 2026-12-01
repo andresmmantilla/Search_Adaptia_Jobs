@@ -240,6 +240,11 @@ título al cargo · *Comunidad* = el cliente que es el grupo de WhatsApp.
 - **Una sola regla de «bajo su meta»** en todo el panel (Resumen, detalle del cliente, «Buscar ahora»): recibió hoy
   menos que su meta. Los avisos y prioridades del operador siguen con min(meta, 10) (P-11.3b), que el Historial muestra
   como «Hoy / su meta (máx. 10)».
+- **«Le llega bien»** (Oscar, 1 dic): marca verde, con texto visible, para el perfil que en sus últimos 7 días con
+  búsqueda (de la ventana de 14 de la cobertura) llegó a su meta del día 6 o más veces, con al menos 3 días medidos
+  (`panel/cobertura.py`: `le_llega_bien`, `DIAS_LLEGA_BIEN`, `ACIERTOS_LLEGA_BIEN`; `/api/resumen-clientes` la trae por
+  perfil). Si hoy va bajo su meta, manda «bajo su meta» y no se muestra. Se ve en el detalle del cliente (por perfil) y,
+  en las tarjetas de cliente del Resumen y de Clientes, cuando se cumple en todos sus perfiles activos.
 - **Comunidad** (grupo de WhatsApp): recibe **después** de los clientes reales, primero lo que no llegó a ningún
   cliente real, **hasta su meta del día** (también sumando las pasadas); puede recibir vacantes que también llegaron a
   clientes (v21, v43). El lote del día no pasa de lo pedido: si los cargos no llenan su cupo, lo que sobra se completa

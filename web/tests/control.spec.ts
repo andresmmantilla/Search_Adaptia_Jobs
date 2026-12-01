@@ -31,6 +31,56 @@ async function ir(page: Page, seccion: string) {
   ).toBeVisible();
 }
 
+// Va primero: otros recorridos cambian clientes y metas de la demostración.
+test("«Le llega bien»: marca verde en el Resumen, en Clientes y en el detalle del perfil", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const lista = page.getByRole("list", { name: "Clientes y su avance" });
+  // En la demostración, «Cliente de ejemplo 01» llega a su meta todos los días.
+  const sano = lista.getByRole("button", {
+    name: /^Cliente de ejemplo 01\s*:/,
+  });
+  await expect(sano).toHaveAccessibleName(
+    /por confirmar, le llega bien\. Ver detalle$/,
+  );
+  const marca = sano.locator(".le-llega-bien");
+  await expect(marca).toBeVisible();
+  await expect(marca).toHaveText("Le llega bien");
+  await expect(marca).toHaveAttribute(
+    "title",
+    "Llegó a su meta 6 o más de sus últimos 7 días",
+  );
+  // Nunca a la vez que «bajo su meta»: el que va bajo no la lleva.
+  const bajo = lista.getByRole("button", {
+    name: /^Cliente de ejemplo 02\s*:/,
+  });
+  await expect(bajo).toHaveAccessibleName(/bajo su meta/);
+  await expect(bajo.locator(".le-llega-bien")).toHaveCount(0);
+  await expect(lista.locator(".cliente-mini.bajo .le-llega-bien")).toHaveCount(
+    0,
+  );
+  expect(await page.evaluate(revisarContraste)).toEqual([]);
+  // En el detalle, junto a la meta de su perfil.
+  await sano.click();
+  await expect(
+    page.locator(".perfil-fila").getByText("Le llega bien"),
+  ).toBeVisible();
+  await page.keyboard.press("Escape");
+  // En Clientes, en su tarjeta.
+  await ir(page, "Clientes");
+  await expect(
+    page
+      .locator(".client-card", { hasText: "Cliente de ejemplo 01" })
+      .getByText("Le llega bien"),
+  ).toBeVisible();
+  await expect(
+    page
+      .locator(".client-card", { hasText: "Cliente de ejemplo 02" })
+      .getByText("Le llega bien"),
+  ).toHaveCount(0);
+});
+
 test("gestión completa: clientes, términos abiertos, cupos, programación y WhatsApp", async ({
   page,
   request,

@@ -972,7 +972,8 @@ class RepositorioDemo:
         for n, e in enumerate(ejecucion_ids):
             for i, c in enumerate(cfg.clientes):
                 ritmo = self._RITMO_DEMO[i % len(self._RITMO_DEMO)]
-                variacion = 0 if e == actual else ((i * 7 + n * 3) % 5) - 2
+                # «Le llega bien»: el primero llega a su meta todos los días (para ver la marca verde en la demo).
+                variacion = 0 if e == actual or i == 0 else ((i * 7 + n * 3) % 5) - 2
                 salida[(e, str(c.id))] = max(0, min(metas[str(c.id)], round(metas[str(c.id)] * ritmo) + variacion))
         with self.lock:
             for a in self.estado.get("asignaciones_extra", []):
