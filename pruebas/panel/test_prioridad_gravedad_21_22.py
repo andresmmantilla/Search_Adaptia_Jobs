@@ -106,7 +106,7 @@ def test_preparar_pesa_por_gravedad_solo_en_la_pasada_enfocada():
     assert pesos[a["id"]]["vueltas"] == 3 and pesos[b["id"]]["vueltas"] == 2
     # Sin enfoque (la completa del día) la gravedad no cambia turnos, pesos ni vueltas; P-21.26: solo viaja en la
     # persona para repartir la profundidad (páginas y nombres de más).
-    _, _, normal = ejecutor.preparar({"configuracion": c}, hoy(), gravedad=g)
+    _, _, normal = ejecutor.preparar({"configuracion": c}, hoy(), gravedad=g, profundidad=g)
     _, _, sin = ejecutor.preparar({"configuracion": c}, hoy())
     assert all("vueltas" not in p and "prioridad" not in p for p in normal["personas_busqueda"])
     assert [p["peso"] for p in normal["personas_busqueda"]] == [p["peso"] for p in sin["personas_busqueda"]]

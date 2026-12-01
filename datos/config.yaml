@@ -174,10 +174,10 @@ presupuestos:
   linkedin_busquedas: 450      # páginas de resultados por noche (10 avisos cada una)
   linkedin_fichas: 450         # avisos a los que se les lee la descripción completa
   linkedin_relectura: 300      # avisos ya guardados sin descripción que se releen tras la búsqueda
-  computrabajo_busquedas: 60   # páginas de resultados de Computrabajo (17 países; se postula en el mismo portal)
+  computrabajo_busquedas: 60   # páginas de resultados de Computrabajo (17 países; modo heredado: en modo panel lo fija panel/ejecutor.py, P-21.26)
   computrabajo_fichas: 600     # fichas de Computrabajo a las que se les lee la descripción (v49: solo las de un cargo buscado; P-21.26: 300 → 600)
   computrabajo_relectura: 200  # v49: avisos de Computrabajo ya guardados sin descripción que se releen tras la búsqueda
-  elempleo_busquedas: 20       # búsquedas en Elempleo (Colombia; se postula en el mismo portal; PR 1b)
+  elempleo_busquedas: 20       # búsquedas en Elempleo (Colombia; modo heredado: en modo panel lo fija panel/ejecutor.py, P-21.26)
   elempleo_fichas: 200         # fichas de Elempleo que se leen (fecha, salario y modalidad estructurados; P-21.26: 80 → 200)
   infojobs_busquedas: 5        # v50: páginas de búsqueda de InfoJobs (España) por corrida; a la sexta pide captcha y la fuente se detiene
   infojobs_api_busquedas: 40   # v50: con la clave de la API oficial de InfoJobs (docs/ACTIVAR_INFOJOBS_API.md): búsquedas por corrida

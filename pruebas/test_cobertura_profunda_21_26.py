@@ -280,8 +280,8 @@ def test_de_noche_la_gravedad_viaja_en_la_persona_sin_cambiar_el_peso():
     c = configuracion_demo()
     pid = c["perfiles"][0]["id"]
     _, _, sin = ejecutor.preparar({"configuracion": c}, hoy())
-    _, _, con = ejecutor.preparar({"configuracion": c}, hoy(), gravedad={pid: {"gravedad": 1.0, "prioridad": 1.0,
-                                                                              "vueltas": 3}})
+    _, _, con = ejecutor.preparar({"configuracion": c}, hoy(), profundidad={pid: {"gravedad": 1.0, "prioridad": 1.0,
+                                                                                 "vueltas": 3}})
     antes = {p["perfil"]: p for p in sin["personas_busqueda"]}
     despues = {p["perfil"]: p for p in con["personas_busqueda"]}
     assert despues[pid]["gravedad"] == 1.0 and despues[pid]["peso"] == antes[pid]["peso"]

@@ -145,7 +145,7 @@ PESO_POCAS_FUENTES = 2
 PESO_SOLO_ESPANOL = 2
 
 
-def persona_de_busqueda(p, rid, nombres=None, corto=False, gravedad=None):
+def persona_de_busqueda(p, rid, nombres=None, corto=False, gravedad=None, profundidad=None):
     """Contrato v40: {familia, perfil, lugares, peso} de una persona para repartir las búsquedas. Peso = meta del día,
     ×2 si quedó corta (`perfiles_cortos`, P-11.3b: bajo min(meta, 10); la Comunidad, bajo min(meta, 5)) o es nueva y ×2 si ninguno de sus países
     tiene fuentes propias. Sus lugares incluyen
@@ -159,7 +159,9 @@ def persona_de_busqueda(p, rid, nombres=None, corto=False, gravedad=None):
         peso *= PESO_POCAS_FUENTES
     if set(p.idiomas) == {"es"}:
         peso *= PESO_SOLO_ESPANOL
-    extra = {}
+    # P-21.26: `profundidad` (la gravedad del último día, en la Bodega) solo viaja como dato: reparte páginas y nombres de
+    # más (`cobertura.gravedades`) sin cambiar el peso ni las vueltas.
+    extra = {"gravedad": profundidad["gravedad"]} if profundidad else {}
     if gravedad:
         # P-21.22: en la pasada enfocada, el peso de turnos crece con la gravedad (x1,25 en 0; x0,55 con 7 de 10;
         # x0,25 en su umbral) y la persona tiene 1 a 3 vueltas (`gravedad.vueltas`): la más grave va primero y más hondo.
@@ -215,7 +217,7 @@ SEGUNDOS_FALTANTES = {"verificacion": 240, "ubicacion": 150}
 RESERVA_REFUERZO = 60  # contrato v48: segundos de la comprobación que la primera pasada deja al refuerzo y al rescate
 
 
-def preparar(version, fecha, aprendidos=None, cortos=(), enfocar=None, huellas=None, gravedad=None):
+def preparar(version, fecha, aprendidos=None, cortos=(), enfocar=None, huellas=None, gravedad=None, profundidad=None):
     """`cortos` (contrato v37): ids de perfiles que en la última búsqueda quedaron cortos (`perfiles_cortos`; o no
     recibieron nada, como los nuevos). Sus lugares van primero en cada fuente y sus avisos reciben ficha primero.
     `enfocar` (contrato v45/v47, «Buscar ahora» para quien falta): ids de los perfiles que hoy no llegan a su meta. Solo
@@ -225,10 +227,10 @@ def preparar(version, fecha, aprendidos=None, cortos=(), enfocar=None, huellas=N
     pero ninguna fuente lo busca); en los demás, lugares, países y títulos en español salen solo de las enfocadas, y
     quien solo acepta español no tiene turnos con títulos en inglés (`cobertura.de_personas`).
     P-21.22: `gravedad` ({perfil: `gravedad.calcular`}), solo con `enfocar`: reparte turnos y vueltas por gravedad.
-    P-21.26: sin `enfocar` (la Bodega de la noche, `gravedad.calcular_noche`), la gravedad solo viaja en cada persona
-    para repartir la PROFUNDIDAD (páginas y nombres de más, `cobertura.gravedades`); los turnos y pesos no cambian."""
+    P-21.26: `profundidad` ({perfil: `gravedad.calcular_noche`}, la Bodega) solo viaja en cada persona para repartir la
+    PROFUNDIDAD (páginas y nombres de más, `cobertura.gravedades`); los turnos y pesos no cambian."""
     cfg = validar_version(version)
-    noche = (gravedad or {}) if enfocar is None else {}
+    profundidad = profundidad or {}
     gravedad = (gravedad or {}) if enfocar is not None else {}
     # Con `enfocar`, solo ellos van primero y piden 30 días (no los cortos de la última búsqueda que ya cumplen).
     enfocar = None if enfocar is None else {str(x) for x in enfocar}
@@ -259,9 +261,8 @@ def preparar(version, fecha, aprendidos=None, cortos=(), enfocar=None, huellas=N
         rid = "cargo:" + str(c.id)
         for p in perfiles:  # contrato v40: cada persona con sus lugares y su peso
             if enfocar is None or str(p.id) in enfocar:
-                personas.append(persona_de_busqueda(p, rid, nombres, str(p.id) in cortos, gravedad.get(str(p.id))))
-                if str(p.id) in noche:
-                    personas[-1]["gravedad"] = noche[str(p.id)]["gravedad"]
+                personas.append(persona_de_busqueda(p, rid, nombres, str(p.id) in cortos, gravedad.get(str(p.id)),
+                                                    profundidad.get(str(p.id))))
         for p in perfiles:
             if str(p.id) in cortos:
                 primero.setdefault(rid, set()).update(lugares_perfil(p, nombres))
@@ -323,13 +324,11 @@ def preparar(version, fecha, aprendidos=None, cortos=(), enfocar=None, huellas=N
         # Computrabajo todas las combinaciones cada noche (~400 páginas), Elempleo ~90 páginas y Bumeran con 6 nombres
         # (12 en español). Sin alargar la Bodega; las pausas y los cortes por 429/403 de cada fuente no cambian.
         # «Buscar ahora» (`enfocar`, 12 min por fuente) conserva los de antes: allí manda el tiempo.
-        indeed_busquedas=min(72, max(6, len(roles) * 8)) if enfocar is not None else min(1000, max(24, len(roles) * 120)),
+        indeed_busquedas=min(1000, max(24, len(roles) * 120)),
         getonbrd_busquedas=min(30, len(roles) * 4),
-        computrabajo_busquedas=min(90, max(12, len(roles) * 12)) if enfocar is not None else
-        min(400, max(24, len(roles) * 45)),
-        elempleo_busquedas=min(30, max(6, len(roles) * 3)) if enfocar is not None else min(90, max(10, len(roles) * 10)),
-        jobint_busquedas=min(240, max(20, len(roles) * 24)) if enfocar is not None else
-        min(480, max(40, len(roles) * 48)),  # v50: Bumeran y portales hermanos
+        computrabajo_busquedas=min(400, max(24, len(roles) * 45)),
+        elempleo_busquedas=min(90, max(10, len(roles) * 10)),
+        jobint_busquedas=min(480, max(40, len(roles) * 48)),  # v50: Bumeran y portales hermanos
         apify_busquedas=0,  # contrato v11: Apify solo para perfiles bajo el mínimo (rescate dirigido)
         empresas_por_probar=20, remotos_paginas=24)
     if enfocar is not None:
@@ -337,6 +336,11 @@ def preparar(version, fecha, aprendidos=None, cortos=(), enfocar=None, huellas=N
         # lleguen vacantes. Presupuestos de siempre, con tope de tiempo, y una sola ronda de refuerzo.
         motor["faltantes"] = True
         motor["presupuestos"]["minutos_por_fuente"] = MINUTOS_FALTANTES
+        # P-21.26: en 12 min por fuente manda el tiempo: los presupuestos de antes (sin el repaso de Indeed, v50).
+        motor["presupuestos"].update(indeed_busquedas=min(72, max(6, len(roles) * 8)),
+                                     computrabajo_busquedas=min(90, max(12, len(roles) * 12)),
+                                     elempleo_busquedas=min(30, max(6, len(roles) * 3)),
+                                     jobint_busquedas=min(240, max(20, len(roles) * 24)))
         # Contrato v48: el tope incluye el tiempo de ordenar las candidatas (antes se alargaba y tardó 19 min).
         motor.setdefault("verificacion_enlaces", {}).update(segundos_corrida=SEGUNDOS_FALTANTES["verificacion"],
                                                             contar_orden=True, reserva_segundos=RESERVA_REFUERZO)
@@ -346,8 +350,8 @@ def preparar(version, fecha, aprendidos=None, cortos=(), enfocar=None, huellas=N
 
 
 @contextmanager
-def activar(version, fecha, aprendidos=None, cortos=(), enfocar=None, huellas=None, gravedad=None):
-    mapa, cfg, motor = preparar(version, fecha, aprendidos, cortos, enfocar, huellas, gravedad)
+def activar(version, fecha, aprendidos=None, cortos=(), enfocar=None, huellas=None, gravedad=None, profundidad=None):
+    mapa, cfg, motor = preparar(version, fecha, aprendidos, cortos, enfocar, huellas, gravedad, profundidad)
     from buscador import contrato
     cobertura.configurar_primero(motor.get("lugares_primero"))
     cobertura.configurar_personas(motor.get("personas_busqueda"))
@@ -1246,7 +1250,7 @@ def correr(salida, modo="diario", prueba=False, repo=None, enfoque=ENFOQUE_COMPL
         lote_de = (ejecucion.get("resumen") or {}).get("revision_del_lote")
         arma_lote = modo == "incremental" and lote_de is not None and lote_de != version["revision"]
         with activar(version, fecha, aprendidos, perfiles_cortos(repo, version, fecha) | primero, enfocar, huellas,
-                     gravedad=gravedad or profundidad):
+                     gravedad=gravedad, profundidad=profundidad):
             if arma_lote:
                 bodega._config_operativa["completar_lote"] = True
             if hasattr(repo, "decisiones_ubicacion"):
