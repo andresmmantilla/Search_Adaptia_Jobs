@@ -197,3 +197,24 @@ def test_demo_simula_la_revision():
     assert d.lanzar_claude() == {"lanzada": True} and d.estado_claude()["estado"] == "corriendo"
     with pytest.raises(ErrorRepositorio):
         d.lanzar_claude()
+
+
+def test_una_de_confianza_baja_mal_armada_no_anula_las_de_alta():
+    r = RepositorioDemo()
+    _, lote = _alias(r)
+    res = ia.aplicar(r, hoy(), {"lote": lote, "decisiones": [
+        {"id": "rev-demo-0", "decision": "descartar", "confianza": "alta"},
+        {"id": "rev-demo-2", "decision": "sirve", "confianza": "baja"}]})  # sin perfiles, pero no se iba a aplicar
+    assert res["resueltas"] == 1 and res["dejadas"] == 1
+    assert _estados(r)["rev-demo-2"][0] == "pendiente"
+
+
+def test_sirve_de_cargo_aprende_solo_para_los_cargos_elegidos(monkeypatch):
+    r = RepositorioDemo()
+    rev = r.revisiones(vacante_id="rev-demo-funciones")[0]
+    otro = {**rev["perfiles"][0], "perfil_id": "otro", "cargo_id": "cargo-ajeno"}
+    r.actualizar_revision("rev-demo-funciones", {"perfiles": [*rev["perfiles"], otro]})
+    aprendidos = []
+    monkeypatch.setattr(revision, "aprender_titulo", lambda repo, fila: aprendidos.append(fila["perfiles"]))
+    revision.decidir(r, "rev-demo-funciones", "sirve", regenerar=False, perfiles={rev["perfiles"][0]["perfil_id"]})
+    assert [[p["cargo_id"] for p in ps] for ps in aprendidos] == [[rev["perfiles"][0]["cargo_id"]]]

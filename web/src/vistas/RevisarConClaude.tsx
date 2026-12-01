@@ -15,6 +15,7 @@ type Ultima = {
 } | null;
 type Estado = { disponible: boolean; corrida?: Corrida; ultima?: Ultima };
 
+const ESPERA_PEDIDA = 180_000; // como «Buscar ahora»
 const enCurso = (c?: Corrida) =>
   c?.estado === "en_cola" || c?.estado === "corriendo";
 
@@ -36,7 +37,16 @@ export function RevisarConClaude({
 }) {
   const [estado, setEstado] = useState<Estado | null>(null);
   const [pidiendo, setPidiendo] = useState(false);
+  // Cada revisión pedida suma una vuelta: el sondeo vuelve a empezar y avisa al terminar.
+  const [vuelta, setVuelta] = useState(0);
   const antes = useRef(false);
+  // GitHub tarda unos segundos en listar la corrida pedida: hasta verla (o 3 min), cuenta como «en cola».
+  const pedidaEn = useRef(0);
+  const [esperando, setEsperando] = useState(false);
+  const avisos = useRef({ notify, alTerminar });
+  useEffect(() => {
+    avisos.current = { notify, alTerminar };
+  });
 
   useEffect(() => {
     let vivo = true;
@@ -46,13 +56,20 @@ export function RevisarConClaude({
         const e = await api<Estado>("/por-confirmar/claude");
         if (!vivo) return;
         setEstado(e);
-        const corriendo = enCurso(e.corrida);
+        const pedida = pedidaEn.current;
+        const vista =
+          !pedida ||
+          (e.corrida && Date.parse(e.corrida.creada) >= pedida - 60_000);
+        if (vista || Date.now() - pedida > ESPERA_PEDIDA) pedidaEn.current = 0;
+        const enEspera = pedidaEn.current > 0;
+        setEsperando(enEspera);
+        const corriendo = enCurso(e.corrida) || enEspera;
         if (antes.current && !corriendo) {
-          notify(
+          avisos.current.notify(
             textoUltima(e.ultima ?? null) || "Claude terminó la revisión.",
             e.ultima?.estado !== "lista",
           );
-          await alTerminar();
+          await avisos.current.alTerminar();
         }
         antes.current = corriendo;
         if (corriendo) espera = setTimeout(mirar, 8000);
@@ -65,11 +82,10 @@ export function RevisarConClaude({
       vivo = false;
       clearTimeout(espera);
     };
-    // Se vuelve a mirar al pedir una revisión (pidiendo pasa a false).
-  }, [pidiendo]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [vuelta]);
 
   if (!estado?.disponible) return null;
-  const corriendo = enCurso(estado.corrida);
+  const corriendo = enCurso(estado.corrida) || esperando;
   async function revisar() {
     setPidiendo(true);
     try {
@@ -78,6 +94,8 @@ export function RevisarConClaude({
         "Claude empezó a revisar «Por confirmar». Tarda unos minutos; las dudosas quedarán aquí.",
       );
       antes.current = true;
+      pedidaEn.current = Date.now();
+      setVuelta((v) => v + 1);
     } catch (e) {
       notify((e as Error).message, true);
     } finally {

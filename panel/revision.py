@@ -826,8 +826,9 @@ def decidir(repo, vacante_id, decision, codigos=(), aplicar_a_iguales=False, fec
                              "decidida por sugerencia clara" if por == "sugerencia" else "decidida por regla")
     repo.actualizar_revision(vacante_id, {**cambios, "decidida_en": datetime.now(timezone.utc).isoformat()})
     if funciones:
-        if decision == "sirve":
-            aprender_titulo(repo, rev)  # contrato v25: desde mañana este título entra como similar
+        if decision == "sirve":  # P-21.30: con `perfiles`, solo para los cargos de esos perfiles
+            aprender_titulo(repo, rev if perfiles is None else
+                            dict(rev, perfiles=[p for p in rev.get("perfiles") or [] if p.get("perfil_id") in perfiles]))  # contrato v25: desde mañana este título entra como similar
         # «No sirve» no archiva: la vacante puede servir a otro cargo.
     else:
         _al_catalogo(repo, rev, decision, codigos, autor or por)

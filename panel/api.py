@@ -874,7 +874,8 @@ def crear_app(demo=False, repositorio=None, origen=None, operadores=None, accion
         acciones = app.state.acciones
         if not acciones or not hasattr(acciones, "lanzar_claude"):
             return {"disponible": False}
-        anotado = repo.ajuste("por_confirmar_claude", {}) or {}
+        from panel.por_confirmar_ia import CLAVE_ESTADO
+        anotado = repo.ajuste(CLAVE_ESTADO, {}) or {}
         if anotado.get("actualizado") != claude_visto[0]:
             # El flujo decidió en otro proceso: las copias en memoria de la bandeja y los resultados quedan viejas.
             claude_visto[0] = anotado.get("actualizado")

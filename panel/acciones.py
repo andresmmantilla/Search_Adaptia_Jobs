@@ -121,7 +121,7 @@ class AccionesGitHub:
                            "X-GitHub-Api-Version": "2022-11-28"}
         self.repositorio, self.sesion = repositorio, sesion or requests.Session()
         # None = aún no se lanzó nada (no 0.0: el reloj monotónico de una máquina recién encendida vale menos de 180).
-        self._rama, self._copia, self._ultimo = None, None, None
+        self._rama, self._copia, self._ultimo, self._ultimo_claude = None, None, None, None
         self._cerrojo = threading.Lock()
 
     def _pedir(self, metodo, ruta, **kw):
@@ -177,16 +177,30 @@ class AccionesGitHub:
             return {"lanzada": True}
 
 
+    def _pedir_claude(self, metodo, ruta, **kw):
+        """Como `_pedir`, pero un 404/422 habla del flujo de Claude y no de la búsqueda diaria."""
+        try:
+            return self._pedir(metodo, f"/actions/workflows/{FLUJO_CLAUDE}{ruta}", **kw)
+        except ErrorRepositorio as e:
+            if "bodega.yml" in e.mensaje or "la búsqueda" in e.mensaje:
+                raise ErrorRepositorio(f"GitHub no encuentra o no acepta el flujo «Por confirmar con Claude» "
+                                       f"({FLUJO_CLAUDE}) en la rama principal.", e.estado) from None
+            raise
+
     def estado_claude(self):
-        corridas = self._pedir("GET", f"/actions/workflows/{FLUJO_CLAUDE}/runs", params={"per_page": 5}).json()
+        corridas = self._pedir_claude("GET", "/runs", params={"per_page": 5}).json()
         return ultima_de(corridas.get("workflow_runs") or [], self.rama())
 
     def lanzar_claude(self):
         with self._cerrojo:
+            # GitHub tarda unos segundos en listar la corrida pedida: no se pide otra en ese rato.
+            if self._ultimo_claude is not None and time.monotonic() - self._ultimo_claude < ESPERA_ENTRE_LANZAMIENTOS:
+                raise ErrorRepositorio(YA_HAY_CLAUDE, 409)
             ultima = self.estado_claude()
             if ultima and ultima["estado"] in ("en_cola", "corriendo"):
                 raise ErrorRepositorio(YA_HAY_CLAUDE, 409)
-            self._pedir("POST", f"/actions/workflows/{FLUJO_CLAUDE}/dispatches", json={"ref": self.rama()})
+            self._pedir_claude("POST", "/dispatches", json={"ref": self.rama()})
+            self._ultimo_claude = time.monotonic()
             return {"lanzada": True}
 
 
@@ -197,6 +211,7 @@ class AccionesDemo:
 
     def __init__(self):
         self._pedida = None  # (monotonic, created_at)
+        self._claude = None  # P-21.30: la revisión con Claude simulada, igual
 
     def estado(self, fresco=False):
         corridas = []
@@ -216,8 +231,6 @@ class AccionesDemo:
         self._pedida = (time.monotonic(), datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"))
         return {"lanzada": True}
 
-
-    _claude = None  # (monotonic, created_at) de la revisión con Claude simulada
 
     def estado_claude(self):
         if not self._claude:

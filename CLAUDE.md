@@ -19,8 +19,8 @@ Panorama para el operador: `docs/COMO_FUNCIONA_AHORA.md`. `docs/PLAN.md` es dise
   cargos leyendo archivos cortos (`reportes/`), nunca la bodega completa. No inventar sinónimos ni un puntaje de
   contratación. **Única excepción (Oscar, 1 dic, P-21.30):** «Revisar con Claude» en «Por confirmar», con la
   suscripción de Claude del cliente (`por_confirmar_claude.yml`): Claude solo lee las pendientes anónimas y
-  `docs/POR_CONFIRMAR_CLAUDE.md`; Python valida y aplica solo las de confianza alta con las funciones de los botones;
-  lo dudoso queda para el operador.
+  `docs/POR_CONFIRMAR_CLAUDE.md`; Python valida y aplica solo las de confianza alta con las funciones de los botones
+  (cuentan como del operador también para el aprendizaje); lo dudoso queda para el operador.
 - **Nada se envía solo.** WhatsApp solo con `wa.me` y a mano; no hay API de WhatsApp ni automatización de mensajes.
 - **LinkedIn nunca con la sesión ni la cookie de nadie** (`li_at` incluida), ni actores de Apify que la pidan.
 - **No modificar SQL ya registrado** en `supabase/migraciones/`: se añade una migración nueva (y se agrega a

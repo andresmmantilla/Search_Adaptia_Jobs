@@ -166,6 +166,8 @@ def validar(repo, fecha, crudo):
         if d.id not in pendientes:
             ya_no.append(d.id)  # la decidió el operador mientras tanto: no es un error de formato
             continue
+        if d.decision == "dudosa" or d.confianza != "alta":
+            continue  # no se aplica: queda para el operador (y un detalle suyo no anula las demás)
         rev = pendientes[d.id]
         de_cargo = rev.get("motivo") in revision.DUDAS_DE_CARGO
         propios = {alias[p["perfil_id"]] for p in rev.get("perfiles") or [] if p.get("perfil_id") in alias}
@@ -192,11 +194,10 @@ def aplicar(repo, fecha, crudo, comprobar=None):
     sirve → «Sirve» con sus países, solo para los perfiles que dijo Claude · solo_base → «Sirve» sin perfiles (queda en
     la base con sus países) o, si la duda es el cargo, «No sirve» para ese cargo · descartar → «No sirve»."""
     listas, ya_no = validar(repo, fecha, crudo)
-    resultado = {"resueltas": 0, "asignadas": 0, "dejadas": 0, "ya_decididas": len(ya_no), "fallidas": 0}
+    total = len(Respuesta.model_validate(json.loads(crudo) if isinstance(crudo, str) else crudo).decisiones)
+    resultado = {"resueltas": 0, "asignadas": 0, "dejadas": total - len(listas) - len(ya_no),
+                 "ya_decididas": len(ya_no), "fallidas": 0}
     for v in listas:
-        if v["decision"] == "dudosa" or v["confianza"] != "alta":
-            resultado["dejadas"] += 1
-            continue
         if v["decision"] == "sirve":
             decision, codigos, solo = "sirve", v["paises"], v["perfil_ids"]
         elif v["decision"] == "solo_base" and not v["de_cargo"]:
@@ -264,6 +265,9 @@ def main(argv=None):
         anotar(repo, configurado=True, ultima={"estado": "rechazada", "fecha": fecha, "motivo": e.mensaje[:300]})
         print(f"No se aplicó nada: {e.mensaje}", file=sys.stderr)
         return 1
+    except Exception:  # noqa: BLE001 — red o base caídas a mitad: el panel lo cuenta como fallo, no como éxito
+        anotar(repo, configurado=True, ultima={"estado": "fallo", "fecha": fecha})
+        raise
     anotar(repo, configurado=True, ultima={"estado": "lista", "fecha": fecha, **resultado})
     print("Por confirmar con Claude: " + ", ".join(f"{k} {v}" for k, v in resultado.items()) + ".")
     return 0

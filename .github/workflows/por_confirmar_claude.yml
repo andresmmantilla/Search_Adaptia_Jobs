@@ -32,6 +32,8 @@ jobs:
         run: echo "Sin Supabase configurado, nada que revisar."
       - uses: actions/checkout@v5
         if: env.HAY_SUPABASE == 'true'
+        with:
+          persist-credentials: false # Claude lee la carpeta: sin el token de GitHub en .git/config
       - uses: actions/setup-python@v6
         if: env.HAY_SUPABASE == 'true'
         with:
@@ -60,6 +62,7 @@ jobs:
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           github_token: ${{ secrets.GITHUB_TOKEN }} # sin la GitHub App de Claude: no comenta ni sube nada
+          show_full_output: "false" # repo público: los mensajes de Claude no van al registro
           prompt: |
             Lee docs/POR_CONFIRMAR_CLAUDE.md y sigue exactamente sus instrucciones con el archivo
             por_confirmar/pendientes.json. Responde solo con el JSON del esquema.
@@ -70,6 +73,7 @@ jobs:
             --disallowedTools Bash,Edit,Write,NotebookEdit,WebFetch,WebSearch
             --json-schema '{"type":"object","additionalProperties":false,"required":["lote","decisiones"],"properties":{"lote":{"type":"string","minLength":8,"maxLength":8},"decisiones":{"type":"array","maxItems":40,"items":{"type":"object","additionalProperties":false,"required":["id","decision","confianza"],"properties":{"id":{"type":"string","minLength":3,"maxLength":80},"decision":{"type":"string","enum":["sirve","solo_base","descartar","dudosa"]},"confianza":{"type":"string","enum":["alta","media","baja"]},"perfiles":{"type":"array","maxItems":30,"items":{"type":"string"}},"paises":{"type":"array","maxItems":60,"items":{"type":"string"}},"motivo":{"type":"string","maxLength":300}}}}}}'
       - name: Aplicar las de confianza alta
+        id: aplicar # si falla, ya anota él mismo (rechazada o fallo)
         if: env.HAY_SUPABASE == 'true' && env.HAY_TOKEN == 'true'
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
@@ -79,7 +83,7 @@ jobs:
           printf '%s' "$DECISIONES" > por_confirmar/decisiones.json
           python -m panel.por_confirmar_ia --aplicar por_confirmar/decisiones.json
       - name: Anotar el fallo para el panel
-        if: failure() && env.HAY_SUPABASE == 'true' && env.HAY_TOKEN == 'true' && steps.claude.outcome == 'failure'
+        if: failure() && env.HAY_SUPABASE == 'true' && env.HAY_TOKEN == 'true' && steps.aplicar.outcome != 'failure'
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
