@@ -29,6 +29,7 @@ def _vacante(n, ubicacion, texto, remoto=None, **guardado):
 CASOS = {  # nombre: (vacante, decisión esperada)
     # P-21.32 (objetivo mundial): de otro país, pero claras: se conservan (antes, v13 las borraba).
     "presencial_rumania": (lambda: _vacante(1, "Bucarest, Rumania (Presencial)", INGLES, paises=["CO"]), ""),
+    # Guardada con confianza baja y CO: `reetiquetar` la vuelve a leer (Reino Unido, clara) y la conserva.
     "remota_reino_unido": (lambda: _vacante(2, "Londres, Inglaterra, Reino Unido", INGLES, True,
                                              paises=["CO"], confianza_pais="baja"), ""),
     "frances": (lambda: _vacante(3, "Remote - Worldwide", FRANCES, True, idioma="es"), "borrar"),

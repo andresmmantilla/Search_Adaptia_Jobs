@@ -89,13 +89,14 @@ def test_v17_decisiones_de_la_bandeja_mandan_en_la_limpieza():
         {"vacante_id": "b", "estado": "descartada", "motivo": "otro país (operador)", "paises": []},
         {"vacante_id": "c", "estado": "confirmada", "motivo": "confirmada por operador", "paises": ["EC"]},
         {"vacante_id": "d", "estado": "saltada", "motivo": "", "paises": []}])
-    assert decisiones == {"a": "borrar", "b": "borrar", "c": "conservar"}
+    assert decisiones == {"a": "borrar", "c": "conservar"}  # P-21.32: «otro país» ya no borra
     ofertas = [{"id": n, "vacante_id": v, "external_id": f"x{n}", "job_title": "Product Designer",
                 "location": ubic, "work_mode": "remote", "posting_language": "en", "offer_url": f"https://e.com/{n}",
                 "company_name": "E", "scraped_at": "2026-11-10"}
                for n, v, ubic in ((1, "a", "Bogotá, Colombia"), (2, "b", "Remote Remoto"), (3, "c", "Remote Remoto"),
                                   (4, "d", "Remote Remoto"))]
     filas = {f["numero"]: f for f in limpieza.planificar([], ofertas, decisiones)}
-    assert filas[1]["decision"] == filas[2]["decision"] == "borrar" and filas[1]["motivo"] == limpieza.OPERADOR
+    assert filas[1]["decision"] == "borrar" and filas[1]["motivo"] == limpieza.OPERADOR
+    assert filas[2]["decision"] == "revisar"  # «otro país» del operador: se juzga como cualquier otra (aquí, dudosa)
     assert 3 not in filas  # confirmada por el operador: se conserva
     assert filas[4]["decision"] == "revisar"  # saltada: sigue a revisión

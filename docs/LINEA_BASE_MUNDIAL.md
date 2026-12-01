@@ -90,7 +90,7 @@ cambia**: medido sobre la bodega fijada (con los cargos de hoy, «objetivo» = 3
 
 | Motivo de `contrato.entregable` | Vacantes | Por qué está bien |
 |---|---|---|
-| «descartada por el operador» | 5 | el operador dijo «no sirve» u «otro país» en «Por confirmar» |
+| «descartada por el operador» | 5 | el operador las descartó en «Por confirmar» |
 | «elegibilidad regional por confirmar» | 20 | remotas que no dicen desde dónde se postula («Remote», «Remote Remoto», «Distributed», o una restricción de residencia sin país claro): confianza baja → «Por confirmar» (en caso de duda, no entra) |
 
 La regla «objetivo» las cuenta porque la bodega guarda esas remotas dudosas con **todos los países cubiertos** en

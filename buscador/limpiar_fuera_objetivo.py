@@ -3,7 +3,7 @@ la decisión del 27 nov, objetivo mundial, el país ya no es motivo para borrar)
 
 Cada fila de `ofertas` se vuelve a juzgar con las reglas vigentes (`vacante.reetiquetar`, `paises.elegibles`) usando la
 vacante completa del catálogo; si no hay catálogo, con la propia fila (título, ubicación, modalidad, idioma):
-- **borrar**: idioma distinto de español o inglés, o descartada por el operador en «Por confirmar» (v17). Una vacante
+- **borrar**: idioma distinto de español o inglés, o «no sirve» del operador en «Por confirmar» (v17). Una vacante
   de cualquier país (también solo de Brasil o presencial fuera de LATAM y España) ya no se propone para borrar: puede
   servir a un perfil de ese país (P-21.32; antes, v13 la borraba).
 - **revisar**: la ubicación no se puede confirmar. No se borra salvo que el operador lo pida por su número.
@@ -29,7 +29,7 @@ from buscador import paises, vacante
 
 BORRAR, REVISAR = "borrar", "revisar"
 IDIOMAS = {"pt": "portugués", "fr": "francés", "de": "alemán", "it": "italiano"}
-RAZON = "fuera del objetivo (idioma o descartada por el operador)"
+RAZON = "fuera del objetivo (idioma o a pedido del operador)"
 MODOS_OFERTA = {"remote": True, "remoto": True}
 
 
@@ -42,7 +42,7 @@ def decidir(datos=None, descripcion="", oferta=None):
     else:
         titulo = oferta.get("job_title") or ""
         r = paises.elegibles(titulo, oferta.get("location") or "", "", MODOS_OFERTA.get(oferta.get("work_mode")))
-        v = {"paises": r["paises"], "confianza_pais": r["confianza"], "nota_pais": r["nota"], "modalidad": r["modalidad"]}
+        v = {"confianza_pais": r["confianza"]}
         idioma = oferta.get("posting_language") or ""
     if idioma in IDIOMAS:
         return BORRAR, "escrita en " + IDIOMAS[idioma]
@@ -54,7 +54,9 @@ def decidir(datos=None, descripcion="", oferta=None):
 
 
 OPERADOR = "descartada por el operador"
-_DESCARTES = {"otro país (operador)", "no sirve (operador)"}
+# P-21.32: «otro país» ya no borra (la bandeja preguntaba por LATAM/España; con el objetivo mundial puede servir a un
+# perfil de ese país). Solo «no sirve».
+_DESCARTES = {"no sirve (operador)"}
 
 
 def decisiones_operador(filas):
