@@ -198,7 +198,9 @@ LOTES_RECONCILIACION = (("reconciliar_referencias_lote", "", 5000), ("reconcilia
 # 1 dic: justo después de escribir miles de filas del catálogo (7.785 en la Bodega enfocada) el mismo lote que en
 # reposo tarda 1,7 s pasó de 8 s dos veces seguidas (57014). Ante 57014 se repite EL MISMO tramo (mismo `desde`) con la
 # mitad de filas tras una pausa creciente, hasta este mínimo y este número de reintentos en toda la reconciliación.
-# Cualquier tamaño de lote deja el mismo estado final (SQL 021, probado en CI con lotes de 1, 2, 7 y mezclados).
+# Cualquier tamaño de lote deja el mismo estado final (SQL 021, probado en CI con lotes de 1, 2, 7 y mezclados). Tras un
+# corte el tamaño reducido se mantiene a propósito hasta acabar ese tramo: volver a crecer gastaría reintentos si la
+# lentitud dura; con ~3.000 ofertas, de a 125 son ~25 llamadas cortas.
 MINIMO_LOTE = {"reconciliar_referencias_lote": 500, "reconciliar_ofertas_lote": 25}
 REINTENTOS_POR_TIEMPO = 4
 
@@ -225,7 +227,7 @@ def reconciliar_ofertas(sesion=None, pausa=20):
             lotes += 1
             if resultado.get("errores"):  # lo de los lotes anteriores ya quedó confirmado y se informa
                 return dict(resultado, errores=[*cortes, *resultado["errores"]], archivadas=archivadas, lotes=lotes,
-                            **_anotar_reintentos(reintentos, limite))
+                            **_anotar_reintentos(reintentos))
             cortes = []
             archivadas += int(resultado.get("archivadas") or 0)
             siguiente = resultado.get("siguiente")
@@ -233,15 +235,15 @@ def reconciliar_ofertas(sesion=None, pausa=20):
                 break
             if siguiente <= desde:
                 return {"errores": ["Reconciliación no confirmada (el lote no avanzó)"], "archivadas": archivadas,
-                        "lotes": lotes}
+                        "lotes": lotes, **_anotar_reintentos(reintentos)}
             desde = siguiente
     final = {"archivadas": archivadas, "filas_unicas": resultado.get("filas_unicas"),
              "sin_identificar": resultado.get("sin_identificar"), "lotes": lotes}
-    return dict(final, **_anotar_reintentos(reintentos, limite))
+    return dict(final, **_anotar_reintentos(reintentos))
 
 
-def _anotar_reintentos(reintentos, limite):
-    return {"reintento_por_tiempo": True, "reintentos_por_tiempo": reintentos, "lote_final": limite} if reintentos else {}
+def _anotar_reintentos(reintentos):
+    return {"reintento_por_tiempo": True, "reintentos_por_tiempo": reintentos} if reintentos else {}
 
 
 def _por_tiempo(resultado):

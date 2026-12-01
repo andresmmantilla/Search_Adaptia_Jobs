@@ -17,10 +17,7 @@ from buscador import migraciones
 
 def por_lotes(c, limite):
     """Lo que hace buscador.supabase.reconciliar_ofertas por la API: un lote tras otro hasta que no queda cursor."""
-    for funcion, desde in (("reconciliar_referencias_lote", ""), ("reconciliar_ofertas_lote", 0)):
-        while desde is not None:
-            consulta = sql.SQL("select public.{}(%s,%s)").format(sql.Identifier(funcion))
-            desde = c.execute(consulta, (desde, limite)).fetchone()[0].get("siguiente")
+    por_lotes_mezclados(c, (limite,))
 
 
 def por_lotes_mezclados(c, limites):

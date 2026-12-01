@@ -1206,7 +1206,8 @@ puede comprobar (v50). Presupuestos en `datos/config.yaml`.
 - **La reconciliación va por lotes (SQL 021, 27 nov):** la API llama de a 5.000 referencias explícitas y luego de a 500
   ofertas; cada lote es una transacción corta e idempotente. Si Supabase lo corta (57014), se repite el mismo tramo
   con la mitad de filas tras 20/40/60/80 s, hasta 4 reintentos por reconciliación (mínimo 25 ofertas o 500 referencias;
-  1 dic, Bodega 46581120502); si sigue cortándose es AVERÍA. Así ninguna llamada crece con el catálogo ni con las ofertas. Mismas reglas de identidad, rechazos y archivo que 011,
+  1 dic, Bodega 46581120502); si sigue cortándose es AVERÍA. Así ninguna llamada crece con el catálogo ni con las
+  ofertas. Mismas reglas de identidad, rechazos y archivo que 011,
   pero un rechazo en un lote deja confirmados los lotes anteriores (la corrida sigue en AVERÍA y repetir es seguro);
   `reconciliar_ofertas()` sigue existiendo para el instalador y el diagnóstico (todo en una transacción).
 - **Dónde viven los respaldos (27 nov, decisiones de Oscar: opción B y plan gratuito).** Todas las copias cifradas de

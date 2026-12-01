@@ -77,7 +77,7 @@ def test_tras_un_corte_sigue_con_lotes_mas_chicos_sin_saltar_ofertas(monkeypatch
     hechos = ofertas[2:]
     assert all(b["desde"] == a["desde"] + a["limite"] for a, b in zip(hechos, hechos[1:]))
     assert hechos[-1]["desde"] + hechos[-1]["limite"] >= 1200
-    assert not r.get("errores") and r["reintentos_por_tiempo"] == 2 and r["lote_final"] == 125
+    assert not r.get("errores") and r["reintentos_por_tiempo"] == 2
     assert r["archivadas"] == len(hechos) and r["lotes"] == 1 + len(hechos)
 
 
