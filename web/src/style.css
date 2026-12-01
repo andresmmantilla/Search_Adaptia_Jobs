@@ -6280,7 +6280,8 @@ select,
 /* Ajustes de entrega (dic), lo que faltaba del arreglo móvil:
    - el botón de tema (y «Cerrar sesión») se alinea con el título en tableta y teléfono: nunca queda solo en una fila;
    - las listas desplegables y los botones de texto de Historial miden al menos 40 px en el teléfono;
-   - en el teléfono el aviso tras una acción va en el flujo, arriba, y empuja el contenido en vez de taparlo. */
+   - en el teléfono el aviso tras una acción va en el flujo, arriba, y empuja el contenido en vez de taparlo (no se
+     queda pegado al bajar). */
 .heading-tema {
   display: contents;
 }
@@ -6310,12 +6311,11 @@ select,
     display: contents;
   }
 }
+/* Tableta: las acciones van siempre en su propia fila, pegadas al borde derecho. Así no chocan con el tema (que va
+   junto al título) y no hace falta reservarle un hueco a la derecha (antes quedaban 56 px vacíos). */
 @media (min-width: 721px) and (max-width: 980px) {
-  .heading-actions {
-    padding-right: 56px;
-  }
-  .page-heading:has(.cerrar-sesion) .heading-actions {
-    padding-right: 109px;
+  .page-heading > .heading-actions {
+    flex-basis: 100%;
   }
 }
 @media (max-width: 640px) {
@@ -6326,9 +6326,9 @@ select,
   .plegable-boton {
     min-height: 40px;
   }
+  /* En el flujo, arriba, sin quedarse pegado al bajar: nunca tapa texto (se va solo a los 5 s). */
   .toast {
-    position: sticky;
-    top: 0;
+    position: static;
     left: auto;
     bottom: auto;
     transform: none;
