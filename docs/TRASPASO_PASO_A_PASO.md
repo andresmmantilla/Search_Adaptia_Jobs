@@ -305,6 +305,11 @@ fecha.
   tiene tanto saldo, se para sola con el aviso «Apify no tiene más saldo este mes» (no es una avería). Desde el día
   siguiente, la Bodega sigue a esos reclutadores cada día. Se puede repetir una vez al mes si se quiere (ver
   [SI_ALGO_FALLA.md](SI_ALGO_FALLA.md#semilla-de-reclutadores)).
+- [ ] **Antes de despedirse (Andrés, 20 min; Oscar acompaña):** leer con Claude la guía de qué hacer si algo falla,
+  [SI_ALGO_FALLA.md](SI_ALGO_FALLA.md#pedir-ayuda-a-claude): pegársela a Claude con el mensaje que trae esa sección y
+  responder sus 5 preguntas. Queda claro que: (1) si no llega ningún correo de «Atención: Adaptia», no hay nada que
+  hacer; (2) cada aviso trae un enlace a su sección de la guía y una línea que recuerda que se puede leer con Claude;
+  (3) nunca se pegan claves en Claude ni en un aviso.
 - [ ] **Al día siguiente (Andrés, 2 min):** en Actions, la **Bodega nocturna** corrió entre las 6:30 y las 7:00 a. m. y
   hay **Capturas horarias** en verde.
 

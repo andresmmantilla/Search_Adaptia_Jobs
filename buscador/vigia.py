@@ -167,6 +167,9 @@ ANCLAS = {
     "linkedin_ritmo": "linkedin-ritmo",  # P-20.6
 }
 OTRO_AVISO = "otro-aviso"
+# Oscar (1 dic): el aviso recuerda que la guía se puede leer con Claude (sección «pedir-ayuda-a-claude» de la guía).
+AYUDA_CLAUDE = ("Si un aviso no se entiende: abre Claude, pega este aviso y la sección de la guía que enlaza, y "
+                "pídele los pasos uno por uno. Nunca pegues claves ni contraseñas.")
 GENERICO = ("AVISO: el Vigía encontró algo que no sabe describir. Paso: " + SOPORTE
             + f" Qué hacer: {GUIA}#{OTRO_AVISO}")
 
@@ -680,7 +683,7 @@ def cuerpo(texto, arroba="", repo=""):
     lineas = texto.splitlines()
     if repo and _REPO.fullmatch(repo):
         url = f"https://github.com/{repo}/blob/main/{GUIA}"
-        lineas = [f"Qué hacer con cada aviso, en español sencillo: [{GUIA}]({url})."] + [
+        lineas = [f"Qué hacer con cada aviso, en español sencillo: [{GUIA}]({url}).", AYUDA_CLAUDE] + [
             re.sub(re.escape(GUIA) + r"#([a-z0-9-]+)", lambda m: f"[{m.group(0)}]({url}#{m.group(1)})", t)
             for t in lineas]
     return "\n\n".join(lineas + ([f"Para {arroba}."] if arroba else []))
