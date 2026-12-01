@@ -12,7 +12,7 @@ import {
 } from "lucide-react";
 import { api } from "../api";
 import { delSistema, guardarTema, temaElegido, type Tema } from "../tema";
-import type { EstadoConfig, Sesion } from "../types";
+import type { EstadoConfig, Sesion, Notificar } from "../types";
 import { BuscarAhora } from "./BuscarAhora";
 
 export function Cabecera({
@@ -41,7 +41,7 @@ export function Cabecera({
   pendienteDeAplicar: boolean;
   aplicar: () => Promise<unknown>;
   aplicarPendientes: () => Promise<boolean>;
-  notify: (s: string, error?: boolean) => void;
+  notify: Notificar;
   recargarResumen: () => void;
 }) {
   return (

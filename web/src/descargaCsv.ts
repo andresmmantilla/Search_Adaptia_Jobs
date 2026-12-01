@@ -1,6 +1,6 @@
 // Descarga del CSV: general o de un cliente, del día elegido o de toda la base.
 import { useState } from "react";
-import type { Cliente } from "./types";
+import type { Cliente, Notificar } from "./types";
 import { hoyBogota } from "./comunes";
 
 // Nombre de archivo sin tildes ni espacios: el CSV solo queda en el equipo del operador.
@@ -15,10 +15,7 @@ function slug(texto: string) {
   );
 }
 
-export function useDescargaCsv(
-  clientes: Cliente[],
-  notify: (s: string, error?: boolean) => void,
-) {
+export function useDescargaCsv(clientes: Cliente[], notify: Notificar) {
   const [descargandoBase, setDescargandoBase] = useState(false);
   // Reunión del 14 nov: CSV general o de un cliente, del día elegido o de toda la base, con el formato del contrato.
   const [csvFecha, setCsvFecha] = useState(hoyBogota());

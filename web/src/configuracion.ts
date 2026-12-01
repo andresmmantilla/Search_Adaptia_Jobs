@@ -2,7 +2,12 @@
 // aplicar y «Aplicar cambios», que guarda y deja en uso.
 import { useMemo, useState } from "react";
 import { api } from "./api";
-import type { CampoCargo, Configuracion, EstadoConfig } from "./types";
+import type {
+  CampoCargo,
+  Configuracion,
+  EstadoConfig,
+  Notificar,
+} from "./types";
 import { LIMITE_TECNICO, conMetas } from "./perfiles";
 
 const vacio: Configuracion = { clientes: [], cargos: [], perfiles: [] };
@@ -51,7 +56,7 @@ export function conTermino(
   };
 }
 
-export function useConfiguracion(notify: (s: string, error?: boolean) => void) {
+export function useConfiguracion(notify: Notificar) {
   const [estado, setEstado] = useState<EstadoConfig | null>(null),
     [draft, setDraft] = useState<Configuracion>(vacio),
     [marcado, setDirty] = useState(false),

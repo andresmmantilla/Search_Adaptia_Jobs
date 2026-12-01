@@ -1,9 +1,9 @@
 // Los WhatsApp de los clientes.
 import { useState } from "react";
 import { api } from "./api";
-import type { Contacto } from "./types";
+import type { Contacto, Notificar } from "./types";
 
-export function useContactos(notify: (s: string, error?: boolean) => void) {
+export function useContactos(notify: Notificar) {
   // Contrato v30: los WhatsApp se cargan con el panel para que el formulario del cliente abra sin esperar.
   const [contactos, setContactos] = useState<Record<string, Contacto>>({});
   function cargarContactos() {

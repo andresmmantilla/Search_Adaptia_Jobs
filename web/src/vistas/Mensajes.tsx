@@ -10,7 +10,7 @@ import {
 } from "lucide-react";
 import { api } from "../api";
 import { Ayuda, Empty, origenMensaje } from "../comunes";
-import type { Cliente, Borrador } from "../types";
+import type { Cliente, Borrador, Notificar } from "../types";
 
 export const estadosMensaje: Record<Borrador["estado"], string> = {
   pendiente: "Por enviar",
@@ -24,7 +24,7 @@ export function Mensajes({
   notify,
 }: {
   clientes: Cliente[];
-  notify: (s: string, error?: boolean) => void;
+  notify: Notificar;
 }) {
   const [lista, setLista] = useState<Borrador[] | null>(null);
   const [soloPendientes, setSoloPendientes] = useState(true);
@@ -283,7 +283,7 @@ function ParaMi({
   notify,
   cambios,
 }: {
-  notify: (s: string, error?: boolean) => void;
+  notify: Notificar;
   cambios: string; // cambia cuando cambian los mensajes del día
 }) {
   const [numero, setNumero] = useState("");

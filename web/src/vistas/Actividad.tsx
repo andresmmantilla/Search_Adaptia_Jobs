@@ -2,15 +2,17 @@
 import React, { useEffect, useState } from "react";
 import { api } from "../api";
 import { Ayuda, Plegable } from "../comunes";
-import type { AnadirAlCargo, CampoCargo, Embudo, Regla } from "../types";
+import type {
+  AnadirAlCargo,
+  CampoCargo,
+  Embudo,
+  Regla,
+  Notificar,
+} from "../types";
 import { HuecosPorPais, type HuecoPais } from "./HuecosPais";
 
 // Contrato v17: reglas de ubicación. Las «aprendidas» las crea el código solo a partir de tus decisiones.
-export function ReglasAprendidas({
-  notify,
-}: {
-  notify: (s: string, error?: boolean) => void;
-}) {
+export function ReglasAprendidas({ notify }: { notify: Notificar }) {
   const [reglas, setReglas] = useState<Regla[] | null>(null);
   async function cargar() {
     try {

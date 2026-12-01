@@ -1,6 +1,7 @@
 // «Por confirmar»: cargar todas las dudosas y la revisión por CSV (sale de PorConfirmar.tsx).
 import { ArrowDownToLine, RefreshCw, Upload } from "lucide-react";
 import { RevisarConClaude } from "./RevisarConClaude";
+import type { Notificar } from "../types";
 
 export type ResultadoCarga = {
   por_confirmar: number;
@@ -22,10 +23,7 @@ export type EstadoCarga = {
   error: string;
 };
 
-export function avisarResultadoCarga(
-  r: ResultadoCarga,
-  notify: (s: string, error?: boolean) => void,
-) {
+export function avisarResultadoCarga(r: ResultadoCarga, notify: Notificar) {
   if (!r.por_confirmar) {
     notify(
       `No hay dudosas para revisar: el catálogo tiene ${r.leidas_del_catalogo ?? 0} vacantes con país por confirmar` +
@@ -63,7 +61,7 @@ export function RevisionMasiva({
   avanceCarga: string;
   cargarTodas: () => void;
   subir: (archivo: File) => void;
-  notify: (s: string, error?: boolean) => void;
+  notify: Notificar;
   cargar: () => Promise<void>;
 }) {
   return (

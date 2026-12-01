@@ -11,7 +11,7 @@ import {
 } from "lucide-react";
 import { api } from "../api";
 import { Ayuda, Plegable, Dialog, TagInput } from "../comunes";
-import type { Cargo } from "../types";
+import type { Cargo, Notificar } from "../types";
 import { uid } from "../perfiles";
 
 // POST /api/cargos/expandir (contrato v44: `terminos_es` en español y `terminos_base`, el oficio más amplio).
@@ -38,7 +38,7 @@ export function CargoDialog({
   // Contrato v49: puede devolver una promesa (guardar y aplicar); mientras, el botón dice «Aplicando…». Con
   // `false` no se guardó y el formulario sigue abierto.
   onSave: (c: Cargo) => void | Promise<boolean>;
-  notify: (s: string, error?: boolean) => void;
+  notify: Notificar;
 }) {
   const [c, setC] = useState<Cargo>(
     cargo

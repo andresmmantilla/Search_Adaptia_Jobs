@@ -12,6 +12,7 @@ import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { ChevronDown, Loader2, Search } from "lucide-react";
 import { api } from "../api";
 import { Dialog, horaBogota } from "../comunes";
+import type { Notificar } from "../types";
 import { MenuOpciones, BuscarPerfil } from "./MenuBuscarAhora";
 
 type Corrida = {
@@ -82,7 +83,7 @@ export function BuscarAhora({
   // P-21.11: «Buscar solo para este perfil» desde el detalle del cliente (`n` cambia en cada clic).
   pedirPerfil?: { id: string; nombre: string; n: number } | null;
   demo: boolean;
-  onAviso: (texto: string, error?: boolean) => void;
+  onAviso: Notificar;
   onTermino: () => void;
 }) {
   const [estado, setEstado] = useState<EstadoBusqueda | null>(null);

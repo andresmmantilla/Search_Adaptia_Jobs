@@ -6,7 +6,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { CheckCheck, ChevronLeft, ChevronRight } from "lucide-react";
 import { api } from "../api";
 import { Ayuda, Empty, REGIONES, nombrePais } from "../comunes";
-import type { Revision, Revisiones, Sesion } from "../types";
+import type { Revision, Revisiones, Sesion, Notificar } from "../types";
 import { teclasLista } from "./Vacantes";
 import { useDeshacer } from "../deshacer";
 import { ItemRevision } from "./ItemRevision";
@@ -28,7 +28,7 @@ export function PorConfirmar({
 }: {
   paises: Sesion["paises"];
   clientes: { id: string; nombre: string }[];
-  notify: (s: string, error?: boolean) => void;
+  notify: Notificar;
   onCambio: (total: number) => void;
 }) {
   const [datos, setDatos] = useState<Revisiones | null>(null);

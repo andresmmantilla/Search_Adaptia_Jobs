@@ -348,3 +348,6 @@ export type PreviaImportacion = {
   metas: { techo: number; reales: number } | null;
   excede_techo: boolean;
 };
+
+// El aviso inferior del panel: un texto y si es un error (#166: un tipo único para `notify`).
+export type Notificar = (s: string, error?: boolean) => void;

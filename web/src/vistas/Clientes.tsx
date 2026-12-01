@@ -19,6 +19,7 @@ import type {
   EstadoConfig,
   Perfil,
   Sesion,
+  Notificar,
 } from "../types";
 import {
   Empty,
@@ -68,7 +69,7 @@ export function Clientes({
   aBorrar: Cliente | null;
   setABorrar: (c: Cliente | null) => void;
   recibirEstado: (e: EstadoConfig) => void;
-  notify: (s: string, error?: boolean) => void;
+  notify: Notificar;
   setEditCliente: (c: Cliente | null) => void;
   setSelectedClient: (id: string) => void;
   setArchive: (a: Archivo) => void;
