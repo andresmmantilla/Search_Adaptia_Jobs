@@ -17,10 +17,17 @@ from buscador import migraciones
 
 def por_lotes(c, limite):
     """Lo que hace buscador.supabase.reconciliar_ofertas por la API: un lote tras otro hasta que no queda cursor."""
+    por_lotes_mezclados(c, (limite,))
+
+
+def por_lotes_mezclados(c, limites):
+    """Como `por_lotes`, pero con el tamaño que va cambiando (el cliente lo achica ante 57014); el último se repite."""
     for funcion, desde in (("reconciliar_referencias_lote", ""), ("reconciliar_ofertas_lote", 0)):
+        n = 0
         while desde is not None:
             consulta = sql.SQL("select public.{}(%s,%s)").format(sql.Identifier(funcion))
-            desde = c.execute(consulta, (desde, limite)).fetchone()[0].get("siguiente")
+            desde = c.execute(consulta, (desde, limites[min(n, len(limites) - 1)])).fetchone()[0].get("siguiente")
+            n += 1
 
 
 def ensayar_estado(c, reconciliar):
@@ -268,6 +275,25 @@ def main():
             de_una_vez = ensayar_estado(c, lambda: c.execute("select public.reconciliar_ofertas()"))
             for limite in (1, 2, 7):
                 assert ensayar_estado(c, lambda limite=limite: por_lotes(c, limite)) == de_una_vez
+            # 1 dic (57014 en la Bodega 46581120502): el cliente achica el lote a mitad de camino; tamaños mezclados
+            # (7, luego 3, luego 1) dejan el mismo estado final.
+            assert ensayar_estado(c, lambda: por_lotes_mezclados(c, (7, 3, 1))) == de_una_vez
+            # Un 57014 real (otra sesión retiene el candado de la reconciliación y el límite de tiempo corta la
+            # espera) no deja ningún cambio; repetir el MISMO tramo con la mitad completa igual que de una vez.
+            antes_corte = ensayar_estado(c, lambda: None)
+            with conectar(nombre) as otro:
+                with otro.transaction():
+                    otro.execute("select pg_advisory_xact_lock(hashtextextended('adaptia.ofertas.unicas',0))")
+                    try:
+                        with c.transaction():
+                            c.execute("set local role service_role")
+                            c.execute("set local statement_timeout='300ms'")
+                            c.execute("select public.reconciliar_ofertas_lote(0,8)")
+                        raise AssertionError("El lote debía cortarse por tiempo")
+                    except psycopg.errors.QueryCanceled as e:
+                        assert e.sqlstate == "57014"
+            assert ensayar_estado(c, lambda: None) == antes_corte
+            assert ensayar_estado(c, lambda: por_lotes_mezclados(c, (4, 2))) == de_una_vez
             with c.transaction():
                 c.execute("set local statement_timeout='3s'")
                 c.execute("set local role service_role")

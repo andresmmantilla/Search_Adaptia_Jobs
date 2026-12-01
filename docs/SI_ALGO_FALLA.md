@@ -78,6 +78,7 @@ Pásale (por correo o chat privado, no en el aviso público):
 - Si vuelve a salir en rojo (en el panel lo verás en el aviso de arriba del Resumen, o en GitHub → Actions → Bodega
   nocturna), [llama a un desarrollador](#llamar-desarrollador). No la lances una tercera vez.
 - Si el sistema ya la reintentó solo con la versión anterior, mira también [esta sección](#version-anterior).
+- Si el error dice **«La reconciliación de ofertas únicas no está confirmada… (57014)»**: Supabase tardó demasiado en ordenar las copias de las ofertas. Desde el 1 dic el sistema ya lo reintenta solo cuatro veces con trozos más pequeños y pausas de hasta 80 s; si aun así sale en rojo, no se perdió nada ni se repite ninguna vacante. Pulsa «Buscar ahora» una vez cuando no esté corriendo otra búsqueda ni la captura horaria; si vuelve a fallar igual, [llama a un desarrollador](#llamar-desarrollador).
 
 <a id="parado-bodega"></a>
 #### «Bodega nocturna» lleva más de 30 horas sin terminar bien
