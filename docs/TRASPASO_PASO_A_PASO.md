@@ -95,7 +95,9 @@ Administrator o Developer) en la de destino **con la misma cuenta**. Por eso And
 - [ ] **Oscar (2 min) — decirle al Vigía que ahora es Pro** (mientras aún es dueño del repositorio): GitHub →
   **Settings** → **Secrets and variables** → **Actions** → pestaña **Variables** → **New repository variable** →
   nombre `SUPABASE_PLAN`, valor `pro` → **Add variable**. Desde ahí el Vigía mide la base contra 8 GB y las copias
-  contra 100 GB (si se olvida, avisa antes de tiempo contra 500 MB y 1 GB: no rompe nada).
+  contra 100 GB, y la copia semanal guarda las **8 últimas** en lugar de 2 (las más viejas se borran solas). Si se
+  olvida o se escribe mal, avisa antes de tiempo contra 500 MB y 1 GB y la copia siguiente deja solo las 2 últimas
+  semanales (borra las más viejas): no rompe nada, pero se pierden semanas de copias.
 - [ ] **Andrés (1 min):** si había subido a Oscar a Administrator, bajarlo de nuevo a **Developer**
   (Organization settings → Team → rol de Oscar → Developer).
 - [ ] **Andrés (1 min):** comprobar que el correo de facturación es el suyo (Organization settings → **Billing**).
@@ -123,8 +125,9 @@ secretos ni ajustes).
   - **Settings → Secrets and variables → Actions → pestaña Secrets:** están `SUPABASE_URL`, `SUPABASE_SECRET_KEY`,
     `SUPABASE_DB_URL`, `SUPABASE_BACKUP_KEY` y `APIFY_TOKEN` (y los optativos que hubiera). Si falta alguno: **New
     repository secret** y pegarlo desde el gestor.
-  - **Misma página, pestaña Variables:** están `CAPTURA_HORARIA_ACTIVA` y `ESTADO_SUPABASE_ACTIVO` (las dos en `true`),
-    `SUPABASE_PLAN` (en `pro`, del paso 3) y `AVISO_GITHUB_USUARIO`. Editar esta última (lápiz) para que diga
+  - **Misma página, pestaña Variables:** están `CAPTURA_HORARIA_ACTIVA` (en `true`), `SUPABASE_PLAN` (en `pro`, del
+    paso 3) y `AVISO_GITHUB_USUARIO` (`ESTADO_SUPABASE_ACTIVO` hoy no existe y no hace falta: «Preparar Supabase» lo
+    deduce de la base). Editar `AVISO_GITHUB_USUARIO` (lápiz) para que diga
     exactamente `andresmmantilla, oscargarciaux-maker` (Andrés primero: es el contacto principal) → **Update
     variable**. Si falta alguna, **New repository variable**.
   - **Settings → Environments → `reloj`:** tiene **Wait timer** marcado con `30`. Si no existe o no lo tiene, seguir
@@ -136,7 +139,14 @@ secretos ni ajustes).
     **Run workflow** → **Run workflow**.
   - **Settings → Collaborators:** aparece Oscar con permiso **Write**. Si no aparece: **Add people** → su usuario →
     **Write**.
-  - **Settings → Pages:** desactivado (no se usa).
+  - **Settings → Pages:** desactivado (no se usa). Si aún aparece «Your site is live» con la dirección
+    `….github.io/Search_Adaptia_Jobs`, pulsar **«…» → Unpublish site** (o, quien tenga `gh`:
+    `gh api -X DELETE repos/andresmmantilla/Search_Adaptia_Jobs/pages`). Después: **Settings → Environments →
+    `github-pages`** → **Delete environment**, y en **Secrets and variables → Actions → Variables** borrar
+    `PAGES_POR_ACTIONS` (papelera). Ningún flujo ni código los lee; el entorno `reloj` **no** se toca. Mejor si lo
+    hace **Oscar antes de transferir** (en la orden, `oscargarciaux-maker` en vez de `andresmmantilla`); si no, Andrés
+    ahora. Detalle en
+    [CREDENCIALES_Y_ACCESOS.md](CREDENCIALES_Y_ACCESOS.md#tabla-de-credenciales-y-accesos).
 - [ ] **Andrés (5 min) — recibir los avisos por correo:**
   - GitHub → foto de perfil → **Settings** → **Notifications**: en «Participating, @mentions and custom» dejar marcado
     **Email** (así le llegan los avisos del issue «Atención: Adaptia»). En **System → Actions** marcar **Email** y
@@ -235,18 +245,19 @@ El token de Apify pasa a ser **el de la cuenta de Andrés**.
 
 ## 7. Claude: la suscripción de Andrés para «Revisar con Claude» (paso único, ≈ 10 min, Oscar con Andrés)
 
-Hoy `CLAUDE_CODE_OAUTH_TOKEN` es de la suscripción personal de Oscar. Desde la P-21.30 lo usa **un solo flujo**:
-«Por confirmar con Claude» (el botón «Revisar con Claude» del panel). Se cambia por el de **Andrés**, que necesita una
-suscripción de Claude (Pro, Max, Team o Enterprise; no se usa la API de pago). Se hace **una sola vez**; después el uso
-diario es un clic.
+`CLAUDE_CODE_OAUTH_TOKEN` es hoy de la suscripción personal de Oscar. Los dos flujos que revisaban PR con IA
+(«Claude Code» y «Claude Code Review») **ya se quitaron del repositorio** (1 dic, P-21.28): la revisión de cada PR la
+hace el flujo **Pruebas** sin IA. El secreto **no se borra**: lo usa **un solo flujo**, «Por confirmar con Claude»
+(`por_confirmar_claude.yml`, P-21.30: el botón «Revisar con Claude» del panel), y pasa a ser el de **Andrés**, que
+necesita una suscripción de Claude (Pro, Max, Team o Enterprise; no se usa la API de pago). Se hace **una sola vez**;
+después el uso diario es un clic. La búsqueda y el resto del panel no lo usan.
 
-- [ ] Si aún existen, Actions → **Claude Code** y **Claude Code Review** → **«…»** → **Disable workflow** (revisaban
-  PR con la cuenta de Oscar; la P-21.28 los quita).
 - [ ] En un computador con Claude Code instalado (el de Oscar sirve), en una terminal: `claude setup-token`. Se abre el
-  navegador: **Andrés entra con SU cuenta de Claude** y acepta. La terminal muestra un token largo: copiarlo (es como
-  una contraseña: no se envía por chat ni se guarda en el repositorio).
+  navegador: **Andrés entra con SU cuenta de Claude** y acepta. La terminal muestra un token largo: copiarlo al gestor
+  (es como una contraseña: no se envía por chat ni se guarda en el repositorio).
 - [ ] GitHub → repositorio → **Settings → Secrets and variables → Actions** → `CLAUDE_CODE_OAUTH_TOKEN` → lápiz →
-  pegar el token de Andrés → **Update secret** (si no existe: **New repository secret** con ese nombre).
+  pegar el token de Andrés → **Update secret** (se reemplaza el de Oscar; si no existe: **New repository secret** con
+  ese nombre).
 - [ ] Actions → **Por confirmar con Claude** → **Run workflow** → **Run workflow**. Al terminar en verde, el panel
   muestra el botón «Revisar con Claude» en «Por confirmar» (sin el token el flujo termina en verde sin hacer nada y el
   botón no aparece).

@@ -78,7 +78,8 @@ def _extranjeros(original, t, d):
 def _evidencias(datos):
     """[(texto original, texto normalizado)] con lo que dice el aviso del lugar de la persona."""
     salida = []
-    for campo in (datos.get("ubicacion"), datos.get("titulo")):
+    # 7.I: la ubicación corregida (7.E), no la que el portal escribió mal: es la que decide y la que se cita.
+    for campo in (paises.corregir_ubicacion(datos.get("ubicacion")), datos.get("titulo")):
         if campo:
             salida.append((campo, normalizar.texto(campo)))
     for frase in _frases(datos.get("_descripcion") or ""):
@@ -163,6 +164,6 @@ def sugerir(datos):
     if extranjeros:
         return {"decision": "otro_pais", "paises": [], "motivo": "Solo menciona " + ", ".join(extranjeros[:4]) + ".",
                 "frase": _cita(frase_no), "grupo": GRUPOS["otro_pais"]}
-    ubicacion = datos.get("ubicacion") or "nada"
+    ubicacion = paises.corregir_ubicacion(datos.get("ubicacion")) or "nada"
     return {"decision": "no_sirve", "paises": [],
             "motivo": f"El aviso no dice desde qué país: solo «{ubicacion}».", "frase": "", "grupo": GRUPOS["no_sirve"]}

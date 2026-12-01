@@ -83,6 +83,23 @@ el perfil no acepta remoto, no llega a 5 en su ciudad y se completa con remotas 
 hasta 5 por perfil (`docs/CONTRATO_VIGENTE.md` §7; desde el 27 nov el rescate y la reutilización también paran en 5). La regla «objetivo» no las cuenta porque mira solo la modalidad
 pedida. No es un error de lugar; `pruebas/panel/test_ampliacion_marcada.py` fija ese comportamiento.
 
+## La pérdida de la etapa entregable (revisada el 1 dic, P-21.32)
+
+En el escenario d (Colombia, solo inglés, remoto mundial) la etapa baja de 383 a 358 (25). **No es un error ni se
+cambia**: medido sobre la bodega fijada (con los cargos de hoy, «objetivo» = 380; las mismas 25 se pierden):
+
+| Motivo de `contrato.entregable` | Vacantes | Por qué está bien |
+|---|---|---|
+| «descartada por el operador» | 5 | el operador las descartó en «Por confirmar» |
+| «elegibilidad regional por confirmar» | 20 | remotas que no dicen desde dónde se postula («Remote», «Remote Remoto», «Distributed», o una restricción de residencia sin país claro): confianza baja → «Por confirmar» (en caso de duda, no entra) |
+
+La regla «objetivo» las cuenta porque la bodega guarda esas remotas dudosas con **todos los países cubiertos** en
+`paises` (y confianza baja), y la regla solo mira `paises`. Es un sesgo de la medición, no una pérdida del producto.
+Al reetiquetarlas con el código de hoy, 3 de las 20 pasan por franja horaria (P-16.5) y solo llegan a quien vive a 3 h
+o menos; las otras 17 siguen en «Por confirmar». El control h tiene el mismo efecto en pequeño (307 → 301: 3 dudosas,
+1 descartada y 2 sin descripción). `pruebas/test_restricciones_7b.py` lo fija. La medición no se cambia para no romper
+la comparación con la línea base guardada.
+
 ## Límite importante
 
 La bodega solo guarda lo que **sobrevivió** a la admisión de esa noche, que usó los países de los clientes reales. Lo

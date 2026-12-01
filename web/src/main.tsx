@@ -51,8 +51,6 @@ function App() {
       error: boolean;
       accion?: { texto: string; hacer: () => void };
     } | null>(null),
-    // Contrato v49: «Buscar ahora» disponible (el servidor tiene la llave de GitHub).
-    [puedeBuscar, setPuedeBuscar] = useState(false),
     [modal, setModal] = useState<
       "cliente" | "cargo" | "publicar" | "archivo" | "whatsapp" | null
     >(null),
@@ -139,9 +137,22 @@ function App() {
       return () => clearTimeout(t);
     }
   }, [toast]);
+  // Contrato v49: «Buscar ahora» disponible (el servidor tiene la llave de GitHub). 12.5: se pregunta solo cuando hace
+  // falta (al crear un cliente), no en cada arranque: el botón de la cabecera ya pide su propio estado.
+  async function consultarPuedeBuscar() {
+    try {
+      return Boolean(
+        (await api<{ disponible: boolean }>("/busqueda")).disponible,
+      );
+    } catch {
+      return false;
+    }
+  }
   async function cargar() {
     setLoading(true);
     setError("");
+    // 12.5: si la sesión se abre ahora en el Resumen, su efecto ya pide las búsquedas y la bandeja: no repetirlas.
+    const lasPideElResumen = !sesion?.sesion && tab === "Resumen";
     try {
       const s = await api<Sesion>("/session");
       fijarMundo(s.paises_mundo || []);
@@ -149,22 +160,20 @@ function App() {
       setSesion(s);
       if (s.sesion) {
         cargarContactos();
-        api<{ disponible: boolean }>("/busqueda")
-          .then((b) => setPuedeBuscar(Boolean(b.disponible)))
-          .catch(() => setPuedeBuscar(false));
-        api<Revisiones>(PENDIENTES_RESUMEN)
-          .then((r) => {
-            setPorConfirmar(r.en_espera ?? r.total);
-            setPendientesPorCliente(r.por_cliente || {});
-          })
-          .catch(() => setPorConfirmar(0));
+        if (!lasPideElResumen)
+          api<Revisiones>(PENDIENTES_RESUMEN)
+            .then((r) => {
+              setPorConfirmar(r.en_espera ?? r.total);
+              setPendientesPorCliente(r.por_cliente || {});
+            })
+            .catch(() => setPorConfirmar(0));
         const [c, e] = await Promise.all([
           api<EstadoConfig>("/config"),
-          api<Ejecucion[]>("/ejecuciones"),
+          lasPideElResumen ? null : api<Ejecucion[]>("/ejecuciones"),
         ]);
         setEstado(c);
         setDraft(c.borrador);
-        setRuns(e);
+        if (e) setRuns(e);
         setDirty(false);
         setSelectedClient(
           (v) => v || c.borrador.clientes.find((x) => x.activo)?.id || "",
@@ -523,7 +532,12 @@ function App() {
             if (!r.guardado) return r.motivo;
             setModal(null);
             // Contrato v49: al crear un cliente, ofrecer buscar ya para él (desde su detalle en el Resumen).
-            if (nuevo && r.aplicado && puedeBuscar && c.activo)
+            if (
+              nuevo &&
+              r.aplicado &&
+              c.activo &&
+              (await consultarPuedeBuscar())
+            )
               notify(
                 `Cliente añadido. Cambios aplicados: la próxima búsqueda los usa. También puedes buscar ya para «${c.nombre}».`,
                 false,

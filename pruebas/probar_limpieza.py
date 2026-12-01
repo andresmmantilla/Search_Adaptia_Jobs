@@ -1,4 +1,5 @@
-"""Ensayo en PostgreSQL local aislado de la revisión y limpieza de vacantes fuera del objetivo (contrato v13)."""
+"""Ensayo en PostgreSQL local aislado de la revisión y limpieza de vacantes fuera del objetivo (contrato v13; desde
+P-21.32 el país ya no es motivo para borrar: solo el idioma, el operador o un número de «revisar»)."""
 import os
 import tempfile
 from pathlib import Path
@@ -26,9 +27,11 @@ def _vacante(n, ubicacion, texto, remoto=None, **guardado):
 
 
 CASOS = {  # nombre: (vacante, decisión esperada)
-    "presencial_rumania": (lambda: _vacante(1, "Bucarest, Rumania (Presencial)", INGLES, paises=["CO"]), "borrar"),
+    # P-21.32 (objetivo mundial): de otro país, pero claras: se conservan (antes, v13 las borraba).
+    "presencial_rumania": (lambda: _vacante(1, "Bucarest, Rumania (Presencial)", INGLES, paises=["CO"]), ""),
+    # Guardada con confianza baja y CO: `reetiquetar` la vuelve a leer (Reino Unido, clara) y la conserva.
     "remota_reino_unido": (lambda: _vacante(2, "Londres, Inglaterra, Reino Unido", INGLES, True,
-                                             paises=["CO"], confianza_pais="baja"), "borrar"),
+                                             paises=["CO"], confianza_pais="baja"), ""),
     "frances": (lambda: _vacante(3, "Remote - Worldwide", FRANCES, True, idioma="es"), "borrar"),
     "dudosa": (lambda: _vacante(4, "Conshohocken, PA", INGLES), "revisar"),
     "remota_latam": (lambda: _vacante(5, "Remote - LATAM", INGLES, True), ""),
@@ -72,10 +75,10 @@ def main():
                 "'Varsovia, Mazovia, Polonia','onsite','en') returning id").fetchone()[0]
 
             revision = limpieza.correr(c, carpeta)
-            assert revision["propuestas_para_borrar"] == 4 and revision["para_revisar_a_mano"] == 1, revision
+            assert revision["propuestas_para_borrar"] == 1 and revision["para_revisar_a_mano"] == 1, revision
             assert c.execute("select count(*) from public.ofertas").fetchone()[0] == 7  # revisar no cambia nada
             listado = (Path(carpeta) / "revision.html").read_text(encoding="utf-8")
-            assert "Bucarest" in listado and revision["huella"] in listado
+            assert "Bucarest" not in listado and "Varsovia" not in listado and revision["huella"] in listado
             assert "Product Designer" in (Path(carpeta) / "revision.csv").read_text(encoding="utf-8-sig")
 
             try:  # huella equivocada: no cambia nada
@@ -87,15 +90,15 @@ def main():
 
             hecho = limpieza.correr(c, carpeta, True, revision["huella"], conservar=str(numeros["frances"]),
                                     borrar_tambien=str(numeros["dudosa"]))
-            assert hecho["ofertas_borradas"] == 4 and hecho["catalogo_archivado"] == 3, hecho
+            assert hecho["ofertas_borradas"] == 1 and hecho["catalogo_archivado"] == 1, hecho
             quedan = {r[0] for r in c.execute("select id from public.ofertas")}
-            assert quedan == {numeros["frances"], numeros["remota_latam"], numeros["bogota"]}, quedan
+            assert quedan == set(numeros.values()) - {numeros["dudosa"]}, quedan
             estados = dict(c.execute("select id,status from public.catalogo_vacantes"))
-            assert estados[vacantes["presencial_rumania"][0]["id"]] == "archived"
-            assert estados[vacantes["frances"][0]["id"]] == estados[vacantes["bogota"][0]["id"]] == "active"
+            assert estados[vacantes["dudosa"][0]["id"]] == "archived"
+            assert estados[vacantes["presencial_rumania"][0]["id"]] == estados[vacantes["frances"][0]["id"]] == "active"
             assert c.execute("select count(*) from public.entregas_diarias").fetchone()[0] == 6  # historial intacto
-        print("Limpieza v13: listado sin cambios, huella obligatoria, conservar y borrar_tambien respetados, "
-              "presencial/remota fuera y otros idiomas retirados, LATAM y España conservadas, historial intacto: aprobados.")
+        print("Limpieza v13: listado sin cambios, huella obligatoria, conservar y borrar_tambien respetados, otros "
+              "idiomas propuestos, vacantes de cualquier país conservadas (P-21.32), historial intacto: aprobados.")
     finally:
         with conectar() as c:
             c.execute(sql.SQL("drop database if exists {} with (force)").format(sql.Identifier(nombre)))

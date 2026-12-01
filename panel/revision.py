@@ -123,7 +123,7 @@ def pista(descripcion, ubicacion=""):
         p += 2 * paises._nombra(t, d["toda_latam"]) + 2 * paises._nombra(t, d["mundo"])
         if p > puntos:
             mejor, puntos = frase, p
-    return (mejor or ubicacion or "")[:300]
+    return (mejor or paises.corregir_ubicacion(ubicacion))[:300]  # 7.I: la ubicación corregida, no la del portal
 
 
 def sugerencia(texto):
@@ -739,6 +739,8 @@ def listar(repo, fecha, pagina=None, por_pagina=25, cliente_id=None, todas=None,
         frase = r.get("pista", "") if r.get("motivo") in DUDAS_DE_CARGO else res.get("frase", "")
         # P-7.F: el resumen guardado de noche trae el texto del portal; se corrige al mostrar, no al guardar.
         lugar, lugar_portal = paises.ubicacion_a_mostrar(res.get("ubicacion"))
+        # 7.I: la frase y la pista guardadas antes del arreglo pueden ser la ubicación del portal tal cual.
+        frase, pista_guardada = paises.corregir_ubicacion(frase), paises.corregir_ubicacion(r.get("pista", ""))
         salida.append({**{k: res.get(k, "") for k in ("titulo", "empresa", "modalidad", "salario",
                                                        "idioma", "publicada", "enlace", "sugerida", "por_que",
                                                        "nivel", "extracto")},
@@ -747,7 +749,7 @@ def listar(repo, fecha, pagina=None, por_pagina=25, cliente_id=None, todas=None,
                                         - {""}),
                        "vacante_id": r["vacante_id"], "paises_sugeridos": res.get("paises_sugeridos") or [],
                        "paises": res.get("paises") or [], "frase": frase,
-                       "pista": r.get("pista", ""), "sugerencia": r.get("sugerencia", []),
+                       "pista": pista_guardada, "sugerencia": r.get("sugerencia", []),
                        "motivo": r.get("motivo", ""), "funciones": r.get("motivo") in DUDAS_DE_CARGO,
                        "otro_oficio": r.get("motivo") == OTRO_OFICIO,  # contrato v49
                        "clientes": sorted({clientes.get(p["cliente_id"], "") for p in r.get("perfiles") or []} - {""}),

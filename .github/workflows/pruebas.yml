@@ -1,9 +1,12 @@
 name: Pruebas
 
 # En cada push y PR: pruebas Python y PostgreSQL del scraper y la persistencia.
+# workflow_dispatch: «Dependabot automático» la relanza sobre main tras fusionar (un merge con GITHUB_TOKEN no
+# dispara `push`), para que lo fusionado solo también pase por CI.
 on:
   push:
   pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read

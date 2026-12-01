@@ -6,7 +6,7 @@ no el país donde vive: si pide español, solo en español aunque viva en un pa�
 le llegan en inglés aunque viva en un país hispanohablante, en Brasil o en cualquier otro. El origen LATAM/España es
 histórico. Los idiomas de aviso aceptados siguen siendo solo español e inglés.
 
-Fuente principal de las reglas del proyecto (estado al 30 nov 2026, hasta v52 y las decisiones del 27 al 30 nov). Cada regla dice cómo es **hoy**; entre
+Fuente principal de las reglas del proyecto (estado al 1 dic 2026, hasta v52 y las decisiones del 27 al 30 nov). Cada regla dice cómo es **hoy**; entre
 paréntesis va el contrato de donde sale, por si hace falta el detalle. Si una versión posterior corrigió a otra, aquí
 solo queda la posterior. Los `docs/CONTRATO_DATOS_vNN.md` son históricos: se conservan porque el código y las pruebas
 los citan, pero no se editan ni se crean nuevos.
@@ -341,7 +341,13 @@ título al cargo · *Comunidad* = el cliente que es el grupo de WhatsApp.
 - **Cuenta como comprobado 24 h:** la ficha pública de LinkedIn leída en la búsqueda si trae título y descripción (v39);
   lo que la búsqueda de Indeed mostró hoy (v41); lo listado hoy por el portal de la propia empresa (Greenhouse, Lever,
   Ashby, Workable, SmartRecruiters, Recruitee, desde la P-17.9 Teamtailor y JazzHR, y desde la P-21.18 Breezy, HiringRoom y Gupy) (v42); lo visto hoy en la búsqueda de InfoJobs con descripción de 200+
-  caracteres (v50). No cuentan así Computrabajo, Get on Board ni Bumeran y portales hermanos (v42, v50).
+  caracteres (v50); **la ficha de Computrabajo leída en la búsqueda o en la relectura (con la descripción de la oferta)
+  y la de las fuentes con `JobPosting` (Elempleo, Tecnoempleo, Hireline, Magneto, Trabajando, Tecoloco), también en el
+  refuerzo: abierta = «verificada» («ficha leída hoy»), cerrada = «rechazada» («vacante cerrada»), destino = la propia
+  ficha (P-21.26)**. Solo si es de verdad esa oferta: sin redirección a otra página, descripción de 200+ caracteres,
+  mismo título que el aviso (si se conocen los dos) y sin texto de cierre ni de cobro; lo dudoso no se anota y lo
+  decide la comprobación normal. En «Buscar ahora» las páginas siguientes se leen seguidas (no al final), para que las
+  vueltas repetidas no pidan dos veces la misma página. No cuentan así Get on Board ni Bumeran y portales hermanos (v42, v50).
 - LinkedIn se comprueba con su ficha pública, de una en una, con pausa, en su propia fila; tras 3 bloqueos descansa la
   ronda. Los demás sitios van en paralelo. Primero lo de quien va corto (`cola_por_necesidad`) (v39, v41, v49, v50).
   En la selección del día, la relectura y la cola sin descripción, «va corto» es `cobertura.sirve_a_corta` /
@@ -402,19 +408,37 @@ puede comprobar (v50). Presupuestos en `datos/config.yaml`.
 | Indeed (JobSpy) | 62 países, solo los de los perfiles. Repasa cada noche los 30 días con varios nombres por combinación (`indeed_repaso`, solo en la búsqueda completa). **P-21.25:** toda búsqueda remota («MX:REMOTO» con los nombres del cargo, «MX:ES:REMOTO» con los en español) prueba todos sus nombres con la ventana completa, de noche y en la pasada enfocada (antes uno por día; la captura horaria sigue con uno); los nombres extra van detrás en el orden de turnos. En la pasada enfocada, si alguien del cargo solo acepta español y acepta remoto en ese país, además los nombres en español sin filtro remoto con «home office» o «desde casa» («MX:ES:CASA»). Mismo presupuesto, tope de tiempo y pausas. No se comprueba directo: vale «visto hoy» o que su `enlace_directo` de la empresa esté comprobado. JobSpy no se copia al repo ni se usa su clave fuera de JobSpy | v36, v40, v41, v50, P-21.25 |
 | Portales de empresas (`ats.py`) | Greenhouse, Lever, Ashby, Workable, SmartRecruiters, Recruitee y (P-17.9) Teamtailor (RSS; `remoteStatus` «fully» = remoto, «hybrid» = híbrido, «none/onsite» = presencial, otro valor no se afirma) y JazzHR (feed `app.jazz.co/feeds/export/jobs/{slug}`, solo avisos «Open»; la fecha sale del id del aviso, que la lleva). La lista crece con las empresas que traen las demás fuentes, Open Seat, RemotosLatam y WeRemoto, más 43 semillas hispanas (España y LATAM) de esos dos sistemas y (P-21.22) 15 portales de HiringRoom de empresas argentinas sacados de la lista `natayadev/portales-empleo`. **Personio no se lee:** el robots.txt de `jobs.personio.com` lo prohíbe y leer lo mismo por `.jobs.personio.de` sería saltarse esa regla. Los tableros de esos dos se leen primero (conservando el turno de la captura horaria) y, juntos, con tope de 240 s y nunca más del 15 % del límite de la fuente (`ats.TOPE_SEGUNDOS_XML`, `ats.PARTE_XML`; 18 s en la captura horaria); el que queda sin leer no da nada por cerrado. Teamtailor pide la página siguiente si una trae 100 o más, para no tomar como completo un listado recortado. Un aviso que desaparece de un portal leído completo cuenta como cerrado. **P-21.18:** Breezy (JSON público `{slug}.breezy.hr/json`; la descripción y la fecha, del `JobPosting` de la ficha), HiringRoom y Gupy (sin API: la página pública del portal de cada empresa; sus subdominios no tienen robots.txt que lo prohíba y el de cada portal de Gupy solo cierra `/candidates` y `/companies`). HiringRoom: portal nuevo (`/portal`, lista completa en JSON-LD con descripción, fecha y vencimiento) o clásico (`/jobs`: tarjetas de 20, páginas siguientes con el mismo POST de su web hasta 15 páginas; la fecha «Hace N días» se convierte como en Computrabajo y queda marcada «relativa del portal»; la descripción, de la ficha). Gupy: la lista entera del `__NEXT_DATA__` de la portada, sin «Banco de talentos», con el país pasado de portugués a español; la descripción y la fecha, del `__NEXT_DATA__` de la ficha; nunca sigue una redirección (un aviso que ya no existe manda a `/candidates`). Los tableros HiringRoom y Gupy van después de los XML y antes del resto, con tope propio de 300 s y nunca más del 15 % del límite de la fuente (`ats.TOPE_SEGUNDOS_HTML`, `ats.PARTE_HTML`); una lectura parcial (tope de páginas o de tiempo) no da nada por cerrado. La salud privada de la fuente trae `por_sistema` (tableros, leídos, fallidos, omitidos, avisos de cada sistema); la copia pública no lo publica. La comprobación de enlaces nunca pide una ruta que el robots.txt del sistema prohíbe (Gupy `/candidates` y `/companies`, Pandapé `/Apply/`): si el paso de postular de una ficha ya aprobada cae ahí, la ficha basta («el paso de postular no se abre (robots.txt)»); si el aviso redirige ahí, queda pendiente | v2, v42, v44, P-17.9, P-21.18 |
 | Open Seat, RemotosLatam, WeRemoto | Solo para descubrir empresas; nunca se toman sus avisos | v44 |
-| Computrabajo | 18 países de LATAM; fecha de `datePosted`, nunca la de actualización; lee solo fichas de cargos buscados y relee las guardadas sin descripción; turno propio en español. Si alguien del cargo acepta remoto en ese país, también turno remoto (`/trabajo-de-<cargo>-en-remoto`, «CO:REMOTO» y «CO:ES:REMOTO») que rota con los demás sin subir el presupuesto; toda combinación cargo × país × modalidad que le sirve a alguien y lleva 3 días sin buscarse pasa al frente de la noche (las más viejas antes, quien va corto cuenta 3 días más), y un bloqueo o caída sin leer nada no cuenta como búsqueda hecha; la modalidad sale de la tarjeta (remoto completo = icono `i_home`), nunca de la ruta pedida, y el país es el del sitio. **Barrido remoto del día (P-21.21):** antes de las búsquedas por cargo, en cada país donde alguien acepta remoto se lee `/empleos-en-remoto?pubdate=1` (remotas de las últimas 24 h; robots.txt solo prohíbe `pubdate=` dentro de `/ofertas-de-trabajo/*`) y se guardan solo los avisos de un cargo buscado; gasta del mismo tope de páginas, como mucho un tercio | v44, v49, P-17.1, P-19.3, P-21.21 |
-| Elempleo (CO) | `ItemList` + `JobPosting`; cierre por `validThrough`; busca con nombres en español y generales | v27, v50 |
+| Computrabajo | 18 países de LATAM; fecha de `datePosted`, nunca la de actualización; lee solo fichas de cargos buscados y relee las guardadas sin descripción; turno propio en español. Si alguien del cargo acepta remoto en ese país, también turno remoto (`/trabajo-de-<cargo>-en-remoto`, «CO:REMOTO» y «CO:ES:REMOTO») que rota con los demás sin subir el presupuesto; toda combinación cargo × país × modalidad que le sirve a alguien y lleva 3 días sin buscarse pasa al frente de la noche (las más viejas antes, quien va corto cuenta 3 días más), y un bloqueo o caída sin leer nada no cuenta como búsqueda hecha; la modalidad sale de la tarjeta (remoto completo = icono `i_home`), nunca de la ruta pedida, y el país es el del sitio. **Barrido remoto del día (P-21.21):** antes de las búsquedas por cargo, en cada país donde alguien acepta remoto se lee `/empleos-en-remoto?pubdate=1` (remotas de las últimas 24 h; robots.txt solo prohíbe `pubdate=` dentro de `/ofertas-de-trabajo/*`) y se guardan solo los avisos de un cargo buscado; gasta del mismo tope de páginas, como mucho un tercio. **Cobertura profunda (P-21.26):** de noche visita TODAS las combinaciones (presupuesto `min(400, cargos × 45)` páginas; fichas 600): en anchura, primero la página 1 del primer nombre de todas, luego la del segundo, y después las páginas siguientes (hasta 5) de las búsquedas que llenaron su página, por rondas y adelantando a quien va grave; 2 nombres nuevos por visita cada día (3 si quien la necesita va grave). Un nombre ya buscado en esa combinación pide solo lo publicado desde entonces (`?pubdate=1/3/7/15` en `/trabajo-de-…`, permitido por robots.txt; la primera vez o con 16+ días, sin filtro). La salud trae `combinaciones_visitadas`, `sin_visitar`, `edad_max_sin_visitar`, `paginas_extra` y `con_pubdate`. «Buscar ahora» conserva 90 páginas | v44, v49, P-17.1, P-19.3, P-21.21, P-21.26 |
+| Elempleo (CO) | `ItemList` + `JobPosting`; cierre por `validThrough`; busca con nombres en español y generales. **P-21.26:** 3 nombres nuevos por visita cada día (4 si quien la necesita va grave) y hasta 3 páginas (`/trabajo-<cargo>/2`, la paginación de la propia página; la búsqueda viene por fecha), en anchura como Computrabajo; presupuesto de noche `min(90, cargos × 10)` páginas, fichas 200 | v27, v50, P-21.26 |
 | Get on Board | Política remota leída (§2); consulta en español por cargo; catálogo completo por categorías (`getonbrd_paginas`, 30 peticiones por noche) | v18, v44, P-17.2 |
 | Hireline (MX, CO) y Magneto (CO) | Sitemap + `JobPosting`; nunca su búsqueda con parámetros ni su API (robots.txt) | v44 |
 | Trabajando.com (CL) y Tecoloco (SV, GT, HN, NI, CR, DO) | Portales donde se postula, mismo camino que Hireline (`sitemaps_empleo.py`): sitemap de ofertas (Trabajando `sitemap-ofertas.xml`; Tecoloco `empleos.xml` de cada país) + `JobPosting` de la ficha (`/trabajo/…`, `/<id>/….aspx`); nunca su búsqueda ni su API. robots.txt lo permite (30 nov). Tecoloco no fecha su sitemap: se recorre del aviso más nuevo al más viejo por su número, y la fecha y el cierre salen de la ficha; está detrás de Cloudflare: un 403 o desafío se respeta (4 seguidos cortan esa noche), nunca se salta, y la comprobación lo deja pendiente. Los países de un mismo sitio se intercalan para repartir las fichas (`trabajando_fichas`, `tecoloco_fichas`: 80 por noche). `trabajando.com` lleva a `trabajando.cl` (no tiene sitios de otros países que funcionen). Medido el 30 nov: ~450 avisos nuevos al día en Trabajando y ~220 en Tecoloco, todos en español, casi ninguno remoto | P-21.22 |
 | Torre (torre.ai) | Portal donde se postula (`directApply`), de cualquier país y con muchas remotas abiertas a varios países. Sitemaps de avisos `sitemap-es-N` (primero) y `sitemap-en-N` cambiados en 30 días + `JobPosting` de la ficha `/post/...`; nunca `/api/` ni su búsqueda con parámetros (robots.txt). Solo fichas que la bodega aún no tiene (`torre_fichas`, 60 por noche); manda `datePosted` (Torre renueva avisos viejos); el salario de relleno (mínimo 1 o máximo 0) no se toma; comprobación normal de la ficha. Sus términos prohíben el scraping: se lee por decisión de Oscar (28 nov: basta con robots.txt) | P-17.4 |
-| Bumeran, ZonaJobs, Laborum, Multitrabajos, Konzerta | AR (Bumeran y ZonaJobs), MX, PE, VE, CL, EC, PA. En AR cada turno se pide en los dos portales (gasta el doble del presupuesto común; el orden lo decide el portal principal); cada portal lleva aparte su descanso, sus nombres ya buscados hoy y sus truncadas. API pública del portal; comprobación con su ficha (activo y mismo título); verse en la búsqueda **no** comprueba; un portal en descanso recibe una oportunidad más al final. Si alguien del cargo acepta remoto en ese país, también turno remoto («AR:REMOTO», «AR:ES:REMOTO») con el filtro «Remoto» de la propia API (`modalidad_trabajo`); el turno remoto solo se pide si la búsqueda general de ese cargo y país llenó la página (≥ 100 avisos) en la última corrida o en esta; si no, la general ya trae las remotas. No sube el presupuesto y la modalidad la sigue diciendo el aviso. **P-21.21:** antes de los turnos, en cada portal donde alguien acepta remoto, barrido remoto sin palabra clave (`query` vacía + filtro «Remoto», hasta 2 páginas por portal y como mucho un cuarto del presupuesto) que guarda solo los avisos de un cargo buscado; si leyó todo el inventario remoto, los turnos remotos por cargo de ese portal no se piden. Una búsqueda que llena la página (100) lee las siguientes (hasta 3 páginas) mientras lo más viejo siga dentro de los días pedidos; todo cuenta en el presupuesto | v50, v51, P-17.8, P-21.21 |
+| Bumeran, ZonaJobs, Laborum, Multitrabajos, Konzerta | AR (Bumeran y ZonaJobs), MX, PE, VE, CL, EC, PA. En AR cada turno se pide en los dos portales (gasta el doble del presupuesto común; el orden lo decide el portal principal); cada portal lleva aparte su descanso, sus nombres ya buscados hoy y sus truncadas. API pública del portal; comprobación con su ficha (activo y mismo título); verse en la búsqueda **no** comprueba; un portal en descanso recibe una oportunidad más al final. Si alguien del cargo acepta remoto en ese país, también turno remoto («AR:REMOTO», «AR:ES:REMOTO») con el filtro «Remoto» de la propia API (`modalidad_trabajo`); el turno remoto solo se pide si la búsqueda general de ese cargo y país llenó la página (≥ 100 avisos) en la última corrida o en esta; si no, la general ya trae las remotas. No sube el presupuesto y la modalidad la sigue diciendo el aviso. **P-21.21:** antes de los turnos, en cada portal donde alguien acepta remoto, barrido remoto sin palabra clave (`query` vacía + filtro «Remoto», hasta 2 páginas por portal y como mucho un cuarto del presupuesto) que guarda solo los avisos de un cargo buscado; si leyó todo el inventario remoto, los turnos remotos por cargo de ese portal no se piden. Una búsqueda que llena la página (100) lee las siguientes (hasta 3 páginas) mientras lo más viejo siga dentro de los días pedidos; todo cuenta en el presupuesto. **P-21.26:** 6 nombres por turno (12 en español; uno más si quien la necesita va grave), nombres nuevos cada día (con 12, todos en 2 días); presupuesto de noche `min(480, cargos × 48)` | v50, v51, P-17.8, P-21.21, P-21.26 |
 | InfoJobs (ES) | Nunca se abre la ficha (captcha). 5 búsquedas por corrida y 15 páginas al día; se detiene al primer captcha. Con `INFOJOBS_CLIENT_ID`/`INFOJOBS_CLIENT_SECRET` usa la API oficial (solo en `bodega.yml` y `profunda.yml`): una ficha de hoy «activo» con descripción comprueba, «archivado» o «borrado» cierra, lo demás —también un 404— no decide; la captura horaria y el panel no reciben las claves y vale la comprobación de la última búsqueda (24 h) | v50 |
 | Tecnoempleo (ES) | Portal (no agregador) por decisión de Oscar; ficha con `JobPosting`; comprobación normal | v50 |
 | Jobgether (lista blanca, §8) | Agregador: solo descubre. API pública `/astroapi/ai/jobs.json` (permitida por robots.txt; nunca `/api/v1/jobs?…`) con palabras en español (`jobgether.consultas`, por fecha, `paginas` de 25) y la ficha `/offer/<id>` (sin parámetros) solo para su `applyUrl`. Se descartan: avisos de más de 30 días, títulos sin cargo del mapa, variantes repetidas (título + empresa normalizados), más de `tope_empresa` (3) por empresa, postulación dentro de Jobgether, original agregador o desconocido, original caído o que lleva a login, cerrado o viejo. Título, empresa, país, modalidad, fecha y descripción salen del `JobPosting` del original; sin él, título y empresa del aviso y el texto del empleador que copia la ficha, con país, modalidad y fecha vacíos. `jobgether_fichas` (80) por noche, `minutos` (20) como máximo; una oferta ya abierta no se reabre en 45 días (estado `jobgether`). Comprobación normal del original | P-21.9 |
 | Tableros remotos | Remotive y Working Nomads con el enlace original; Himalayas, We Work Remotely, RemoteOK y Jobicy solo aportan empresas | reglas de integridad |
 | Apify | Ver §10: solo posts para quien va corto | v11, v28, P-16.2 |
 | Descartadas | OCC (bloquea); Brave y avisos por correo retirados el 16 nov; IxDF (robots.txt prohíbe el camino al original, §8) | v27, v50, P-21.9 |
+
+- **Cobertura profunda sin alargar la Bodega (P-21.26, auditoría E-COB y Oscar, 30 nov: «todo lo que traiga
+  vacantes, de una vez»).** Las fuentes corren en paralelo y la Bodega la marcan LinkedIn y los portales de empresas
+  (50 min); las demás terminaban en < 7 min por presupuestos heredados. Presupuestos de noche (`panel/ejecutor.py`,
+  pisan a `config.yaml`): Indeed `min(1.000, cargos × 120)` búsquedas (mismo tope de 10 min del repaso), Computrabajo
+  `min(400, cargos × 45)` páginas, Elempleo `min(90, cargos × 10)`, Bumeran y hermanos `min(480, cargos × 48)`; «Buscar
+  ahora» conserva los de antes (72, 90, 30, 240). Pausas, cortes por 403/429 y minutos por fuente no cambian.
+  - **LinkedIn en anchura:** primero la página 1 de TODAS las combinaciones; después las páginas 2 y 3 de las que se
+    llenaron, por rondas y adelantando a quien va grave. Mismas peticiones y mismo tiempo (`paginas_extra` en la salud).
+  - **Refuerzo:** además de LinkedIn, Indeed (6 → 60 búsquedas) y Get on Board, cada ronda busca en Computrabajo (30
+    páginas, 2 por búsqueda, 40 fichas), Bumeran y hermanos (30) y Elempleo (10, 1 página, 20 fichas), sin barridos y
+    con nombres que esa ronda aún no buscó (`refuerzo` en `datos/config.yaml`; 0 apaga una fuente). Todas en paralelo,
+    dentro de los ~3 min que ya usa LinkedIn.
+  - **Salud de la Bodega completa:** `datos/salud_bodega.json` lo pisa cualquier pasada no horaria (la segunda del
+    Reloj, «Buscar ahora» enfocado). La búsqueda de todos (no enfocada, ni horaria, ni de prueba, ni de un cargo) se
+    guarda además en `datos/salud_bodega_completa.json` (lo público, solo cifras como `salud_bodega.json`; lo completo,
+    en `estado_trabajo`) y en el historial privado `trabajo/salud_bodegas.json` (una por fecha, últimos 10 días; nunca
+    en la rama pública).
 
 - **Excepción documentada: LinkedIn público (Oscar, 29 nov 2026, D-19 a).** La regla de las fuentes nuevas es leerlas
   respetando `robots.txt`. El `robots.txt` de LinkedIn prohíbe todo (`Disallow: /`, incluido `/jobs-guest/`, lo que usa
@@ -851,6 +875,12 @@ puede comprobar (v50). Presupuestos en `datos/config.yaml`.
   - al completar (reutilizar, rescatar con su comprobación de enlaces, posts) se atiende primero a la más grave.
   - los barridos remotos sin palabra clave (P-21.21, Computrabajo y Bumeran y hermanos) van primero al país de la
     persona más grave (mismo tope de peticiones; ningún país queda fuera del orden).
+- **Profundidad por gravedad, también de noche (P-21.26).** En la Bodega (búsqueda de todos), cada persona activa lleva
+  la gravedad de su **último día con ejecución** (a esa hora el día aún no tiene asignaciones; `gravedad.calcular_noche`).
+  Solo reparte la profundidad: un nombre más por visita en Computrabajo, Elempleo y Bumeran (gravedad ≥ 0,5) y las
+  páginas siguientes de Computrabajo, Elempleo y LinkedIn por rondas, adelantando a quien va grave
+  (`cobertura.paginas_siguientes`). La página 1 de todas va siempre antes; turnos, pesos, vueltas, selección y gasto no
+  cambian. En las pasadas enfocadas la gravedad hace además lo de arriba. Sin gravedad legible, como antes.
   El resumen privado (`buscar_ahora.perfiles`) guarda además, por persona: `gravedad`, `prioridad`,
   `recibidas_al_empezar`, `umbral`, `dias_en_cero`, `dias_bajo`, `vueltas`, `busquedas` (páginas por fuente),
   `consultas_posts` y `credito_usd` (parte estimada del crédito de sus consultas). El registro público dice solo
@@ -1103,7 +1133,7 @@ puede comprobar (v50). Presupuestos en `datos/config.yaml`.
 
   | Tipo (carpeta) | Lo crea | Proyecto | Se conservan |
   |---|---|---|---|
-  | `semanal/` | `respaldo.yml` (domingos) | el mismo | los **2 últimos** válidos |
+  | `semanal/` | `respaldo.yml` (domingos) | el mismo | los **8 últimos** válidos con `SUPABASE_PLAN=pro`; **2** en el plan gratuito (P-21.28, Oscar, 1 dic) |
   | `instalacion/` | acción «Preparar Supabase», solo antes de aplicar una migración | el mismo | el **último** válido |
   | `antes-de-limpiar/` | `limpiar_fuera_objetivo.yml` | el mismo | todos (no se borran solos) |
   | `traspaso/` | `traspaso.yml` | el de **DESTINO** | todos (no se borran solos) |
@@ -1114,8 +1144,10 @@ puede comprobar (v50). Presupuestos en `datos/config.yaml`.
   proyecto que queda en uso (el antiguo se borra semanas después, `docs/ENTREGA_AL_CLIENTE.md`) y porque, tras cambiar
   los secretos, se lista y se baja con los de siempre; exige `SUPABASE_SECRET_KEY_DESTINO` y se guarda antes de
   restaurar: si no se puede guardar, no se toca el destino ni se marca el origen. Si el bucket más una copia nueva
-  pasaría de 800 MB, el resumen avisa: decidir entre Pro o menos copias. Mientras no se confirme en real cada subida,
-  el artefacto sigue como red de seguridad de **1 día**.
+  pasaría del 80 % de la cuota del plan (1 GB gratuito, 100 GB en Pro), el resumen avisa: decidir entre Pro o menos
+  copias. Mientras no se confirme en real la subida de un tipo, su artefacto sigue como red de seguridad de **1 día**.
+  Confirmadas en real y sin artefacto (P-21.28, 1 dic): `semanal/` (27 y 29 nov) e `instalacion/` (28 nov ×2 y 30 nov).
+  Siguen con artefacto de 1 día, hasta su primera corrida real: `traspaso/` y `antes-de-limpiar/`.
 - El arranque importa un corte coherente; un respaldo previo a cambios no equivale a copias periódicas (domingos,
   `respaldo.yml`). El traspaso (`traspaso.yml`) va a un destino vacío y propio, exige tablas, memoria, colas y reservas
   (no solo cambiar secretos) y el origen trasladado deja de capturar (`docs/ENTREGA_AL_CLIENTE.md`).
@@ -1156,6 +1188,10 @@ Las «Reglas innegociables» de `CLAUDE.md` son el resumen de esta sección: si 
 - Las alertas por correo (Resend) solo llevan cifras por cargo, nunca datos de clientes (v10).
 - No se reintroducen la web de Pages/Cloudflare, Excel, el envío automático de WhatsApp ni el seguimiento de
   postulaciones. No se depende del repositorio `ux_job_agent`.
+- Ningún PR se fusiona solo, salvo los de Dependabot de versión de parche o menor con las cinco suites de CI
+  (`pruebas`, `pruebas-windows`, `panel`, `sql`, `auditoria`) en verde sobre el mismo commit (`dependabot_auto.yml`,
+  Oscar, 1 dic). Las mayores y cualquier PR en rojo esperan a una persona. Sin revisión de PR con IA en CI (los flujos de
+  revisión de PR con Claude se quitaron el 1 dic).
 - No se borra lo entregado, el historial, las reservas ni las colas para «arreglar» un error.
 - No abrir datos reales sin autorización; para probar, `--demo`.
 - Si falta una decisión, se pregunta antes de inventar una regla.
@@ -1231,7 +1267,12 @@ Las «Reglas innegociables» de `CLAUDE.md` son el resumen de esta sección: si 
 
 - **27 nov — objetivo mundial** (ver arriba). Resuelve las dos dudas anteriores: una vacante se conserva si sirve a
   algún perfil (deja de valer el borrado por país de v13) y Brasil es un país como cualquier otro (deja de valer la
-  restricción de v12). El código todavía aplica parte de esas restricciones: ver la lista del PR que lo registró.
+  restricción de v12). Estado del código (revisado el 1 dic, P-21.32): la limpieza manual de `ofertas` ya no borra
+  por país (tampoco por «otro país» del operador; solo idioma y «no sirve»). En modo panel, Brasil ya llega como cualquier país de fuera de la tabla curada (por `paises_mundo`). Siguen
+  a propósito, porque cambiarlos cambiaría qué se entrega hoy: «Remote - LATAM» no incluye Brasil (`cobertura: false`;
+  **pendiente de decisión de Oscar**), `paises_activos` de `datos/config.yaml` (solo el modo heredado; el panel usa los
+  países de sus perfiles) y las regiones del panel («LATAM», «LATAM y España»), que solo convierten una región en sus
+  países al guardar.
 
 ## Dudas para Oscar
 
