@@ -17,8 +17,9 @@ from datetime import datetime, timedelta, timezone
 from buscador import entrega, normalizar, paises, vacante
 from buscador import registro
 from panel.afinidad import MINIMO_POR_PERFIL, MOTIVO_OTRO_PAIS, evaluar, tope_del_dia, umbrales_aviso
-from panel.comprobacion_sirve import (VIGENCIA_COMPROBACION, comprobar_asignada,  # noqa: F401 (se reexportan)
-                                      estado_comprobacion, marcar_comprobando)
+from panel.comprobacion_sirve import (_CERROJO_COMPROBACIONES, _COMPROBACIONES,  # noqa: F401 (se reexportan)
+                                      VIGENCIA_COMPROBACION, comprobar_asignada, estado_comprobacion,
+                                      marcar_comprobando)
 from panel.contenido import MOTIVO_OTRO_OFICIO
 from panel.repositorio import nombres as nombres_de, numeros
 from panel.terminos import grado
