@@ -1,7 +1,8 @@
 name: Copia de seguridad semanal
 
 # Copia cifrada de las tablas del sistema, sus secuencias y la carpeta de trabajo. Se guarda en el bucket PRIVADO
-# `respaldos` de Supabase Storage (buscador/almacen_respaldos.py): quedan las últimas 2 semanas (27 nov).
+# `respaldos` de Supabase Storage (buscador/almacen_respaldos.py): quedan las últimas 8 semanas con Supabase Pro
+# (`SUPABASE_PLAN=pro`, 1 dic) y 2 en el plan gratuito; las más viejas se borran solas.
 # Complementa (no sustituye) las copias diarias que Supabase incluye en sus planes de pago.
 # Usa SUPABASE_DB_URL y SUPABASE_BACKUP_KEY; sin la clave de cifrado la copia no se puede leer: guardarla aparte.
 # Domingos 5:41 a. m. de Bogotá (10:41 UTC). A mano: Actions > Copia de seguridad semanal > Run workflow.
@@ -47,17 +48,8 @@ jobs:
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+          SUPABASE_PLAN: ${{ vars.SUPABASE_PLAN }}  # «pro»: quedan 8 semanales; si falta, 2 (plan gratuito)
         run: python -m buscador.almacen_respaldos subir --tipo semanal --carpeta privado/respaldos
-      # Red de seguridad TEMPORAL (27 nov): hasta confirmar en real la primera subida a Storage. El repo es público:
-      # 1 día y no 90. Oscar decide quitarla tras una corrida real correcta.
-      - name: Red de seguridad temporal (1 día)
-        if: always()
-        uses: actions/upload-artifact@v6
-        with:
-          name: respaldo-semanal-${{ github.run_id }}
-          path: privado/respaldos/*.enc
-          if-no-files-found: ignore
-          retention-days: 1
       - name: Avisar
         if: always()
         env:

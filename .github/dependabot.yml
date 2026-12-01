@@ -1,5 +1,6 @@
 # PR 1.5 (16 nov): GitHub propone cada semana las actualizaciones de librerías y de acciones, como PR que pasan por
-# todas las pruebas antes de que Oscar los fusione. Nada se actualiza solo.
+# todas las pruebas. P-21.28 (Oscar, 1 dic): los de parche o menor se fusionan solos con las cinco suites en verde
+# (.github/workflows/dependabot_auto.yml); el resto (y cualquier PR en rojo) espera a una persona.
 # Python: requirements.in (lo que pedimos) → requirements.txt (uv pip compile --universal, con huellas); Dependabot
 # actualiza ambos con el ecosistema `uv` (P-13.2; el porqué está en pruebas/test_dependencias.py).
 # Las versiones mayores (cambios que pueden romper) no se proponen solas: se hacen a propósito en un PR revisado.

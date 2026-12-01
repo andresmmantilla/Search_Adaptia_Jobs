@@ -47,7 +47,9 @@ no se crean archivos `CONTRATO_DATOS_vNN.md`.** Un campo nuevo de la entrega va 
 y después al código. Si una regla nueva contradice otra, se reemplaza la vieja en su sección (no se apila).
 
 ## Cómo se trabaja
-- Una rama por alcance autorizado y un PR que Oscar revisa y fusiona. Nunca auto-fusionar.
+- Una rama por alcance autorizado y un PR que Oscar revisa y fusiona. Nunca auto-fusionar, con una sola excepción
+  (Oscar, 1 dic): los PR de Dependabot de versión de parche o menor se fusionan solos con las cinco suites de CI en
+  verde (`dependabot_auto.yml`); las mayores quedan abiertas.
 - Antes de abrir cada PR: skill `thermos` (`.claude/skills/thermos/`) con sus dos revisores de solo lectura
   (`.claude/agents/thermos-errores.md` y `thermos-calidad.md`) sobre `git diff origin/main...HEAD`; lo grave se arregla
   antes de pedir revisión.
@@ -72,7 +74,7 @@ y después al código. Si una regla nueva contradice otra, se reemplaza la vieja
   escribe la bodega).
 - `.github/workflows/`: `bodega.yml` (búsqueda diaria y «Buscar ahora»), `incremental.yml` (captura horaria),
   `reloj.yml` (relevos de 30 min), `mensajes.yml`, `profunda.yml`, `diagnostico.yml`, `preparar.yml`, `respaldo.yml`,
-  `traspaso.yml`, `limpiar_fuera_objetivo.yml`, `inventario.yml`.
+  `traspaso.yml`, `limpiar_fuera_objetivo.yml`, `inventario.yml`, `vigia.yml`, `repo-vivo.yml`, `dependabot_auto.yml`.
 - `.claude/skills/`: `nueva-familia`, `ampliar-mapa`, `diagnostico`, `nueva-fuente` (leen archivos cortos),
   `auditor-ux` (no implementa sin aprobación), `auditoria-codigo`, `thermos`.
 

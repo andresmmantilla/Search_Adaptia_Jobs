@@ -148,6 +148,10 @@ Pásale (por correo o chat privado, no en el aviso público):
 
 ### La copia de seguridad semanal
 
+Cada domingo se guarda una copia cifrada en el bucket privado `respaldos` de Supabase. Con Supabase Pro (variable
+`SUPABASE_PLAN` en `pro`) quedan las **8 últimas** (unas 8 semanas, ~0,8 GB de los 100 GB del plan); en el plan
+gratuito, las 2 últimas. Las más viejas se borran solas al subir la nueva; nunca se borra la última buena.
+
 <a id="rojo-respaldo"></a>
 #### «Copia de seguridad semanal» terminó en rojo
 
@@ -284,17 +288,6 @@ propio aviso.
 
 - Da el paso que trae el propio aviso. Si no lo entiendes, [llama a un desarrollador](#llamar-desarrollador) con la
   fecha que dice el aviso.
-
-<a id="caduca-token-de-claude-claude-code-oauth-token"></a>
-#### «Token de Claude (CLAUDE_CODE_OAUTH_TOKEN)» caduca el 2027-11-27
-
-- **Qué significa:** caduca la clave que usa la revisión automática de cambios con Claude en GitHub. El aviso llega
-  30 días antes y ya sale como URGENTE (es una clave), pero no corre prisa para el cliente.
-- **¿Afecta al cliente?** **No.** La búsqueda, el panel y las vacantes no la usan. Solo salen en rojo los flujos
-  «Claude» y «Claude Code Review» cuando alguien propone un cambio de código.
-- **El paso:** si nadie usa Claude para revisar cambios, pide a un desarrollador que borre esos dos flujos y esta
-  línea del archivo. Si sí se usa, quien tenga la suscripción de Claude genera una clave nueva (con la orden
-  `claude setup-token`, en la terminal de su computador; si no sabes hacerlo, pídeselo a un desarrollador) y la pega en GitHub → **Settings** → **Secrets and variables** → **Actions** → `CLAUDE_CODE_OAUTH_TOKEN` → **Update**.
 
 <a id="caduca-clave-antigua-service-role-de-supabase-supabase-secret-key"></a>
 #### «Clave antigua service_role de Supabase (SUPABASE_SECRET_KEY)» caduca el 2027-01-01
@@ -621,7 +614,6 @@ Fechas aproximadas, calculadas el 28 nov 2026. El Vigía avisa antes de cada una
 | **Cada mes** | Se repone solo el crédito de Apify (USD 5 en la cuenta gratuita). Al acabarse, el sistema deja de pedir posts de LinkedIn hasta el mes siguiente, sin romperse | Si quieres más posts para quien va corto: Apify Starter | USD 19/mes |
 | **Cada vez que pasan 30 días sin cambios** | Aviso de [días sin cambios](#commit); a los 60 GitHub apaga todo | Dar ese paso (2 minutos) | Gratis |
 | **1 dic 2027** (y cada año) | Caduca la llave de «Buscar ahora» (`GITHUB_ACCIONES_TOKEN`); GitHub también la borra si pasa un año sin usarse | El Vigía avisa 30 días antes: [ver su sección](#caduca-llave-de-buscar-ahora-github-acciones-token) | Gratis |
-| **27 nov 2027** | Caduca el token de Claude (solo revisión de cambios, no afecta al cliente) | [Ver su sección](#caduca-token-de-claude-claude-code-oauth-token) | — |
 | **Nov 2027 – oct 2028** | Fin de soporte de Node 24 (abr 2028), Debian 12 (jun 2028) y Python 3.12 (oct 2028) | Un desarrollador actualiza las versiones, una vez | Horas de desarrollador |
 
 ---
@@ -705,6 +697,28 @@ Revisa en este orden:
   verde con «CORTA».
 - **Qué hacer:** nada. Solo se entregan vacantes con el enlace comprobado y al día siguiente suele normalizarse.
   **Nunca** pongas en el sistema tu sesión ni tu cookie de LinkedIn, ni la de nadie.
+
+<a id="dependabot"></a>
+### PR de Dependabot (actualizaciones de librerías) que quedan abiertos
+
+- **Qué es:** cada lunes Dependabot propone actualizaciones de librerías como PR. El flujo **«Dependabot
+  automático»** (`.github/workflows/dependabot_auto.yml`, desde el 1 dic) fusiona **solo** los de versión de
+  **parche o menor**, y solo cuando las cinco suites de «Pruebas» (`pruebas`, `pruebas-windows`, `panel`, `sql`,
+  `auditoria`) terminaron en verde sobre ese mismo cambio. Espera hasta 60 minutos.
+- **Quedan abiertos, a propósito:** las versiones **mayores**, los que tienen alguna suite en rojo y los que tardaron
+  más de 60 minutos. Si el PR cambia flujos de GitHub (actualizaciones de «actions»), GitHub puede no dejar que se
+  fusione solo: el flujo deja un comentario en el PR y lo deja abierto. Si una suite salió en rojo y alguien la
+  relanzó hasta verde, el flujo no vuelve a intentarlo: ese PR también se fusiona a mano. Tras cada fusión automática
+  vuelve a correr «Pruebas» sobre `main`: si esa corrida sale en rojo, [llama a un desarrollador](#llamar-desarrollador).
+- **Qué hacer:** no es urgente. Una vez al mes, mira GitHub → **Pull requests**. Un PR de Dependabot con todo en verde
+  y el comentario «No se pudo fusionar solo» se puede fusionar a mano (**Squash and merge**). Uno en rojo o de versión
+  mayor: [llama a un desarrollador](#llamar-desarrollador); no lo fusiones.
+- **Para apagarlo:** Actions → **Dependabot automático** → **«…»** → **Disable workflow**. Los PR volverán a quedar
+  todos abiertos, como antes.
+- **Si un día se quiere usar el auto-merge nativo de GitHub** (Settings → General → «Allow auto-merge» y un ruleset en
+  `main` que exija las cinco suites): ese ruleset rechazaría el commit directo de **«Repo vivo»** (ver
+  [días sin cambios](#commit)), así que antes hay que darle a ese flujo otra forma de hacer su commit. Hoy no hace
+  falta ningún ajuste en GitHub.
 
 <a id="correos-proveedores"></a>
 ### Correos de Supabase, Apify, Render o GitHub

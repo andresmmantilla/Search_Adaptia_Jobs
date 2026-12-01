@@ -6,7 +6,7 @@ no el país donde vive: si pide español, solo en español aunque viva en un pa�
 le llegan en inglés aunque viva en un país hispanohablante, en Brasil o en cualquier otro. El origen LATAM/España es
 histórico. Los idiomas de aviso aceptados siguen siendo solo español e inglés.
 
-Fuente principal de las reglas del proyecto (estado al 30 nov 2026, hasta v52 y las decisiones del 27 al 30 nov). Cada regla dice cómo es **hoy**; entre
+Fuente principal de las reglas del proyecto (estado al 1 dic 2026, hasta v52 y las decisiones del 27 al 30 nov). Cada regla dice cómo es **hoy**; entre
 paréntesis va el contrato de donde sale, por si hace falta el detalle. Si una versión posterior corrigió a otra, aquí
 solo queda la posterior. Los `docs/CONTRATO_DATOS_vNN.md` son históricos: se conservan porque el código y las pruebas
 los citan, pero no se editan ni se crean nuevos.
@@ -1119,7 +1119,7 @@ puede comprobar (v50). Presupuestos en `datos/config.yaml`.
 
   | Tipo (carpeta) | Lo crea | Proyecto | Se conservan |
   |---|---|---|---|
-  | `semanal/` | `respaldo.yml` (domingos) | el mismo | los **2 últimos** válidos |
+  | `semanal/` | `respaldo.yml` (domingos) | el mismo | los **8 últimos** válidos con `SUPABASE_PLAN=pro`; **2** en el plan gratuito (P-21.28, Oscar, 1 dic) |
   | `instalacion/` | acción «Preparar Supabase», solo antes de aplicar una migración | el mismo | el **último** válido |
   | `antes-de-limpiar/` | `limpiar_fuera_objetivo.yml` | el mismo | todos (no se borran solos) |
   | `traspaso/` | `traspaso.yml` | el de **DESTINO** | todos (no se borran solos) |
@@ -1130,8 +1130,10 @@ puede comprobar (v50). Presupuestos en `datos/config.yaml`.
   proyecto que queda en uso (el antiguo se borra semanas después, `docs/ENTREGA_AL_CLIENTE.md`) y porque, tras cambiar
   los secretos, se lista y se baja con los de siempre; exige `SUPABASE_SECRET_KEY_DESTINO` y se guarda antes de
   restaurar: si no se puede guardar, no se toca el destino ni se marca el origen. Si el bucket más una copia nueva
-  pasaría de 800 MB, el resumen avisa: decidir entre Pro o menos copias. Mientras no se confirme en real cada subida,
-  el artefacto sigue como red de seguridad de **1 día**.
+  pasaría del 80 % de la cuota del plan (1 GB gratuito, 100 GB en Pro), el resumen avisa: decidir entre Pro o menos
+  copias. Mientras no se confirme en real la subida de un tipo, su artefacto sigue como red de seguridad de **1 día**.
+  Confirmadas en real y sin artefacto (P-21.28, 1 dic): `semanal/` (27 y 29 nov) e `instalacion/` (28 nov ×2 y 30 nov).
+  Siguen con artefacto de 1 día, hasta su primera corrida real: `traspaso/` y `antes-de-limpiar/`.
 - El arranque importa un corte coherente; un respaldo previo a cambios no equivale a copias periódicas (domingos,
   `respaldo.yml`). El traspaso (`traspaso.yml`) va a un destino vacío y propio, exige tablas, memoria, colas y reservas
   (no solo cambiar secretos) y el origen trasladado deja de capturar (`docs/ENTREGA_AL_CLIENTE.md`).
@@ -1171,6 +1173,10 @@ Las «Reglas innegociables» de `CLAUDE.md` son el resumen de esta sección: si 
 - Las alertas por correo (Resend) solo llevan cifras por cargo, nunca datos de clientes (v10).
 - No se reintroducen la web de Pages/Cloudflare, Excel, el envío automático de WhatsApp ni el seguimiento de
   postulaciones. No se depende del repositorio `ux_job_agent`.
+- Ningún PR se fusiona solo, salvo los de Dependabot de versión de parche o menor con las cinco suites de CI
+  (`pruebas`, `pruebas-windows`, `panel`, `sql`, `auditoria`) en verde sobre el mismo commit (`dependabot_auto.yml`,
+  Oscar, 1 dic). Las mayores y cualquier PR en rojo esperan a una persona. Sin revisión de PR con IA en CI (los flujos de
+  revisión de PR con Claude se quitaron el 1 dic).
 - No se borra lo entregado, el historial, las reservas ni las colas para «arreglar» un error.
 - No abrir datos reales sin autorización; para probar, `--demo`.
 - Si falta una decisión, se pregunta antes de inventar una regla.
@@ -1246,7 +1252,12 @@ Las «Reglas innegociables» de `CLAUDE.md` son el resumen de esta sección: si 
 
 - **27 nov — objetivo mundial** (ver arriba). Resuelve las dos dudas anteriores: una vacante se conserva si sirve a
   algún perfil (deja de valer el borrado por país de v13) y Brasil es un país como cualquier otro (deja de valer la
-  restricción de v12). El código todavía aplica parte de esas restricciones: ver la lista del PR que lo registró.
+  restricción de v12). Estado del código (revisado el 1 dic, P-21.32): la limpieza manual de `ofertas` ya no borra
+  por país (tampoco por «otro país» del operador; solo idioma y «no sirve»). En modo panel, Brasil ya llega como cualquier país de fuera de la tabla curada (por `paises_mundo`). Siguen
+  a propósito, porque cambiarlos cambiaría qué se entrega hoy: «Remote - LATAM» no incluye Brasil (`cobertura: false`;
+  **pendiente de decisión de Oscar**), `paises_activos` de `datos/config.yaml` (solo el modo heredado; el panel usa los
+  países de sus perfiles) y las regiones del panel («LATAM», «LATAM y España»), que solo convierten una región en sus
+  países al guardar.
 
 ## Dudas para Oscar
 

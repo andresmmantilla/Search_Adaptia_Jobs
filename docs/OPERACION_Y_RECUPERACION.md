@@ -319,7 +319,7 @@ carpeta sin manifiesto es una subida a medias: no sirve. También se ven en el p
 
 | Tipo | Cuándo se crea | En qué proyecto buscarlo | Quedan | Cuándo usarlo |
 |---|---|---|---|---|
-| `semanal` | domingos (`respaldo.yml`) | el actual | las 2 últimas | recuperar la base de una fecha |
+| `semanal` | domingos (`respaldo.yml`) | el actual | las 8 últimas con Pro (`SUPABASE_PLAN=pro`); 2 en el gratuito | recuperar la base de una fecha |
 | `instalacion` | antes de aplicar una migración (acción «Preparar Supabase») | el actual | la última | una migración dejó mal la base: volver a justo antes |
 | `antes-de-limpiar` | antes de `limpiar_fuera_objetivo.yml` | el actual | todas | deshacer una limpieza |
 | `traspaso` | al traspasar (`traspaso.yml`), antes de restaurar | el **destino** del traspaso | todas | el destino quedó mal después del traspaso y el Supabase antiguo ya no existe |
