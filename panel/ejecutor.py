@@ -14,7 +14,7 @@ from panel.acciones import CLAVE_PEDIDA, ENFOQUE_COMPLETO, ENFOQUE_FALTANTES, EN
 from panel import contenido, gravedad as grav
 from panel.modelos import Configuracion
 from pydantic import ValidationError
-from panel.repositorio import RepositorioSupabase, hoy, paginar, por_ids, recibidas_de
+from panel.repositorio import ErrorRepositorio, RepositorioSupabase, hoy, paginar, por_ids, recibidas_de
 from panel.terminos import en_espanol, grado, hermanos_del_cargo
 
 
@@ -583,14 +583,14 @@ def leer_recibidas(repo, perfil_ids):
     P-12.15: la usan el lote del día, los tres pasos que completan (reutilizar, rescatar y posts) y la bandeja «Por
     confirmar» (antes eran dos lecturas por corrida, y el lote no miraba ninguna). Trae una entrada por cada persona
     pedida, aunque no tenga historial. Si la lectura falla devuelve None con un aviso sin datos de clientes, y en esta
-    corrida no se completa a nadie (la siguiente vuelve a intentarlo): con un historial a medias podría repetirse una
-    vacante."""
+    pasada no se registra nada (P-12.15b; la siguiente vuelve a intentarlo): con un historial a medias podría repetirse
+    una vacante."""
     try:
         return recibidas_de(repo.pedir, perfil_ids, tamano=500)
     except Exception as e:  # noqa: BLE001 — sin el historial completo no se completa a nadie (regla de no repetir)
         registro.aviso("ejecutor:recibidas", RuntimeError(
-            f"{type(e).__name__}: no se pudo leer completo lo que ya recibió cada persona; en esta corrida no se "
-            "completa a nadie con días anteriores, la bodega ni posts"))
+            f"{type(e).__name__}: no se pudo leer completo lo que ya recibió cada persona; en esta pasada no se "
+            "registra nada (ni el lote ni lo que completa); la siguiente lo vuelve a intentar"))
         return None
 
 
@@ -620,6 +620,40 @@ def _vistas(recibidas, filas, bajos):
     return vistas
 
 
+TANDA_REUTILIZAR = 50  # vacantes por petición al traer la ficha completa (la dirección no crece)
+
+
+def _previas_utiles(repo, fecha, desde, quienes):
+    """P-12.4 (E-REN T4): las filas de `entregas_diarias` de los últimos días (antes de `fecha`) que alguno de
+    `quienes` ([(cargo operativo, lo que ya vio)]) podría recibir al reutilizar, en el orden de siempre: las más
+    recientes primero y, el mismo día, por vacante. Antes se bajaban 14 días de fichas completas (`select=*`, con la
+    descripción) en cada corrida. Ahora: (1) se leen solo id, fecha y título (keyset); (2) se descartan las que el
+    título no reconoce para ningún cargo de quien va corto o que todos ellos ya vieron (las mismas dos condiciones con
+    que `_reutilizar` las saltaba, y lo visto solo crece durante la corrida, así que no cambia el resultado); (3) solo
+    de las que quedan se trae la ficha, en tandas de 50 por id. Una ficha que no llega es un error: no se reutiliza con
+    datos a medias."""
+    ligeras = sorted((r for r in paginar(repo.pedir, "entregas_diarias", "vacante_id",
+                                         {"delivery_date": f"gte.{desde}",
+                                          "select": "vacante_id,delivery_date,titulo:snapshot->>titulo"})
+                      if (r.get("delivery_date") or "") < fecha), key=lambda r: r["delivery_date"], reverse=True)
+    utiles = [r["vacante_id"] for r in ligeras
+              if any(r["vacante_id"] not in vistas and grado(r.get("titulo") or "", raw, cercanos=True)[0]
+                     for raw, vistas in quienes)]
+    fichas = {}
+    for inicio in range(0, len(utiles), TANDA_REUTILIZAR):
+        tanda = utiles[inicio:inicio + TANDA_REUTILIZAR]
+        lote = repo.pedir("GET", "entregas_diarias", params={
+            "delivery_date": f"gte.{desde}", "vacante_id": "in.(" + ",".join(tanda) + ")",
+            "select": "vacante_id,delivery_date,match_grade,snapshot", "order": "vacante_id", "limit": len(tanda)})
+        if not isinstance(lote, list):
+            raise ErrorRepositorio("Lectura de fichas para reutilizar con una respuesta inesperada.")
+        pedidas = set(tanda)
+        fichas.update((r["vacante_id"], r) for r in lote if r.get("vacante_id") in pedidas)
+        if any(i not in fichas for i in tanda):
+            raise ErrorRepositorio("Lectura de fichas para reutilizar incompleta.")
+    return [fichas[i] for i in utiles]
+
+
 def _reutilizar(repo, cfg, fecha, completar, filas, fila, operativos, recibidas):
     """Contrato v11: a cada perfil que no llega a su objetivo (v49: su meta diaria; antes, el mínimo de 5) se le añaden
     vacantes elegidas en días anteriores (para otros clientes o por el cupo) que cumplen sus filtros —con las mismas
@@ -629,16 +663,13 @@ def _reutilizar(repo, cfg, fecha, completar, filas, fila, operativos, recibidas)
     if not bajos:
         return 0
     desde = (datetime.fromisoformat(fecha) - timedelta(days=DIAS_REUTILIZAR)).date().isoformat()
-    previas = list(paginar(repo.pedir, "entregas_diarias", "vacante_id",
-                           {"delivery_date": f"gte.{desde}", "select": "*"}))
-    # Las más recientes primero (y, el mismo día, por vacante), como antes pedía `order`.
-    previas = sorted((r for r in previas if r.get("delivery_date", "") < fecha), key=lambda r: r["delivery_date"],
-                     reverse=True)
     vistas_por_perfil = _vistas(recibidas, filas, bajos)
     enviadas = {}
     for b in por_ids(repo.pedir, "panel_borradores", "cliente_id", (str(p.cliente_id) for _, p in bajos),
                      "id,cliente_id,vacantes"):
         enviadas.setdefault(b["cliente_id"], set()).update(b.get("vacantes") or [])
+    previas = _previas_utiles(repo, fecha, desde, [(operativos[str(c.id)], vistas_por_perfil[str(p.id)] |
+                                                    enviadas.get(str(p.cliente_id), set())) for c, p in bajos])
     añadidas = 0
     for cargo, p in bajos:
         raw = operativos[str(cargo.id)]
@@ -977,8 +1008,9 @@ def registrar(repo, version, fecha, reporte=None, reglas_info=None, vacantes=Non
             registro.aviso("ejecutor:ya-hoy", e)
             ya_hoy = None
     # P-12.1 y P-12.15: una sola lectura de lo que ya recibió cada persona de los cargos activos. La usan el lote, los
-    # pasos que completan y «Por confirmar». Si falla, esta corrida solo registra el lote (sin poder filtrarlo, como
-    # antes de la 12.15) y no completa a nadie: nada se completa con datos a medias.
+    # pasos que completan y «Por confirmar». P-12.15b (lote estricto, Oscar 28 nov): si falla, en esta pasada NO se
+    # registra nada (ni el lote, que no se podría filtrar, ni lo que completa, ni «Por confirmar»); la ejecución queda
+    # «parcial» con `historial_sin_leer` y la pasada siguiente (cada hora, el Reloj o «Buscar ahora») lo vuelve a intentar.
     recibidas = leer_recibidas(repo, dict.fromkeys(str(p.id) for c in cfg.cargos if c.activo
                                                    for p in cfg.perfiles_activos(str(c.id))))
     antes = _antes_de_esta_ejecucion(recibidas, ya_hoy) if recibidas is not None else {}
@@ -1012,6 +1044,8 @@ def registrar(repo, version, fecha, reporte=None, reglas_info=None, vacantes=Non
             continue
         cargo_id = row["role_id"].split(":", 1)[1]
         conteos[cargo_id] = conteos.get(cargo_id, 0) + 1
+        if recibidas is None:
+            continue  # P-12.15b: sin saber qué recibió cada persona, nada del lote se asigna en esta pasada
         candidatos = [(p, cargo_id) for p in cfg.perfiles_activos(cargo_id)] if cargo_id in cargos_json else []
         # Contrato v43: si la vacante también es del otro cargo (exacto o similar; nunca solo «cercano»), llega a sus
         # perfiles sin ocupar su cupo.
@@ -1106,7 +1140,7 @@ def registrar(repo, version, fecha, reporte=None, reglas_info=None, vacantes=Non
         repo.pedir("POST", "panel_asignaciones", params={"on_conflict": "ejecucion_id,perfil_id,vacante_id"},
                     json=filas[inicio:inicio + 250], headers={"Prefer":"resolution=ignore-duplicates"})
     por_confirmar = {}
-    if hasattr(repo, "candidatas_por_confirmar"):
+    if hasattr(repo, "candidatas_por_confirmar") and recibidas is not None:
         try:  # contrato v16: bandeja «Por confirmar» (y lo que las reglas del operador ya resuelven solas)
             from panel import revision
             bodega.etapa("Preparar la bandeja «Por confirmar»")
@@ -1133,8 +1167,18 @@ def registrar(repo, version, fecha, reporte=None, reglas_info=None, vacantes=Non
     from buscador.validacion import errores_catalogo, problemas
     # Contrato v52: una corrida CORTA ya no falla en GitHub, pero aquí sigue siendo «parcial» (averías + cortes).
     confirmado = reporte is None or not (errores_catalogo(reporte) if reporte.get("modo") == "incremental" else problemas(reporte))
+    if recibidas is None and ejecucion.get("estado") in ("parcial", "completa") and ejecucion.get("resumen"):
+        # P-12.15b: una pasada posterior que no registró nada no pisa el estado ni las cifras que dejó la anterior
+        # (siguen siendo lo asignado hoy); solo anota que esta no pudo leer el historial y suma sus búsquedas.
+        busquedas = _sumar_busquedas(ejecucion["resumen"].get("busquedas_por_perfil"),
+                                     (reporte or {}).get("busquedas_por_perfil"))
+        repo.pedir("PATCH", "panel_ejecuciones", params={"id": "eq." + ejecucion["id"]},
+                   json={"resumen": {**ejecucion["resumen"], "historial_sin_leer": True,
+                                     **({"busquedas_por_perfil": busquedas} if busquedas else {})},
+                         "terminada_en": datetime.now().astimezone().isoformat()})
+        return aporte_apify
     repo.pedir("PATCH", "panel_ejecuciones", params={"id": "eq." + ejecucion["id"]},
-        json={"estado": "parcial" if any(faltantes.values()) or not confirmado else "completa",
+        json={"estado": "parcial" if any(faltantes.values()) or not confirmado or recibidas is None else "completa",
               "resumen": {"vacantes": sum(conteos.values()), "meta": cfg.total, "techo": cfg.techo_diario,
                           # Contrato v43: cifras que no se contradicen en el Resumen.
                           "vacantes_vigentes": sum(n for c, n in conteos.items() if c in cargos_json),
@@ -1149,6 +1193,7 @@ def registrar(repo, version, fecha, reporte=None, reglas_info=None, vacantes=Non
                           "ampliadas": sum(any(isinstance(e, dict) and e.get("ampliacion") for e in f["explicacion"]) for f in filas),
                           "reutilizadas": reutilizadas, "rescatadas": rescatadas, "posts": posts, **por_confirmar,
                           "lote_ya_recibidas": lote_ya_recibidas,  # P-12.15: repeticiones del lote evitadas
+                          **({"historial_sin_leer": True} if recibidas is None else {}),  # P-12.15b
                           **({"apify": aporte_apify} if aporte_apify else {}),
                           **({"busquedas_por_perfil": b} if (b := _sumar_busquedas(
                               (ejecucion.get("resumen") or {}).get("busquedas_por_perfil"),

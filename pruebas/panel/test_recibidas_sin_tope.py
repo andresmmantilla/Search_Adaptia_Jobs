@@ -153,11 +153,12 @@ def test_una_lectura_que_falla_a_mitad_no_deja_completar(cfg, capsys, fallo, reg
                       "entregas_diarias": hoy_rows}, fallar=segunda_pagina)
     registrar(repo, cfg, bodega)
     ids = [a["vacante_id"] for a in repo.asignadas if a["perfil_id"] == p["id"]]
-    assert ids == ["h000000000000001"]  # lo del día se registra; nada se completa con un historial a medias
+    assert ids == []  # P-12.15b: con un historial a medias no se registra nada, ni siquiera lo del día
     resumen = repo.ejecucion["resumen"]
     assert resumen["rescatadas"] == resumen["reutilizadas"] == resumen["posts"] == 0
+    assert resumen["historial_sin_leer"] is True and repo.ejecucion["estado"] == "parcial"
     err = capsys.readouterr().err
-    assert "[aviso] ejecutor:recibidas" in err and "en esta corrida no se completa a nadie" in err
+    assert "[aviso] ejecutor:recibidas" in err and "en esta pasada no se registra nada" in err
     assert p["id"] not in err and p["cliente_id"] not in err  # el aviso no lleva datos de clientes
 
 
