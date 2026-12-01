@@ -1,7 +1,9 @@
 name: Revisar y limpiar vacantes fuera del objetivo
 
-# Contrato v13 (docs/CONTRATO_DATOS_v13.md). Paso 1: lanzarla sin marcar «aplicar». No cambia nada: deja el listado en
-# Artifacts → listado-para-revisar (abrir revision.html) y una huella en el resumen. Paso 2: tras revisar, lanzarla otra
+# Contrato v13 (docs/CONTRATO_DATOS_v13.md), sin el borrado por país desde P-21.32 (objetivo mundial): propone borrar
+# solo otros idiomas y lo que el operador descartó; la ubicación dudosa va a «revisar». Paso 1: lanzarla sin marcar
+# «aplicar». No cambia nada: deja el listado en Artifacts → listado-para-revisar (abrir revision.html) y una huella en
+# el resumen. Paso 2: tras revisar, lanzarla otra
 # vez con «aplicar», la huella, los números a conservar (si los hay), los de «revisar» que también quieras borrar y
 # BORRAR. Antes de aplicar guarda una copia cifrada de las tablas en el bucket privado `respaldos` de Supabase Storage
 # (carpeta antes-de-limpiar/, no se borra sola).

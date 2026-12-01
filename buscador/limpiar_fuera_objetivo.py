@@ -1,10 +1,11 @@
-"""Revisión y limpieza de `ofertas` contra el objetivo (contrato v13): vacantes que una persona de LATAM o España puede
-aprovechar, escritas en español o inglés. Incluye y amplía la limpieza del contrato v12 (portugués y solo Brasil).
+"""Revisión y limpieza de `ofertas` contra el objetivo: vacantes escritas en español o inglés (contrato v13; desde
+la decisión del 27 nov, objetivo mundial, el país ya no es motivo para borrar).
 
 Cada fila de `ofertas` se vuelve a juzgar con las reglas vigentes (`vacante.reetiquetar`, `paises.elegibles`) usando la
 vacante completa del catálogo; si no hay catálogo, con la propia fila (título, ubicación, modalidad, idioma):
-- **borrar**: idioma distinto de español o inglés; presencial o híbrida fuera de LATAM y España; remota solo para
-  otros países (incluido «solo Brasil»).
+- **borrar**: idioma distinto de español o inglés, o descartada por el operador en «Por confirmar» (v17). Una vacante
+  de cualquier país (también solo de Brasil o presencial fuera de LATAM y España) ya no se propone para borrar: puede
+  servir a un perfil de ese país (P-21.32; antes, v13 la borraba).
 - **revisar**: la ubicación no se puede confirmar. No se borra salvo que el operador lo pida por su número.
 - el resto se conserva y no aparece en el listado.
 
@@ -28,22 +29,8 @@ from buscador import paises, vacante
 
 BORRAR, REVISAR = "borrar", "revisar"
 IDIOMAS = {"pt": "portugués", "fr": "francés", "de": "alemán", "it": "italiano"}
-RAZON = "contrato v13: fuera del objetivo (idioma o país)"
+RAZON = "fuera del objetivo (idioma o descartada por el operador)"
 MODOS_OFERTA = {"remote": True, "remoto": True}
-
-
-def _motivo_lugar(v):
-    """Motivo de país, o '' si se puede aplicar desde LATAM o España. `v` ya recalculada."""
-    if v.get("paises"):
-        return ""
-    if v.get("confianza_pais") not in ("alta", "media"):
-        return ""
-    nota = v.get("nota_pais") or ""
-    if nota == "país fuera de la cobertura":
-        return "solo para Brasil" if v.get("modalidad") == "remoto" else "presencial o híbrida en Brasil"
-    if v.get("modalidad") == "remoto":
-        return "remota solo para otros países"
-    return "presencial o híbrida fuera de LATAM y España"
 
 
 def decidir(datos=None, descripcion="", oferta=None):
@@ -59,10 +46,9 @@ def decidir(datos=None, descripcion="", oferta=None):
         idioma = oferta.get("posting_language") or ""
     if idioma in IDIOMAS:
         return BORRAR, "escrita en " + IDIOMAS[idioma]
-    motivo = _motivo_lugar(v)
-    if motivo:
-        return BORRAR, motivo
-    if v.get("confianza_pais") == "baja" or not v.get("paises"):
+    # P-21.32 (objetivo mundial, decisión 27 nov): el país no es motivo para borrar; una ubicación clara de cualquier
+    # país se conserva. Solo la que no se puede confirmar va a «revisar».
+    if v.get("confianza_pais") not in ("alta", "media"):
         return REVISAR, "ubicación sin confirmar"
     return "", ""
 

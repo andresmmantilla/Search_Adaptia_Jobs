@@ -1,4 +1,5 @@
-"""Contrato v13: reglas de la revisión de vacantes fuera del objetivo (sin base de datos; con SQL: probar_limpieza.py)."""
+"""Contrato v13 (sin el borrado por país desde P-21.32): reglas de la revisión de vacantes fuera del objetivo (sin base
+de datos; con SQL: probar_limpieza.py)."""
 import pytest
 
 from buscador import catalogo, limpiar_fuera_objetivo as limpieza, paises
@@ -13,15 +14,23 @@ def test_decision_por_caso(caso):
 
 
 @pytest.mark.parametrize("ubicacion, modo, esperado", [
-    ("Varsovia, Mazovia, Polonia", "onsite", ("borrar", "presencial o híbrida fuera de LATAM y España")),
-    ("São Paulo, SP, Brazil", "hybrid", ("borrar", "presencial o híbrida en Brasil")),
-    ("Remote, United Kingdom", "remote", ("borrar", "remota solo para otros países")),
+    # P-21.32 (objetivo mundial): una ubicación clara de cualquier país se conserva; solo la dudosa va a revisar.
+    ("Varsovia, Mazovia, Polonia", "onsite", ("", "")),
+    ("São Paulo, SP, Brazil", "hybrid", ("", "")),
+    ("Remote, United Kingdom", "remote", ("", "")),
     ("Remote - LATAM", "remote", ("", "")),
     ("Ciudad de México, México", "onsite", ("", "")),
+    ("Remote Remoto", "remote", ("revisar", "ubicación sin confirmar")),
 ])
 def test_fila_sin_catalogo_se_juzga_por_sus_columnas(ubicacion, modo, esperado):
     oferta = {"job_title": "QA Engineer", "location": ubicacion, "work_mode": modo, "posting_language": "en"}
     assert limpieza.decidir(None, "", oferta) == esperado
+
+
+def test_otro_idioma_se_sigue_borrando_aunque_el_pais_sea_claro():
+    oferta = {"job_title": "QA Engineer", "location": "Varsovia, Mazovia, Polonia", "work_mode": "onsite",
+              "posting_language": "pt"}
+    assert limpieza.decidir(None, "", oferta) == ("borrar", "escrita en portugués")
 
 
 def test_elegir_exige_huella_y_numeros_validos(tmp_path):
