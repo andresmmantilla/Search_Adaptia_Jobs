@@ -151,8 +151,9 @@ def test_flujo_solo_lee_archivos_y_su_esquema_es_el_de_python():
     assert set(item["properties"]) == set(item_py["properties"])
     for campo in ("decision", "confianza"):
         assert item["properties"][campo]["enum"] == item_py["properties"][campo]["enum"]
-    assert esquema["properties"]["decisiones"]["maxItems"] == ia.TOPE
-    assert flujo[True] == {"workflow_dispatch": None}  # solo a mano o desde el panel
+    assert esquema["properties"]["decisiones"]["maxItems"] == ia.TOPE_MAXIMO
+    assert set(flujo[True]) == {"workflow_dispatch"}  # solo a mano o desde el panel
+    assert set(flujo[True]["workflow_dispatch"]["inputs"]) == {"tope", "resolver_todo", "forzar"}
     assert "contents: write" not in texto and "git push" not in texto
 
 
@@ -227,11 +228,11 @@ def test_limites_de_consumo_del_flujo():
     claude = next(p for p in trabajo["steps"] if str(p.get("uses", "")).startswith("anthropics/claude-code-action@"))
     args = claude["with"]["claude_args"]
     assert "--model claude-sonnet-5-5\n" in args
-    assert int(re.search(r"--max-turns (\d+)", args).group(1)) <= 4
+    assert int(re.search(r"--max-turns (\d+)", args).group(1)) <= 6
     assert "TOPE_DIA" in claude["if"]
     tope = next(p for p in trabajo["steps"] if "TOPE_DIA=si" in str(p.get("run", "")))
     assert "-ge 2" in tope["run"]
-    assert ia.TOPE == 40 and ia.LARGO_TEXTO <= 900
+    assert ia.TOPE == 40 and ia.TOPE_MAXIMO == 80 and ia.LARGO_TEXTO <= 900
 
 
 def test_maximo_dos_revisiones_al_dia():
@@ -261,3 +262,22 @@ def test_listado_compacto_una_vacante_por_linea():
     texto = ia.a_texto(datos)
     assert json.loads(texto) == datos
     assert len(texto.splitlines()) == len(datos["vacantes"]) + 2
+
+
+def test_resolver_todo_aplica_media_y_baja_pero_no_las_dudosas():
+    """Oscar, 1 dic: a mano, «resolver todo» aplica toda decisión que no sea «dudosa», con cualquier confianza."""
+    r = RepositorioDemo()
+    _, lote = _alias(r)
+    res = ia.aplicar(r, hoy(), {"lote": lote, "decisiones": [
+        {"id": "rev-demo-0", "decision": "descartar", "confianza": "media"},
+        {"id": "rev-demo-1", "decision": "solo_base", "confianza": "baja", "paises": ["US"]},
+        {"id": "rev-demo-2", "decision": "dudosa", "confianza": "baja"}]}, resolver_todo=True)
+    assert res["resueltas"] == 2 and res["dejadas"] == 1
+    estados = _estados(r)
+    assert estados["rev-demo-0"][0] != "pendiente" and estados["rev-demo-1"][0] != "pendiente"
+    assert estados["rev-demo-2"][0] == "pendiente"
+    # sin el modo, las mismas de confianza media/baja no se aplican
+    r2 = RepositorioDemo()
+    res2 = ia.aplicar(r2, hoy(), {"lote": lote, "decisiones": [
+        {"id": "rev-demo-0", "decision": "descartar", "confianza": "media"}]})
+    assert res2["resueltas"] == 0 and _estados(r2)["rev-demo-0"][0] == "pendiente"

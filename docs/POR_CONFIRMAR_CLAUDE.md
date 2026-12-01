@@ -53,6 +53,20 @@ el aviso: no inventes datos ni supongas lo que no está escrito.
 
 En `motivo` escribe una frase corta con la prueba (por ejemplo: «Dice "remote within Colombia or Mexico"»).
 
+## Modo resolver todo (solo si el mensaje del flujo dice «MODO RESOLVER TODO»)
+
+Oscar (1 dic) quiere que la revisión deje la bandeja vacía para ahorrarle el trabajo al operador. En este modo **se
+aplica toda decisión que no sea `dudosa`, con cualquier confianza**, así que:
+
+- Decide cada vacante como lo haría el operador con las reglas de arriba: `sirve`, `solo_base` o `descartar`.
+- Usa `dudosa` solo si el texto no permite decidir de ninguna forma (por ejemplo, viene vacío o cortado). Casi nunca.
+- «Remote» sin más pistas de dónde se postula: `descartar` (regla 1: no se puede saber desde dónde se postula). Si el
+  aviso nombra una región o países, decide con eso.
+- Cargo por funciones u otro oficio: si la descripción describe el día a día del cargo del perfil, `sirve`; si no,
+  `descartar`.
+- Sigue marcando la `confianza` honestamente (alta/media/baja): no cambia qué se aplica, pero sirve para medir.
+- El idioma sigue siendo estricto (regla 2) y nunca pongas en `perfiles` a alguien fuera de `podria_servir_a`.
+
 ## Formato de la respuesta
 
 El flujo valida tu respuesta con un esquema fijo. Si no lo cumple, **no se aplica nada**.
