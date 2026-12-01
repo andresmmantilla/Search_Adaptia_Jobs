@@ -95,7 +95,8 @@ Administrator o Developer) en la de destino **con la misma cuenta**. Por eso And
 - [ ] **Oscar (2 min) — decirle al Vigía que ahora es Pro** (mientras aún es dueño del repositorio): GitHub →
   **Settings** → **Secrets and variables** → **Actions** → pestaña **Variables** → **New repository variable** →
   nombre `SUPABASE_PLAN`, valor `pro` → **Add variable**. Desde ahí el Vigía mide la base contra 8 GB y las copias
-  contra 100 GB (si se olvida, avisa antes de tiempo contra 500 MB y 1 GB: no rompe nada).
+  contra 100 GB, y la copia semanal guarda las **8 últimas** en lugar de 2 (las más viejas se borran solas). Si se
+  olvida, avisa antes de tiempo contra 500 MB y 1 GB y guarda solo 2 copias: no rompe nada.
 - [ ] **Andrés (1 min):** si había subido a Oscar a Administrator, bajarlo de nuevo a **Developer**
   (Organization settings → Team → rol de Oscar → Developer).
 - [ ] **Andrés (1 min):** comprobar que el correo de facturación es el suyo (Organization settings → **Billing**).
@@ -123,8 +124,9 @@ secretos ni ajustes).
   - **Settings → Secrets and variables → Actions → pestaña Secrets:** están `SUPABASE_URL`, `SUPABASE_SECRET_KEY`,
     `SUPABASE_DB_URL`, `SUPABASE_BACKUP_KEY` y `APIFY_TOKEN` (y los optativos que hubiera). Si falta alguno: **New
     repository secret** y pegarlo desde el gestor.
-  - **Misma página, pestaña Variables:** están `CAPTURA_HORARIA_ACTIVA` y `ESTADO_SUPABASE_ACTIVO` (las dos en `true`),
-    `SUPABASE_PLAN` (en `pro`, del paso 3) y `AVISO_GITHUB_USUARIO`. Editar esta última (lápiz) para que diga
+  - **Misma página, pestaña Variables:** están `CAPTURA_HORARIA_ACTIVA` (en `true`), `SUPABASE_PLAN` (en `pro`, del
+    paso 3) y `AVISO_GITHUB_USUARIO` (`ESTADO_SUPABASE_ACTIVO` hoy no existe y no hace falta: «Preparar Supabase» lo
+    deduce de la base). Editar esta última (lápiz) para que diga
     exactamente `andresmmantilla, oscargarciaux-maker` (Andrés primero: es el contacto principal) → **Update
     variable**. Si falta alguna, **New repository variable**.
   - **Settings → Environments → `reloj`:** tiene **Wait timer** marcado con `30`. Si no existe o no lo tiene, seguir
@@ -136,7 +138,14 @@ secretos ni ajustes).
     **Run workflow** → **Run workflow**.
   - **Settings → Collaborators:** aparece Oscar con permiso **Write**. Si no aparece: **Add people** → su usuario →
     **Write**.
-  - **Settings → Pages:** desactivado (no se usa).
+  - **Settings → Pages:** desactivado (no se usa). Si aún aparece «Your site is live» con la dirección
+    `….github.io/Search_Adaptia_Jobs`, pulsar **«…» → Unpublish site** (o, quien tenga `gh`:
+    `gh api -X DELETE repos/andresmmantilla/Search_Adaptia_Jobs/pages`). Después: **Settings → Environments →
+    `github-pages`** → **Delete environment**, y en **Secrets and variables → Actions → Variables** borrar
+    `PAGES_POR_ACTIONS` (papelera). Ningún flujo ni código los lee; el entorno `reloj` **no** se toca. Mejor si lo
+    hace **Oscar antes de transferir** (en la orden, `oscargarciaux-maker` en vez de `andresmmantilla`); si no, Andrés
+    ahora. Detalle en
+    [CREDENCIALES_Y_ACCESOS.md](CREDENCIALES_Y_ACCESOS.md#tabla-de-credenciales-y-accesos).
 - [ ] **Andrés (5 min) — recibir los avisos por correo:**
   - GitHub → foto de perfil → **Settings** → **Notifications**: en «Participating, @mentions and custom» dejar marcado
     **Email** (así le llegan los avisos del issue «Atención: Adaptia»). En **System → Actions** marcar **Email** y
@@ -235,14 +244,13 @@ El token de Apify pasa a ser **el de la cuenta de Andrés**.
 
 ## 7. Claude: quitar la suscripción de Oscar (2 min)
 
-`CLAUDE_CODE_OAUTH_TOKEN` es de la suscripción personal de Oscar y solo sirve para revisar PR con IA; la búsqueda y el
-panel no lo usan. **Recomendación: desactivarlo.** Mejor si lo hace **Oscar antes del paso 4**, mientras aún es dueño;
-si no, lo hace Andrés:
+`CLAUDE_CODE_OAUTH_TOKEN` es de la suscripción personal de Oscar y solo servía para revisar PR con IA; la búsqueda y
+el panel no lo usan. Los dos flujos que lo usaban («Claude Code» y «Claude Code Review») **ya se quitaron del
+repositorio** (1 dic, P-21.28): la revisión de cada PR la hace el flujo **Pruebas** sin IA (pruebas, PostgreSQL,
+Playwright, ruff, pip-audit, bandit, eslint y npm audit). Queda solo borrar el secreto. Mejor si lo hace **Oscar antes
+del paso 4**, mientras aún es dueño; si no, lo hace Andrés:
 
-- [ ] Actions → **Claude Code** → botón **«…»** arriba a la derecha → **Disable workflow**.
-- [ ] Actions → **Claude Code Review** → **«…»** → **Disable workflow**.
 - [ ] Settings → Secrets and variables → Actions → `CLAUDE_CODE_OAUTH_TOKEN` → papelera → confirmar.
-
 **InfoJobs (opcional, no se hace el martes):** hoy no hay secretos de InfoJobs (`INFOJOBS_CLIENT_ID` /
 `INFOJOBS_CLIENT_SECRET`): InfoJobs tiene cerrado el registro de aplicaciones nuevas (visto el 29 nov 2026). Sin ellos,
 InfoJobs se sigue leyendo por su página, como hasta hoy. Si un día InfoJobs vuelve a abrir el registro, Andrés puede
