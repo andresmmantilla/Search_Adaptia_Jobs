@@ -60,6 +60,7 @@ SOLO_LECTURA = frozenset({"/api/vista-previa", "/api/estimacion-en-vivo", "/api/
                           "/api/clientes/importar/previa", "/api/auth/login", "/api/auth/logout",
                           "/api/por-confirmar/claude"})  # P-21.30: solo lanza el flujo
 VIGENCIA_PENDIENTES = 300  # s; la búsqueda escribe la bandeja en otro proceso y 5 min bastan para verla
+VIGENCIA_COBERTURA = 60  # s; P-12.4: la cobertura por persona lee todo el historial de cada persona
 ESPERA_BORRADORES = 60     # s sin decisiones nuevas antes de rehacer los mensajes tras «Sirve»…
 ESPERA_MAXIMA_BORRADORES = 120  # …pero nunca más de 2 min desde la primera decisión de la tanda
 DIAS_MENSAJES = 3          # días anteriores que mira un borrador (`borradores.generar`, `dias_atras`)
@@ -665,19 +666,23 @@ def crear_app(demo=False, repositorio=None, origen=None, operadores=None, accion
     @app.get("/api/cobertura")
     def ver_cobertura():
         """Contrato v37: cobertura por persona (panel privado). 8.1: con la tabla «Huecos por país» (solo aquí: nunca en
-        mensajes, logs, `publicado` ni reportes)."""
+        mensajes, logs, `publicado` ni reportes). P-12.4 (E-REN T4): en una copia de 60 s (antes cada visita leía todo
+        el historial de cada persona); cualquier escritura del panel la deja vieja, como las demás copias."""
         from panel import huecos
         from panel.ejecutor import validar_version
         fecha = hoy()
-        cob = servicio.cobertura(repo, fecha)
-        if cob.get("sin_configuracion"):
-            return {**cob, "huecos": []}
-        try:
-            tabla = huecos.por_pais(cob, validar_version(repo.operativa(fecha)))
-        except Exception as e:  # noqa: BLE001 - la cobertura por persona se muestra aunque la tabla falle
-            registro.aviso("api:huecos-por-pais", e)
-            tabla = []
-        return {**cob, "huecos": tabla}
+
+        def calcular():
+            cob = servicio.cobertura(repo, fecha)
+            if cob.get("sin_configuracion"):
+                return {**cob, "huecos": []}
+            try:
+                tabla = huecos.por_pais(cob, validar_version(repo.operativa(fecha)))
+            except Exception as e:  # noqa: BLE001 - la cobertura por persona se muestra aunque la tabla falle
+                registro.aviso("api:huecos-por-pais", e)
+                tabla = []
+            return {**cob, "huecos": tabla}
+        return _copia("cobertura", fecha, VIGENCIA_COBERTURA, calcular)
 
     @app.post("/api/cargos/expandir")
     def expandir(body: Expansion):
