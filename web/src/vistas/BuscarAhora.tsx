@@ -133,7 +133,15 @@ export function BuscarAhora({
         ),
       );
   }, [clienteId]);
-  useEffect(leer, [leer, revision]);
+  useEffect(leer, [leer]);
+  // Al cambiar la versión en uso se vuelve a pedir el plan. 12.5: no cuando llega la primera (el arranque ya lo pidió).
+  const revisionVista = useRef(revision);
+  useEffect(() => {
+    if (revision === revisionVista.current) return;
+    const antes = revisionVista.current;
+    revisionVista.current = revision;
+    if (antes !== undefined) leer();
+  }, [revision, leer]);
 
   // La corrida pedida se muestra «En cola» hasta que GitHub la liste, como mucho ESPERA_PEDIDA.
   useEffect(() => {
