@@ -1,0 +1,87 @@
+name: Dependabot automático
+
+# P-21.28 (13.3, decisión de Oscar, 1 dic): los PR de Dependabot con versiones de PARCHE o MENORES se fusionan solos,
+# y SOLO si las cinco suites de «Pruebas» (pruebas, pruebas-windows, panel, sql, auditoria) terminaron en verde sobre el
+# mismo commit. Las versiones MAYORES (y lo que Dependabot no sepa clasificar) quedan abiertas para revisarlas a mano.
+# Sin secretos nuevos: GITHUB_TOKEN con permisos de escritura solo en este trabajo y solo para PR abiertos por
+# Dependabot (doc GitHub «Automating Dependabot with GitHub Actions»).
+#
+# Por qué no se usa el auto-merge con checks obligatorios de GitHub: hacerlos obligatorios en `main` (ruleset) también
+# rechazaría el commit directo de «Repo vivo» (GITHUB_TOKEN no puede saltarse la regla) y los horarios se apagarían a
+# los 60 días. Por eso este flujo espera él mismo a las cinco suites (hasta 60 min) y después fusiona, con
+# `--match-head-commit` para no fusionar un commit distinto del que pasó las pruebas. Si con el tiempo se activan
+# «Allow auto-merge» y un ruleset con esas cinco suites, se puede pasar a `gh pr merge --auto` (docs/SI_ALGO_FALLA.md).
+# Un PR que cambie archivos de .github/workflows (actualizaciones de acciones) puede no poder fusionarse con
+# GITHUB_TOKEN: entonces deja un comentario (una sola vez por PR) y queda abierto, sin rojo. Tras fusionar relanza
+# «Pruebas» sobre main: un merge con GITHUB_TOKEN no dispara `push` y así lo fusionado también pasa por CI.
+# Si una suite sale en rojo y alguien la relanza hasta verde, este flujo no vuelve a intentarlo: se fusiona a mano.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dependabot-auto-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  fusionar:
+    if: github.actor == 'dependabot[bot]' && github.event.pull_request.user.login == 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 70
+    permissions:
+      contents: write
+      pull-requests: write
+      checks: read
+      actions: write # solo para relanzar «Pruebas» sobre main tras fusionar
+    steps:
+      - name: Leer qué tipo de actualización es
+        id: meta
+        uses: dependabot/fetch-metadata@25dd0e34f4fe68f24cc83900b1fe3fe149efef98 # v3.1.0
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Esperar las cinco suites y fusionar (solo parche o menor)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          SHA: ${{ github.event.pull_request.head.sha }}
+          TIPO: ${{ steps.meta.outputs.update-type }}
+        run: |
+          case "$TIPO" in
+            version-update:semver-patch|version-update:semver-minor) ;;
+            *) echo "Tipo «${TIPO:-desconocido}»: queda abierto para revisarlo a mano."; exit 0 ;;
+          esac
+          SUITES="auditoria panel pruebas pruebas-windows sql"
+          for intento in $(seq 1 120); do
+            # Todas las corridas de cada suite sobre este commit (push y pull_request): todas deben acabar en verde.
+            estado=$(gh api "repos/$GH_REPO/commits/$SHA/check-runs?per_page=100" --paginate \
+              --jq '.check_runs[] | select(.app.slug == "github-actions") | "\(.name) \(.status) \(.conclusion)"')
+            listo=si
+            for suite in $SUITES; do
+              filas=$(printf '%s\n' "$estado" | awk -v s="$suite" '$1 == s')
+              if [ -z "$filas" ] || printf '%s\n' "$filas" | awk '$2 != "completed"' | grep -q .; then
+                listo=no
+              elif printf '%s\n' "$filas" | awk '$3 != "success"' | grep -q .; then
+                echo "La suite «$suite» no terminó en verde: queda abierto para revisarlo a mano."
+                exit 0
+              fi
+            done
+            if [ "$listo" = si ]; then
+              if gh pr merge "$PR" --squash --match-head-commit "$SHA"; then
+                echo "Fusionado: $TIPO con las cinco suites en verde."
+                gh workflow run pruebas.yml --ref "${{ github.event.repository.default_branch }}"                   || echo "::warning::No se pudo relanzar «Pruebas» sobre la rama principal."
+              else
+                echo "::warning::No se pudo fusionar solo; queda abierto."
+                AVISO="No se pudo fusionar solo (puede que cambie flujos de GitHub o que la rama haya cambiado). Las cinco suites estaban en verde: fusionarlo a mano."
+                if ! gh pr view "$PR" --json comments --jq '.comments[].body' | grep -qF "No se pudo fusionar solo"; then
+                  gh pr comment "$PR" --body "$AVISO" || true
+                fi
+              fi
+              exit 0
+            fi
+            sleep 30
+          done
+          echo "Las suites no terminaron en 60 min: queda abierto para revisarlo a mano."

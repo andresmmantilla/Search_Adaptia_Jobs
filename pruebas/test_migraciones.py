@@ -228,7 +228,8 @@ def test_rest_sin_confirmar_no_activa_captura(monkeypatch, tmp_path):
 
 def test_respaldo_se_sube_antes_de_aplicar_sql():
     texto = (migraciones.RAIZ / ".github/actions/preparar-supabase/action.yml").read_text(encoding="utf-8")
-    assert texto.index("--fase respaldo") < texto.index("uses: actions/upload-artifact@v6") < texto.index("--fase aplicar")
+    # 9.5 (P-21.28): la copia va al bucket privado (sin artefacto público) antes de aplicar el SQL.
+    assert texto.index("--fase respaldo") < texto.index("almacen_respaldos subir --tipo instalacion") < texto.index("--fase aplicar")
     assert "continue-on-error" not in texto
 
 
