@@ -351,6 +351,38 @@ def test_registro_sin_tabla_o_con_error_no_muestra_datos():
         assert texto in str(error.value) and "privada" not in str(error.value) and "supabase.co" not in str(error.value)
 
 
+def test_registro_abre_conexion_nueva_tras_un_rato_sin_uso(monkeypatch):
+    # Ensayo del 1 dic: leído al empezar los posts y escrito 12 min después, con la conexión vieja: «error: registro
+    # de reclutadores». Como `estado_operativo.Central.rpc` (v51): conexión nueva ANTES de pedir, sin reintento.
+    class Sesion(SesionFalsa):
+        cierres = 0
+
+        def close(self):
+            self.cierres += 1
+    reloj = [1000.0]
+    monkeypatch.setattr(rc.time, "monotonic", lambda: reloj[0])
+    sesion = Sesion([Respuesta(200, [_fila()]), Respuesta(201), Respuesta(201)])
+    r = rc.Registro("https://proyecto.supabase.co", "clave", sesion)
+    r.leer()
+    reloj[0] += rc.INACTIVIDAD - 1
+    r.escribir([_fila()])
+    assert sesion.cierres == 0                 # uso reciente: la misma conexión
+    reloj[0] += rc.INACTIVIDAD + 1
+    r.escribir([_fila()])
+    assert sesion.cierres == 1 and len(sesion.pedidas) == 3  # se cerró antes de pedir y se pidió una sola vez
+
+
+def test_el_motivo_del_fallo_llega_a_la_salud_publica():
+    # La salud pública guarda de `error` solo lo de antes del primer «:»; el motivo tiene que quedar antes.
+    for respuesta, motivo in ((Respuesta(400, {"code": "23514", "message": "fila privada"}), "HTTP 400 23514"),
+                              (Respuesta(502, None), "HTTP 502")):
+        r = rc.Registro("https://proyecto.supabase.co", "clave", SesionFalsa([respuesta]))
+        with pytest.raises(RuntimeError) as error:
+            r.escribir([_fila()])
+        publica = estado_privado._sin_cargos({"error": str(error.value)})["error"]
+        assert motivo in publica and "privada" not in publica
+
+
 # ── Migración 025: privada, registrada, en el respaldo y en el traspaso ────────────────────────────────────────────
 
 def test_migracion_025_privada_y_registrada():
