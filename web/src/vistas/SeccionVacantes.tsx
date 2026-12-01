@@ -1,5 +1,4 @@
 // «Vacantes»: elegir el cliente, copiar su WhatsApp, descargar el CSV y ver la lista del día.
-import React from "react";
 import {
   ArrowDownToLine,
   BriefcaseBusiness,
@@ -20,7 +19,7 @@ import type { useResultados } from "../resultados";
 import type { useWhatsApp } from "../whatsapp";
 import type { useDescargaCsv } from "../descargaCsv";
 
-// #166: recibe los objetos de los hooks de App (resultados, WhatsApp y CSV) en lugar de una prop por valor.
+// P-21.35 (#166): recibe los objetos de los hooks de App (resultados, WhatsApp y CSV) en lugar de una prop por valor.
 export function SeccionVacantes({
   sesion,
   estado,

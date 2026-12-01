@@ -209,13 +209,13 @@ export function useConfiguracion(notify: Notificar) {
     );
     return r.aplicado;
   }
-  // #166: un estado que llega del servidor pasa a ser lo editado, sin cambios pendientes.
+  // P-21.35 (#166): un estado que llega del servidor pasa a ser lo editado, sin cambios pendientes.
   function recibir(e: EstadoConfig) {
     setEstado(e);
     setDraft(e.borrador);
     setDirty(false);
   }
-  // #166: «Aplicar cambios» de los formularios de cargo y de cliente (contrato v49: guarda y deja en uso de verdad).
+  // P-21.35 (#166): «Aplicar cambios» de los formularios de cargo y de cliente (contrato v49: guarda y deja en uso de verdad).
   async function guardarCargo(c: Cargo) {
     const nuevo = !draft.cargos.some((x) => x.id === c.id);
     return aplicar(

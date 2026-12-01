@@ -2,7 +2,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import type { KeyboardEvent } from "react";
 import { api } from "../api";
-import type { Plan, Sugerido } from "./BuscarAhora";
+import type { Plan, Sugerido } from "../types";
 
 // P-21.11: menú del botón (patrón «menu button» de WAI-ARIA): flechas, Inicio/Fin, Escape y Tab.
 export function MenuOpciones({

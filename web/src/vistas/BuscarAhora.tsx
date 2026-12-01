@@ -12,27 +12,13 @@ import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { ChevronDown, Loader2, Search } from "lucide-react";
 import { api } from "../api";
 import { Dialog, horaBogota } from "../comunes";
-import type { Notificar } from "../types";
+import type { Notificar, Plan } from "../types";
 import { MenuOpciones, BuscarPerfil } from "./MenuBuscarAhora";
 
 type Corrida = {
   estado:
     "en_cola" | "corriendo" | "success" | "failure" | "cancelled" | string;
   creada: string;
-};
-// Contrato v45: qué hará el botón, decidido por el servidor. v49: «pedido» es el de un cliente cuando hoy ya hay lote.
-// P-21.11: «todos» (para todos cuando la de hoy ya corrió) y «perfil» (un perfil).
-export type Plan = {
-  tipo: "completa" | "faltantes" | "pedido" | "todos" | "perfil" | "nada";
-  motivo: string;
-  detalle?: string; // qué pasa después de pedirla (texto del servidor)
-  faltan: {
-    perfil_id: string;
-    cliente: string;
-    cargo: string;
-    hoy: number;
-    meta: number;
-  }[];
 };
 type EstadoBusqueda = {
   disponible: boolean;
@@ -41,12 +27,6 @@ type EstadoBusqueda = {
   ultima_pedida?: Corrida | null;
   plan: Plan; // siempre viene cuando `disponible`
   opciones?: { todos: Plan; bajos: Plan }; // P-21.11: solo en el Resumen
-};
-export type Sugerido = {
-  perfil_id: string;
-  cliente: string;
-  cargo: string;
-  meta: number;
 };
 // Qué se va a pedir: lo decide el servidor con datos frescos; el navegador solo manda la opción o el perfil.
 type Pedido =
