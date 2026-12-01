@@ -31,6 +31,7 @@ from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta, timezone
 import math
 import re
+import time
 from urllib.parse import urlsplit
 
 import requests
@@ -250,6 +251,16 @@ def posts_para(usd, autores, por_autor):
 
 
 MINIMO_USD = publicaciones_apify.costo_posts(1, 1)  # un autor con un post
+INACTIVIDAD = 120  # segundos sin usar la conexión con Supabase tras los que se abre una nueva (como estado_operativo)
+
+
+def _codigo(r):
+    """« 23514», « PGRST204»…: el código de error de PostgREST o PostgreSQL (fijo, sin datos de las filas), o ""."""
+    try:
+        codigo = r.json().get("code")
+    except Exception:  # noqa: BLE001 — una página de error sin JSON no tiene código
+        return ""
+    return f" {codigo}" if isinstance(codigo, str) and re.fullmatch(r"[A-Z0-9]{1,10}", codigo) else ""
 
 
 class Registro:
@@ -258,6 +269,7 @@ class Registro:
     def __init__(self, url, clave, sesion=None):
         self.url, self.sesion = url, sesion or requests.Session()
         self.cabeceras = supabase.cabeceras(clave)
+        self._ultimo_uso = None
 
     @classmethod
     def abrir(cls, sesion=None):
@@ -265,14 +277,23 @@ class Registro:
         return cls(url, clave, sesion) if url and clave else None
 
     def _pedir(self, metodo, ruta, **opciones):
+        # Ensayo del 1 dic: el registro se lee al empezar los posts y se escribe al final (12 min después, con la
+        # recuperación de P-21.17); esa conexión vieja ya no respondía. Como en `estado_operativo.Central.rpc`
+        # (contrato v51): tras `INACTIVIDAD` segundos sin usarla se abre una nueva ANTES de pedir (no es un reintento).
+        if self._ultimo_uso is not None and time.monotonic() - self._ultimo_uso > INACTIVIDAD:
+            self.sesion.close()  # requests abre una conexión nueva en la siguiente petición
+        # Sin «:» tras «registro de reclutadores»: la salud pública guarda de `error` solo lo de antes del primer «:»
+        # (`estado_privado._sin_cargos`) y así el motivo (tipo de fallo o código HTTP) llega al reporte.
         try:
             r = self.sesion.request(metodo, f"{self.url}/rest/v1/{ruta}", timeout=30, **opciones)
         except requests.RequestException as e:
-            raise RuntimeError(f"registro de reclutadores: {type(e).__name__}") from None
+            raise RuntimeError(f"registro de reclutadores ({type(e).__name__})") from None
+        finally:
+            self._ultimo_uso = time.monotonic()
         if r.status_code == 404 or (r.status_code >= 400 and "PGRST205" in (r.text or "")[:500]):
             raise RuntimeError("falta la tabla reclutadores (SQL 025): «Preparar Supabase» la instala")
         if not 200 <= r.status_code < 300:
-            raise RuntimeError(f"registro de reclutadores: HTTP {r.status_code}")
+            raise RuntimeError(f"registro de reclutadores (HTTP {r.status_code}{_codigo(r)})")
         return r
 
     def leer(self, pagina=1000, maximo=20000):
@@ -283,9 +304,9 @@ class Registro:
             try:
                 lote = r.json()
             except ValueError:
-                raise RuntimeError("registro de reclutadores: respuesta sin datos") from None
+                raise RuntimeError("registro de reclutadores (respuesta sin datos)") from None
             if not isinstance(lote, list):
-                raise RuntimeError("registro de reclutadores: respuesta inesperada")
+                raise RuntimeError("registro de reclutadores (respuesta inesperada)")
             filas.update({f["enlace"]: f for f in lote if isinstance(f, dict) and f.get("enlace")})
             if len(lote) < pagina:
                 break
