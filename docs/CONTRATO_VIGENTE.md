@@ -784,6 +784,31 @@ puede comprobar (v50). Presupuestos en `datos/config.yaml`.
   aprendizaje se salta una regla dura (P-15.1).
 - Sugerencias claras se aplican solas de noche sin enseñar al aprendizaje (v32). No se pregunta lo cerrado ni lo ya
   resuelto (v19). Revisión masiva por CSV (v17).
+- **«Revisar con Claude» (P-21.30, decisión de Oscar del 1 dic; única excepción a «sin IA», §18):** un botón de la
+  bandeja lanza `.github/workflows/por_confirmar_claude.yml` (también a mano desde Actions). El flujo usa la
+  **suscripción de Claude del cliente** (secreto `CLAUDE_CODE_OAUTH_TOKEN`, de `claude setup-token`; nunca la API de
+  pago). Sin el secreto termina en verde sin hacer nada y el panel oculta el botón (el flujo anota `configurado` en
+  `panel_ajustes.por_confirmar_claude`, con la última corrida en cifras).
+  - **Límites de consumo (Oscar, 1 dic):** modelo fijo Sonnet (`--model claude-sonnet-5-5`), `--max-turns 4`, el
+    trabajo corta a los 15 min, **como máximo 2 corridas por día de Bogotá** (el panel no lanza una tercera y lo explica;
+    el flujo cuenta las de hoy y sale sin llamar a Claude si ya hubo 2) y entrada compacta (40 pendientes, 900
+    caracteres de texto cada una, una por línea): ≈ 15-20 mil tokens de datos.
+  - `python -m panel.por_confirmar_ia --listar`: las **40** pendientes más útiles en JSON (una por línea). Perfiles **anónimos**
+    (P01…, por id: cargo, dónde vive y dónde más puede trabajar, modalidades, idiomas y nivel de inglés máximo); nada de
+    nombres, ids, correos ni teléfonos; del aviso se tapan correos, teléfonos y enlaces. Un `lote` (huella de los
+    perfiles activos) liga la respuesta a esa lista.
+  - Claude lee ese archivo y `docs/POR_CONFIRMAR_CLAUDE.md` (instrucciones fijas versionadas: lugar, idioma, funciones,
+    otro oficio; en la duda no entra) y devuelve un JSON con esquema fijo: por vacante `sirve` (perfiles y países),
+    `solo_base` (países), `descartar` o `dudosa`, con `confianza` alta/media/baja y un motivo. Solo tiene la
+    herramienta de leer archivos: sin la base, sin Bash, sin red, sin git.
+  - `--aplicar`: si el JSON no cumple el esquema, el lote cambió o una entrada no tiene sentido (perfil ajeno, país no
+    reconocido, `sirve` sin perfiles o sin países en una duda de lugar), **no se aplica nada**. Si no, solo las de
+    confianza **alta** se aplican con `revision.decidir`, igual que los botones: `sirve` = «Sirve» con esos países y
+    solo para los perfiles que dijo Claude (hasta su meta y sin repetir, como siempre); `solo_base` = «Sirve» sin
+    perfiles (duda de lugar: queda en la base con sus países) o «No sirve» para ese cargo (duda de cargo);
+    `descartar` = «No sirve». Mismas etiquetas, aprendizaje y efecto en la búsqueda que un clic del operador; la
+    asignación y el país confirmado anotan «Claude (Andrés)». Las dudosas y las de confianza media o baja quedan
+    pendientes; lo que el operador decidió mientras tanto se salta. Al terminar se rehacen los borradores de WhatsApp.
 
 ## 12. WhatsApp y mensajes
 
@@ -1174,7 +1199,8 @@ puede comprobar (v50). Presupuestos en `datos/config.yaml`.
 Las «Reglas innegociables» de `CLAUDE.md` son el resumen de esta sección: si una cambia, se cambian las dos.
 
 - **Sin IA en la búsqueda, la afinidad ni el aprendizaje.** La IA solo ayuda a ampliar el mapa leyendo archivos cortos
-  (`reportes/`), nunca la bodega completa (v17; reglas de integridad).
+  (`reportes/`), nunca la bodega completa (v17; reglas de integridad). **Única excepción:** «Revisar con Claude» en
+  «Por confirmar» (§11, P-21.30, decisión de Oscar del 1 dic), con la suscripción del cliente.
 - **Nada se envía solo** (WhatsApp, correos de clientes) (v10).
 - **LinkedIn sin sesión ni cookie de nadie** (`li_at` incluida), ni actores de Apify que la pidan.
 - Ninguna clave, ID, correo, teléfono ni dato de clientes en el repositorio, registros de Actions, reportes públicos,

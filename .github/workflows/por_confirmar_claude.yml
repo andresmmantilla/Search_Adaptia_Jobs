@@ -1,0 +1,108 @@
+name: Por confirmar con Claude
+
+# P-21.30 (Oscar, 1 dic): el botón «Revisar con Claude» de «Por confirmar» lanza este flujo (panel/acciones.py). Claude
+# usa la SUSCRIPCIÓN del cliente (secreto CLAUDE_CODE_OAUTH_TOKEN, creado una sola vez con `claude setup-token`; ver
+# docs/TRASPASO_PASO_A_PASO.md), no la API de pago. Sin ese secreto el flujo termina en verde sin hacer nada y el panel
+# oculta el botón.
+# Claude solo LEE dos archivos (las pendientes anónimas y docs/POR_CONFIRMAR_CLAUDE.md) y devuelve las decisiones con
+# el esquema de abajo: no tiene la base de datos, ni Bash, ni red, ni git. Las aplica Python con las mismas funciones
+# que los botones del operador (panel/por_confirmar_ia.py); si el JSON no cumple el esquema, no se aplica nada. Solo
+# se aplican las de confianza alta; las demás quedan en la bandeja.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read # contar las corridas de hoy (máximo 2 al día)
+
+concurrency:
+  group: por-confirmar-claude
+  cancel-in-progress: false
+
+jobs:
+  revisar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      PYTHONUNBUFFERED: "1"
+      HAY_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN != '' }}
+      HAY_SUPABASE: ${{ secrets.SUPABASE_URL != '' && secrets.SUPABASE_SECRET_KEY != '' }}
+    steps:
+      - name: Sin Supabase no hay nada que revisar
+        if: env.HAY_SUPABASE != 'true'
+        run: echo "Sin Supabase configurado, nada que revisar."
+      - uses: actions/checkout@v5
+        if: env.HAY_SUPABASE == 'true'
+        with:
+          persist-credentials: false # Claude lee la carpeta: sin el token de GitHub en .git/config
+      - uses: actions/setup-python@v6
+        if: env.HAY_SUPABASE == 'true'
+        with:
+          python-version: "3.12"
+          cache: pip
+      - if: env.HAY_SUPABASE == 'true'
+        run: pip install --require-hashes -r requirements.txt
+      - name: Máximo 2 revisiones al día (para no agotar la suscripción)
+        if: env.HAY_SUPABASE == 'true' && env.HAY_TOKEN == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          hoy=$(TZ=America/Bogota date +%F)
+          n=0
+          for c in $(gh run list -R "$GITHUB_REPOSITORY" --workflow por_confirmar_claude.yml --branch "$GITHUB_REF_NAME" \
+                       --limit 20 --json databaseId,createdAt --jq '.[] | "\(.databaseId)|\(.createdAt)"'); do
+            [ "${c%%|*}" = "$GITHUB_RUN_ID" ] && continue
+            [ "$(TZ=America/Bogota date -d "${c#*|}" +%F)" = "$hoy" ] && n=$((n+1))
+          done
+          if [ "$n" -ge 2 ]; then
+            echo "Hoy ya hubo $n revisiones: no se revisa otra vez (máximo 2 al día)."
+            echo "TOPE_DIA=si" >> "$GITHUB_ENV"
+          fi
+      - name: Sin token de Claude (el panel oculta el botón)
+        if: env.HAY_SUPABASE == 'true' && env.HAY_TOKEN != 'true'
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+        run: python -m panel.por_confirmar_ia --estado sin_token
+      - name: Listar pendientes (perfiles anónimos)
+        if: env.HAY_SUPABASE == 'true' && env.HAY_TOKEN == 'true' && env.TOPE_DIA != 'si'
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+        run: |
+          mkdir -p por_confirmar
+          python -m panel.por_confirmar_ia --listar --salida por_confirmar/pendientes.json
+      - name: Claude decide (solo lee archivos)
+        id: claude
+        if: env.HAY_SUPABASE == 'true' && env.HAY_TOKEN == 'true' && env.TOPE_DIA != 'si'
+        uses: anthropics/claude-code-action@v1
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          github_token: ${{ secrets.GITHUB_TOKEN }} # sin la GitHub App de Claude: no comenta ni sube nada
+          show_full_output: "false" # repo público: los mensajes de Claude no van al registro
+          prompt: |
+            Lee docs/POR_CONFIRMAR_CLAUDE.md y sigue exactamente sus instrucciones con el archivo
+            por_confirmar/pendientes.json. Responde solo con el JSON del esquema.
+          claude_args: |
+            --model claude-sonnet-5-5
+            --max-turns 4
+            --permission-mode default
+            --allowedTools Read
+            --disallowedTools Bash,Edit,Write,NotebookEdit,WebFetch,WebSearch
+            --json-schema '{"type":"object","additionalProperties":false,"required":["lote","decisiones"],"properties":{"lote":{"type":"string","minLength":8,"maxLength":8},"decisiones":{"type":"array","maxItems":40,"items":{"type":"object","additionalProperties":false,"required":["id","decision","confianza"],"properties":{"id":{"type":"string","minLength":3,"maxLength":80},"decision":{"type":"string","enum":["sirve","solo_base","descartar","dudosa"]},"confianza":{"type":"string","enum":["alta","media","baja"]},"perfiles":{"type":"array","maxItems":30,"items":{"type":"string"}},"paises":{"type":"array","maxItems":60,"items":{"type":"string"}},"motivo":{"type":"string","maxLength":300}}}}}}'
+      - name: Aplicar las de confianza alta
+        id: aplicar # si falla, ya anota él mismo (rechazada o fallo)
+        if: env.HAY_SUPABASE == 'true' && env.HAY_TOKEN == 'true' && env.TOPE_DIA != 'si'
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+          DECISIONES: ${{ steps.claude.outputs.structured_output }} # por env: el texto de Claude nunca se ejecuta
+        run: |
+          printf '%s' "$DECISIONES" > por_confirmar/decisiones.json
+          python -m panel.por_confirmar_ia --aplicar por_confirmar/decisiones.json
+      - name: Anotar el fallo para el panel
+        if: failure() && env.HAY_SUPABASE == 'true' && env.HAY_TOKEN == 'true' && steps.aplicar.outcome != 'failure'
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+        run: python -m panel.por_confirmar_ia --estado fallo

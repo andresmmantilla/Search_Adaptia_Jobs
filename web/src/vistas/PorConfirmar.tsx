@@ -30,6 +30,7 @@ import {
 } from "../comunes";
 import type { Revision, Revisiones, Sesion } from "../types";
 import { DatosAviso, Descripcion } from "./FichaVacante";
+import { RevisarConClaude } from "./RevisarConClaude";
 import { teclasLista } from "./Vacantes";
 
 const POR_PAGINA = 25;
@@ -311,6 +312,7 @@ export function PorConfirmar({
           }}
         />
       </label>
+      <RevisarConClaude notify={notify} alTerminar={() => cargar()} />
     </div>
   );
   if (!datos) return <div className="card loading-card">Cargando…</div>;
