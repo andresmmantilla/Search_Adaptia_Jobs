@@ -682,10 +682,10 @@ puede comprobar (v50). Presupuestos en `datos/config.yaml`.
   y los países donde viven y donde aceptan trabajar; nunca una ciudad); **nunca frase × lugar sin cargo** (P-21.39,
   corrida 46590916637: traían posts de otros oficios y 0 ofertas válidas). Ventana de `dias` (30) con `postedLimit` y
   orden por fecha (sin `postedLimitDate`: con él la corrida se pasaba de tiempo), hasta `consultas_max` (80) en
-  corridas de `consultas_por_corrida` (8) que piden `posts_por_consulta` (30, entre 20 y 40) por consulta y reservan
-  `posts_por_corrida` (60) posts (Apify no cobra más). Una corrida que no se completa (FAILED, TIMED-OUT, ABORTED) se
-  reintenta una vez con la mitad de posts y de reserva y la semilla sigue con la tanda siguiente; se para tras 3 tandas
-  seguidas perdidas. Anota al autor de cada oferta **válida** (mismo filtro de `buscar_posts`) **escrita en
+  corridas de `consultas_por_corrida` (4) que piden `posts_por_consulta` (30, entre 20 y 40) por consulta y reservan
+  `posts_por_corrida` (30) posts (Apify no cobra más). Una corrida que no se completa (FAILED, TIMED-OUT, ABORTED) se
+  reintenta una vez con la mitad de posts y de reserva (otro error no se relanza: la corrida pudo cobrar) y la semilla
+  sigue con la tanda siguiente; se para tras 3 tandas seguidas perdidas. Anota al autor de cada oferta **válida** (mismo filtro de `buscar_posts`) **escrita en
   español**; altas, tope, bajas y borrado con las reglas de arriba. Lo encontrado no se entrega (solo descubre). Su
   propia reserva aparte (`tope_usd` 1,5, configurable en la corrida hasta `tope_maximo_usd` 2,5) dentro del tope del mes y solo con el estado
   central de Supabase (la misma regla que la Bodega: la variable o la marca de la instalación automática, leída por REST); si corrió hoy, la Bodega suma lo que gastó a su ritmo de hoy (como la recuperación) y desde

@@ -180,9 +180,9 @@ apify:
       tope_maximo_usd: 2.5         # lo más que se puede pedir en la corrida (un error de tipeo no se come el mes)
       dias: 30
       consultas_max: 80
-      consultas_por_corrida: 8
+      consultas_por_corrida: 4     # pocas por corrida: si las primeras traen mucho, no se comen la reserva de las demás
       posts_por_consulta: 30       # maxPosts de cada consulta (20 a 40); medido el 1 dic: 2 a 4 posts al mes por consulta
-      posts_por_corrida: 60        # lo reservado por corrida (≈ USD 0,14 con 8 consultas): 10 corridas caben en 1,5
+      posts_por_corrida: 30        # lo reservado por corrida (≈ USD 0,074 con 4 consultas): 20 corridas caben en 1,5
       terminos_por_cargo: 2
       frases:
         - '("estamos buscando" OR buscamos OR vacante OR #empleo OR #vacante)'

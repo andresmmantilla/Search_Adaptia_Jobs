@@ -166,7 +166,7 @@ def test_semilla_registra_solo_autores_con_oferta_valida_en_espanol():
     # Ventana larga y su propio tope, dentro del mes; la marca se guardó con lo reservado.
     _, opciones = llamadas[0]
     assert opciones["dias"] == 30 and opciones["por_fecha"] and opciones["por_consulta"] == 30
-    assert all(o["maximo"] == 60 and len(lista) <= 8 for lista, o in llamadas)  # cada corrida reserva 60 posts
+    assert all(o["maximo"] == 30 and len(lista) <= 4 for lista, o in llamadas)  # cada corrida reserva 30 posts
     assert 0 < resumen["usd_reservado"] <= 1.5 and marcas[-1] == {"fecha": hoy(), "usd_reservado": resumen["usd_reservado"],
                                                        "autores_nuevos": 1}
     assert sem.cifras_salud(marcas[-1]) == {"semilla_fecha": hoy(), "semilla_autores_nuevos": 1,
@@ -236,22 +236,24 @@ def test_un_fallo_a_mitad_deja_anotados_los_autores_ya_pagados_y_el_tope_tiene_t
 
 
 class ClienteQueFalla(ClientePosts):
-    """Las primeras `fallos` corridas terminan en TIMED-OUT (como la 2.ª de la corrida 46590916637)."""
+    """Las primeras `fallos` corridas terminan en `estado` (TIMED-OUT, como la 2.ª de la corrida 46590916637)."""
 
-    def __init__(self, items, fallos):
+    def __init__(self, items, fallos, estado="TIMED-OUT"):
         super().__init__(items)
-        self.fallos, self.cuerpos = fallos, []
+        self.fallos, self.cuerpos, self.estado = fallos, [], estado
 
     def post_json(self, url, cuerpo, headers=None, timeout=None):
         self.cuerpos.append(cuerpo)
         if "/runs?" in url and len(self.cuerpos) <= self.fallos:
             self.cargos.append(url)
-            return {"data": {"id": "run", "status": "TIMED-OUT", "defaultDatasetId": "d"}}
+            if self.estado is None:  # Apify no confirmó el inicio (sin estado): no se relanza
+                return None
+            return {"data": {"id": "run", "status": self.estado, "defaultDatasetId": "d", "usageTotalUsd": 0.01}}
         return super().post_json(url, cuerpo, headers, timeout)
 
 
-def _semilla_con_fallos(fallos, items=None):
-    cliente = ClienteQueFalla(items if items is not None else [_post(BUENO)], fallos)
+def _semilla_con_fallos(fallos, items=None, estado="TIMED-OUT"):
+    cliente = ClienteQueFalla(items if items is not None else [_post(BUENO)], fallos, estado)
     registro = RegistroFalso({})
     control = apify.Presupuesto({}, hoy(), mensual=5, diario=0.16)
     roles = [{"id": "r1", "familias": ["diseno-producto-ux"], "_perfiles": [_perfil()]}]
@@ -265,8 +267,9 @@ def _semilla_con_fallos(fallos, items=None):
 
 def test_una_corrida_fallida_se_reintenta_con_menos_posts_y_la_semilla_sigue():
     resumen, cliente, registro = _semilla_con_fallos(1)
-    assert "error" not in resumen and resumen["corridas_fallidas"] == 1 and resumen["reintentos"] == 1
-    assert "tandas_perdidas" not in resumen and "TIMED-OUT ×1" in resumen["aviso"]
+    assert "error" not in resumen and resumen["corridas_fallidas"] == 1 and resumen["tandas_perdidas"] == 0
+    assert "TIMED-OUT ×1" in resumen["aviso"] and "al reintentar" in resumen["aviso"]
+    assert resumen["usd_reportado"] >= 0.01 and "estados_fallidos" not in resumen  # lo cobrado por la fallida cuenta
     assert cliente.cuerpos[0]["maxPosts"] == 30 and cliente.cuerpos[1]["maxPosts"] == 15  # el reintento, la mitad
     assert cliente.cuerpos[1]["searchQueries"] == cliente.cuerpos[0]["searchQueries"]
     assert all(c["sortBy"] == "date" and "postedLimitDate" not in c for c in cliente.cuerpos)
@@ -283,7 +286,16 @@ def test_una_tanda_que_falla_dos_veces_se_salta_y_tres_seguidas_paran():
     resumen, cliente, _ = _semilla_con_fallos(99, items=[])
     assert resumen["tandas_perdidas"] == sem.FALLOS_SEGUIDOS_MAX and resumen["corridas"] == 0
     assert len(cliente.cuerpos) == 2 * sem.FALLOS_SEGUIDOS_MAX and "se detuvo" in resumen["aviso"]
-    assert "error" not in resumen
+    assert "error" not in resumen and "se perdieron" in resumen["aviso"]
+
+
+def test_un_error_sin_estado_no_se_relanza():
+    """«Apify no confirmó el inicio» (o estado/dataset sin leer): la corrida pudo cobrar o seguir viva; no se relanza,
+    la tanda se pierde y la semilla sigue."""
+    resumen, cliente, _ = _semilla_con_fallos(1, estado=None)
+    assert resumen["corridas_fallidas"] == 1 and resumen["tandas_perdidas"] == 1
+    assert cliente.cuerpos[1]["searchQueries"] != cliente.cuerpos[0]["searchQueries"]  # pasó a la tanda siguiente
+    assert "sin estado ×1" in resumen["aviso"] and resumen["corridas"] >= 1
 
 
 def test_semilla_sin_perfiles_en_espanol_no_gasta():

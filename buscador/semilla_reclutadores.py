@@ -13,12 +13,12 @@ DESCUBRIR muchos de esos autores en español:
   fijos, nombres de países y cargos: nada de una persona (ni su ciudad).
 - Ventana larga: los posts de los últimos `dias` con `postedLimit` y orden por fecha (`por_fecha`, P-21.39): con
   `postedLimitDate` y relevancia el actor tardaba 162 s por consulta y la tanda se pasaba de su tiempo (TIMED-OUT).
-- Cada consulta pide `posts_por_consulta` (30, entre 20 y 40) posts; lo reservado en cada corrida es fijo
-  (`posts_por_corrida` = 60 posts): Apify nunca cobra más que eso (`maxTotalChargeUsd`) y casi ninguna consulta de
-  frase × cargo trae tantos (medido el 1 dic: 2 a 4 posts al mes), así que el tope alcanza para todas las consultas.
-- Una corrida de Apify que falla (FAILED, TIMED-OUT, ABORTED) se reintenta UNA vez con la mitad de posts por consulta
-  y de reserva; si vuelve a fallar, la semilla sigue con la tanda siguiente (se para tras `FALLOS_SEGUIDOS_MAX` tandas
-  seguidas sin éxito, sin saldo o con la llave rechazada).
+- Cada consulta pide `posts_por_consulta` (30, entre 20 y 40) posts; lo reservado en cada corrida de 4 consultas es
+  fijo (`posts_por_corrida` = 30 posts): Apify nunca cobra más que eso (`maxTotalChargeUsd`) y casi ninguna consulta
+  de frase × cargo trae tantos (medido el 1 dic: 2 a 4 posts al mes), así que el tope alcanza para las 80 consultas.
+- Una corrida que Apify no completa (FAILED, TIMED-OUT, ABORTED) se reintenta UNA vez con la mitad de posts por
+  consulta y de reserva; otro error no se relanza (la corrida pudo cobrar). Una tanda perdida no para la semilla: sigue
+  con la siguiente (se para tras `FALLOS_SEGUIDOS_MAX` tandas seguidas perdidas, sin saldo o con la llave rechazada).
 - Un autor (persona o página de empresa) entra al registro privado si publicó al menos una oferta VÁLIDA (el mismo filtro
   de `publicaciones_apify.buscar_posts`: ficha formal o post entregable) escrita en ESPAÑOL. Las reglas de alta, tope
   (300), baja y borrado son las de siempre (`reclutadores.actualizar`). Lo que se encontró no se entrega: la semilla
@@ -45,7 +45,9 @@ DIAS_ENTRE_SEMILLAS = 20  # una al mes como mucho (con margen): dos seguidas por
 TOPE_USD = 1.5
 TOPE_MAXIMO_USD = 2.5
 POSTS_POR_CONSULTA, POSTS_POR_CONSULTA_MIN, POSTS_POR_CONSULTA_MAX = 30, 20, 40
-POSTS_POR_CORRIDA = 60  # lo que se reserva por corrida (Apify corta ahí: `maxTotalChargeUsd`)
+POSTS_POR_CORRIDA = 30  # lo que se reserva por corrida (Apify corta ahí: `maxTotalChargeUsd`)
+POSTS_REINTENTO_MIN = 10  # el reintento pide la mitad de posts por consulta, nunca menos que esto
+REINTENTABLES = frozenset({"FAILED", "TIMED-OUT", "ABORTED", "TIMEOUT"})  # Apify no completó la corrida
 FALLOS_SEGUIDOS_MAX = 3  # tandas seguidas sin éxito (tras su reintento): Apify no está respondiendo, se para
 
 
@@ -168,16 +170,18 @@ def sembrar(cfg_apify, hoy, roles, mapa, registro, control, buscar, sirve=None, 
     validas = {f for rol in roles or () for f in (rol.get("familias") or [])[:1]}
     resumen = {"perfiles_en_espanol": len(pares), "consultas_previstas": len(lista), "tope_usd": tope, "corridas": 0,
                "consultas": 0, "publicaciones": 0, "ofertas_validas": 0, "ofertas_en_espanol": 0,
-               "usd_reservado": 0.0, "usd_reportado": 0.0}
+               "usd_reservado": 0.0, "usd_reportado": 0.0, "corridas_fallidas": 0, "tandas_perdidas": 0,
+               "estados_fallidos": {}}
     if not lista or not validas:
         resumen["omitida"] = "sin perfiles activos en español o sin cargos que buscar"
+        resumen.pop("estados_fallidos")
         return resumen
     filas = registro.leer()  # antes de gastar: sin registro no hay dónde anotar a nadie
     observador = reclutadores.Observador(sirve)
     al_valer = SoloEspanol(observador)
-    tanda = max(1, int(cfg.get("consultas_por_corrida", 8)))
+    tanda = max(1, int(cfg.get("consultas_por_corrida", 4)))
     por_consulta = posts_por_consulta(cfg)
-    # Lo reservado por corrida (y lo más que Apify cobra en ella): `posts_por_corrida` posts (60).
+    # Lo reservado por corrida (y lo más que Apify cobra en ella): `posts_por_corrida` posts (30).
     por_corrida = max(por_consulta, int(cfg.get("posts_por_corrida", POSTS_POR_CORRIDA)))
 
     def anotar_marca(usado):
@@ -187,63 +191,79 @@ def sembrar(cfg_apify, hoy, roles, mapa, registro, control, buscar, sirve=None, 
     aparte = apify.ReservaAparte(control, tope, al_reservar=anotar_marca)
     try:
         with aparte:
-            _tandas(lista, tanda, por_consulta, validas, aparte, al_valer, buscar, resumen, int(cfg.get("dias", 30)),
-                    por_corrida)
+            _tandas(lista, tanda, por_consulta, por_corrida, validas, aparte, al_valer, buscar, resumen,
+                    int(cfg.get("dias", 30)))
     finally:  # aunque algo falle a mitad, lo ya pagado deja sus autores anotados
+        _aviso_fallos(resumen)
         _anotar(resumen, aparte, al_valer, observador, filas, registro, hoy, marca,
                 int(cfg_seguimiento.get("autores_max", reclutadores.MAX_AUTORES)))
     return resumen
 
 
-def _tandas(lista, tanda, por_consulta, validas, aparte, al_valer, buscar, resumen, dias, por_corrida=None):
-    """Las corridas de Apify, de `tanda` consultas, hasta que se acabe la lista, el tope o el saldo. P-21.39: una
-    corrida que falla se reintenta una vez con la mitad de posts por consulta y de reserva; si vuelve a fallar, se sigue
-    con la tanda siguiente (tras `FALLOS_SEGUIDOS_MAX` tandas seguidas sin éxito, se para con aviso)."""
-    por_corrida = int(por_corrida or tanda * por_consulta)
-    mitad = max(10, por_consulta // 2)
-    intentos = ((por_consulta, por_corrida), (mitad, max(mitad, por_corrida // 2)))
-    seguidos, estados = 0, {}
-    try:
-        for inicio in range(0, len(lista), tanda):
-            parte = lista[inicio:inicio + tanda]
-            for n, (cada_una, maximo) in enumerate(intentos):
-                if aparte.libre_hoy() < publicaciones_apify.costo_posts(min(cada_una, maximo), 1):
-                    resumen["aviso"] = _unir(resumen.get("aviso"), "se acabó el tope de la semilla")
-                    return
-                _, _, stats = buscar(parte, validas, aparte, al_valer, maximo=maximo, por_consulta=cada_una,
-                                     dias=dias, por_fecha=True)
-                resumen["usd_reportado"] = round(resumen["usd_reportado"] + float(stats.get("usd_reportado") or 0), 6)
-                corte = _motivo_corte(stats)
-                if corte:
-                    clave, texto = corte
-                    resumen[clave] = _unir(resumen.get(clave), texto)
-                    if stats.get("credito_agotado"):
-                        resumen["credito_agotado"] = True
-                    return
-                if not stats.get("error"):
-                    break
-                estado = str(stats.get("estado") or "sin estado")[:20]
-                estados[estado] = estados.get(estado, 0) + 1
-                resumen["corridas_fallidas"] = resumen.get("corridas_fallidas", 0) + 1
-                resumen["reintentos"] = resumen.get("reintentos", 0) + (1 if n == 0 else 0)
-            if stats.get("error"):  # la tanda falló dos veces: se sigue con la siguiente
-                resumen["tandas_perdidas"] = resumen.get("tandas_perdidas", 0) + 1
-                seguidos += 1
-                if seguidos >= FALLOS_SEGUIDOS_MAX:
-                    resumen["aviso"] = _unir(resumen.get("aviso"), f"{seguidos} tandas seguidas fallaron en Apify: la "
-                                             "semilla se detuvo (lo encontrado hasta aquí quedó anotado)")
-                    return
-                continue
-            seguidos = 0
-            resumen["corridas"] += 1
-            resumen["consultas"] += int(stats.get("consultas") or len(parte))
-            resumen["publicaciones"] += int(stats.get("publicaciones") or 0)
-    finally:
-        if estados:  # cuántas fallaron y con qué estado de Apify (solo cifras y textos fijos)
-            detalle = ", ".join(f"{k} ×{v}" for k, v in sorted(estados.items()))
-            resumen["aviso"] = _unir(resumen.get("aviso"), (
-                f"{resumen['corridas_fallidas']} corrida(s) de Apify no se completaron ({detalle}); cada tanda fallida "
-                "se reintentó una vez con menos posts y la semilla siguió"))
+def _tandas(lista, tanda, por_consulta, por_corrida, validas, aparte, al_valer, buscar, resumen, dias):
+    """Las corridas de Apify, de `tanda` consultas, hasta que se acabe la lista, el tope o el saldo. P-21.39: una tanda
+    que no se completa se reintenta una vez (`_correr_tanda`); si se pierde, se sigue con la siguiente (tras
+    `FALLOS_SEGUIDOS_MAX` tandas seguidas perdidas, se para con aviso)."""
+    seguidos = 0
+    for inicio in range(0, len(lista), tanda):
+        parte = lista[inicio:inicio + tanda]
+        stats = _correr_tanda(parte, por_consulta, por_corrida, validas, aparte, al_valer, buscar, resumen, dias)
+        if stats is None:  # se paró (tope, saldo, llave): el aviso ya está en el resumen
+            return
+        if stats.get("error"):
+            resumen["tandas_perdidas"] += 1
+            seguidos += 1
+            if seguidos >= FALLOS_SEGUIDOS_MAX:
+                resumen["aviso"] = _unir(resumen.get("aviso"), f"{seguidos} tandas seguidas fallaron en Apify: la "
+                                         "semilla se detuvo (lo encontrado hasta aquí quedó anotado)")
+                return
+            continue
+        seguidos = 0
+        resumen["corridas"] += 1
+        resumen["consultas"] += int(stats.get("consultas") or len(parte))
+        resumen["publicaciones"] += int(stats.get("publicaciones") or 0)
+
+
+def _correr_tanda(parte, por_consulta, por_corrida, validas, aparte, al_valer, buscar, resumen, dias):
+    """Una tanda: la corrida y, si Apify no la completó (`REINTENTABLES`), un reintento con la mitad de posts por
+    consulta y de reserva. Devuelve las estadísticas de la última corrida, o None si la semilla debe parar. Otro error
+    (inicio sin confirmar, estado o dataset sin leer: la corrida pudo cobrar o seguir viva) no se relanza."""
+    mitad = max(POSTS_REINTENTO_MIN, por_consulta // 2)
+    for cada_una, maximo in ((por_consulta, por_corrida), (mitad, max(mitad, por_corrida // 2))):
+        if aparte.libre_hoy() < publicaciones_apify.costo_posts(min(cada_una, maximo), 1):
+            resumen["aviso"] = _unir(resumen.get("aviso"), "se acabó el tope de la semilla")
+            return None
+        _, _, stats = buscar(parte, validas, aparte, al_valer, maximo=maximo, por_consulta=cada_una, dias=dias,
+                             por_fecha=True)
+        resumen["usd_reportado"] = round(resumen["usd_reportado"] + float(stats.get("usd_reportado") or 0), 6)
+        corte = _motivo_corte(stats)
+        if corte:
+            clave, texto = corte
+            resumen[clave] = _unir(resumen.get(clave), texto)
+            if stats.get("credito_agotado"):
+                resumen["credito_agotado"] = True
+            return None
+        if not stats.get("error"):
+            return stats
+        estado = str(stats.get("estado") or "sin estado")[:20]
+        resumen["corridas_fallidas"] += 1
+        resumen["estados_fallidos"][estado] = resumen["estados_fallidos"].get(estado, 0) + 1
+        if estado not in REINTENTABLES:
+            return stats
+    return stats
+
+
+def _aviso_fallos(resumen):
+    """El aviso de las corridas que no se completaron (cuántas y con qué estado de Apify; solo cifras y textos
+    fijos). Sin fallos, no deja rastro en el resumen."""
+    estados = resumen.pop("estados_fallidos", None) or {}
+    if not estados:
+        return
+    detalle = ", ".join(f"{k} ×{v}" for k, v in sorted(estados.items()))
+    perdidas = resumen.get("tandas_perdidas", 0)
+    resumen["aviso"] = _unir(resumen.get("aviso"), (
+        f"{resumen['corridas_fallidas']} corrida(s) de Apify no se completaron ({detalle}); "
+        + (f"{perdidas} tanda(s) se perdieron" if perdidas else "todas salieron al reintentar con menos posts")))
 
 
 def _unir(previo, texto):

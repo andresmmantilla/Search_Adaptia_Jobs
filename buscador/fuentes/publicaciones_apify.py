@@ -268,9 +268,8 @@ def entrada(actor, consultas, por_consulta, hoy, dias=None, por_fecha=False):
     el actor; `postedLimit: month` queda de respaldo por si la ignorara), por relevancia: por fecha, los `maxPosts` de
     cada consulta serían solo los más nuevos (los que la búsqueda diaria ya trajo) y no llegarían a los días de atrás.
     Lo de más de `dias` se descarta igual después (`a_vacante`, `max_dias`).
-    P-21.39 (semilla, corrida 46590916637): `por_fecha` pide la ventana con `postedLimit` («week» hasta 7 días, «month»
-    si no) y `sortBy: date`, SIN `postedLimitDate`: medido en vivo el 1 dic, una sola consulta con `postedLimitDate` y
-    relevancia tardó 162 s (2 posts) y una tanda de 10 se pasó de los 180 s de la corrida (TIMED-OUT); por fecha, 26 s."""
+    P-21.39 (la semilla): `por_fecha` pide la ventana con `postedLimit` («week» hasta 7 días, «month» si no) y por
+    fecha, SIN `postedLimitDate` (con él y relevancia la corrida se pasaba de tiempo; ver HISTORIAL)."""
     if "lofomachines" in actor:
         from datetime import date, timedelta
         ayer = (date.fromisoformat(hoy) - timedelta(days=1)).isoformat()
@@ -282,8 +281,8 @@ def entrada(actor, consultas, por_consulta, hoy, dias=None, por_fecha=False):
                 "scrapeReactions": False, "scrapeComments": False}
     cuerpo = {"searchQueries": consultas, "maxPosts": por_consulta, "postedLimit": "24h", "sortBy": "date",
               "profileScraperMode": "short"}
-    if dias and por_fecha:
-        cuerpo.update(postedLimit="week" if int(dias) <= 7 else "month", sortBy="date")
+    if dias and por_fecha:  # «month» es lo más largo por fecha: la semilla usa 30 días
+        cuerpo["postedLimit"] = "week" if int(dias) <= 7 else "month"
     elif dias:
         from datetime import date, timedelta
         cuerpo.update(postedLimit="month", sortBy="relevance", postedLimitDate=(date.fromisoformat(hoy) - timedelta(days=int(dias))).isoformat())
@@ -919,7 +918,8 @@ def buscar_posts(cliente, actor, consultas, familias_validas, hoy, maximo=30, to
         return [], [], _sin_credito(control_gasto, ejecucion)
     if ejecucion.get("error"):
         # P-21.39: también el estado de Apify (FAILED, TIMED-OUT, ABORTED, TIMEOUT): un texto fijo, sin datos.
-        return [], [], {k: ejecucion[k] for k in ("error", "clave_invalida", "estado") if k in ejecucion}
+        return [], [], {**{k: ejecucion[k] for k in ("error", "clave_invalida", "estado") if k in ejecucion},
+                        **gasto([ejecucion])}
     formales, posts, motivos, vistos, elegibilidad = [], [], {}, set(), {}
     completar = completador  # P-16.6: None = sin completar (pruebas y corridas sin red)
     if completar is not None:
