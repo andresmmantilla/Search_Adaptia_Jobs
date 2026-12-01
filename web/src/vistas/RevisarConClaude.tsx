@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Bot } from "lucide-react";
 import { api } from "../api";
+import type { Notificar } from "../types";
 
 type Corrida = { estado: string; creada: string } | null;
 type Ultima = {
@@ -38,7 +39,7 @@ export function RevisarConClaude({
   notify,
   alTerminar,
 }: {
-  notify: (s: string, error?: boolean) => void;
+  notify: Notificar;
   alTerminar: () => Promise<void> | void;
 }) {
   const [estado, setEstado] = useState<Estado | null>(null);

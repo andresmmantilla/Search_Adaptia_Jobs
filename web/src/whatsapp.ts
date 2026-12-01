@@ -2,11 +2,12 @@
 // envía nada.
 import { useState } from "react";
 import { api } from "./api";
+import type { Notificar } from "./types";
 
 export function useWhatsApp(
   selectedClient: string,
   resultDate: string,
-  notify: (s: string, error?: boolean) => void,
+  notify: Notificar,
   setModal: (m: "whatsapp") => void,
 ) {
   const [mensaje, setMensaje] = useState("");

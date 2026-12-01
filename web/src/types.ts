@@ -348,3 +348,29 @@ export type PreviaImportacion = {
   metas: { techo: number; reales: number } | null;
   excede_techo: boolean;
 };
+
+// El aviso inferior del panel: un texto y si es un error (P-21.35, #166: un tipo único para `notify`).
+export type Notificar = (s: string, error?: boolean) => void;
+
+// «Buscar ahora» (P-21.35: salen de vistas/BuscarAhora.tsx para que su menú no importe de ella).
+// Contrato v45: qué hará el botón, decidido por el servidor. v49: «pedido» es el de un cliente cuando hoy ya hay lote.
+// P-21.11: «todos» (para todos cuando la de hoy ya corrió) y «perfil» (un perfil).
+export type Plan = {
+  tipo: "completa" | "faltantes" | "pedido" | "todos" | "perfil" | "nada";
+  motivo: string;
+  detalle?: string; // qué pasa después de pedirla (texto del servidor)
+  faltan: {
+    perfil_id: string;
+    cliente: string;
+    cargo: string;
+    hoy: number;
+    meta: number;
+  }[];
+};
+// P-21.11: un perfil del autocompletar de «Para un perfil…».
+export type Sugerido = {
+  perfil_id: string;
+  cliente: string;
+  cargo: string;
+  meta: number;
+};

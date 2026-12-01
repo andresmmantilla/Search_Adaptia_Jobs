@@ -4,14 +4,14 @@
 // nueva (antes se borraba y quedaba «Consultando vacantes…» mientras el servidor calculaba).
 import { useEffect, useRef, useState } from "react";
 import { api } from "./api";
-import type { Resultados, Sesion } from "./types";
+import type { Resultados, Sesion, Notificar } from "./types";
 
 export function useResultados(
   sesion: Sesion | null,
   selectedClient: string,
   resultDate: string,
   tab: string,
-  notify: (s: string, error?: boolean) => void,
+  notify: Notificar,
 ) {
   // La última lista recibida y de qué cliente y día es: solo se muestra si es la del cliente y día elegidos.
   const [guardada, setGuardada] = useState<{

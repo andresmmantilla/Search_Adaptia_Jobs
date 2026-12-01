@@ -1,5 +1,4 @@
 // «Vacantes»: elegir el cliente, copiar su WhatsApp, descargar el CSV y ver la lista del día.
-import React from "react";
 import {
   ArrowDownToLine,
   BriefcaseBusiness,
@@ -16,7 +15,11 @@ import type {
 } from "../types";
 import { Ayuda, Empty, fecha, hoyBogota } from "../comunes";
 import { ListaVacantes } from "./Vacantes";
+import type { useResultados } from "../resultados";
+import type { useWhatsApp } from "../whatsapp";
+import type { useDescargaCsv } from "../descargaCsv";
 
+// P-21.35 (#166): recibe los objetos de los hooks de App (resultados, WhatsApp y CSV) en lugar de una prop por valor.
 export function SeccionVacantes({
   sesion,
   estado,
@@ -25,30 +28,13 @@ export function SeccionVacantes({
   setSelectedClient,
   resultDate,
   setResultDate,
-  diaResultados,
-  results,
   shown,
-  loadingResults,
-  errorResultados,
-  cargarResultados,
   search,
   setSearch,
   busy,
-  paraCopiar,
-  diaAnterior,
-  cuantasWhats,
-  setCuantasWhats,
-  botonWhatsApp,
-  abriendoWhatsApp,
-  abrirWhatsApp,
-  csvFecha,
-  setCsvFecha,
-  csvTodo,
-  setCsvTodo,
-  csvCliente,
-  setCsvCliente,
-  descargandoBase,
-  descargarBase,
+  resultados,
+  whatsapp,
+  csv,
 }: {
   sesion: Sesion;
   estado: EstadoConfig | null;
@@ -57,31 +43,36 @@ export function SeccionVacantes({
   setSelectedClient: (id: string) => void;
   resultDate: string;
   setResultDate: (d: string) => void;
-  diaResultados: string;
-  results: Resultados | null;
   shown: Vacante[];
-  loadingResults: boolean;
-  errorResultados: boolean;
-  cargarResultados: () => void;
   search: string;
   setSearch: (s: string) => void;
   busy: boolean;
-  paraCopiar: number;
-  diaAnterior: boolean;
-  cuantasWhats: string;
-  setCuantasWhats: (s: string) => void;
-  botonWhatsApp: React.RefObject<HTMLButtonElement | null>;
-  abriendoWhatsApp: boolean;
-  abrirWhatsApp: () => void;
-  csvFecha: string;
-  setCsvFecha: (d: string) => void;
-  csvTodo: boolean;
-  setCsvTodo: (v: boolean) => void;
-  csvCliente: string;
-  setCsvCliente: (id: string) => void;
-  descargandoBase: boolean;
-  descargarBase: (soloCliente?: string) => void;
+  resultados: ReturnType<typeof useResultados>;
+  whatsapp: ReturnType<typeof useWhatsApp>;
+  csv: ReturnType<typeof useDescargaCsv>;
 }) {
+  const {
+    diaResultados,
+    results,
+    loadingResults,
+    errorResultados,
+    cargarResultados,
+    paraCopiar,
+    diaAnterior,
+    botonWhatsApp,
+  } = resultados;
+  const { cuantasWhats, setCuantasWhats, abriendoWhatsApp, abrirWhatsApp } =
+    whatsapp;
+  const {
+    csvFecha,
+    setCsvFecha,
+    csvTodo,
+    setCsvTodo,
+    csvCliente,
+    setCsvCliente,
+    descargandoBase,
+    descargarBase,
+  } = csv;
   return (
     <>
       {/* Lista grande, PR 3: «Oportunidades para» más angosto y el CSV arriba a la derecha. */}

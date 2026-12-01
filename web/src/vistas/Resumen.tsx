@@ -9,6 +9,7 @@ import type {
   EstadoConfig,
   ResumenClientes,
   Sesion,
+  Notificar,
 } from "../types";
 import type { Metas } from "../perfiles";
 import { TarjetasResumen, resumenDeClientes } from "./TarjetasResumen";
@@ -59,7 +60,7 @@ export function Resumen({
   detalle: string;
   setDetalle: (id: string) => void;
   go: (t: string) => void;
-  notify: (s: string, error?: boolean) => void;
+  notify: Notificar;
   recargarResumen: () => void;
   setEditCliente: (c: Cliente | null) => void;
   setModal: (m: "cliente") => void;

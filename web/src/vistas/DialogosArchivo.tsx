@@ -1,7 +1,13 @@
 // Diálogos para archivar un cliente o un cargo, eliminar un cargo archivado y eliminar del todo un cliente archivado.
 // Archivar y eliminar un cargo cambian el borrador: la búsqueda los usa al pulsar «Aplicar cambios».
 import { Archive, Trash2 } from "lucide-react";
-import type { Cargo, Configuracion, Cliente, EstadoConfig } from "../types";
+import type {
+  Cargo,
+  Configuracion,
+  Cliente,
+  EstadoConfig,
+  Notificar,
+} from "../types";
 import { Dialog } from "../comunes";
 import { useState } from "react";
 import { api } from "../api";
@@ -20,7 +26,7 @@ export function EliminarCargoDialog({
   setBorrarCargo: (c: Cargo | null) => void;
   draft: Configuracion;
   cambiar: (v: Configuracion) => void;
-  notify: (s: string, error?: boolean) => void;
+  notify: Notificar;
 }) {
   return (
     <Dialog
@@ -84,7 +90,7 @@ export function ArchivarDialog({
   setModal: (m: null) => void;
   draft: Configuracion;
   cambiar: (v: Configuracion) => void;
-  notify: (s: string, error?: boolean) => void;
+  notify: Notificar;
 }) {
   return (
     <Dialog titulo={"Archivar " + archive.tipo} onClose={() => setModal(null)}>
@@ -149,7 +155,7 @@ export function BorrarClienteDialog({
   cliente: Cliente;
   revision: number;
   dirty: boolean;
-  notify: (s: string, error?: boolean) => void;
+  notify: Notificar;
   onListo: (estado: EstadoConfig) => void;
   onClose: () => void;
 }) {

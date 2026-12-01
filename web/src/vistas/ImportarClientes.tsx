@@ -2,7 +2,7 @@
 import { useEffect, useState } from "react";
 import { Upload } from "lucide-react";
 import { api } from "../api";
-import type { EstadoConfig, PreviaImportacion } from "../types";
+import type { EstadoConfig, PreviaImportacion, Notificar } from "../types";
 import { Dialog, nombrePais } from "../comunes";
 import { avisosCobertura } from "../configuracion";
 
@@ -17,7 +17,7 @@ export function ImportarClientes({
 }: {
   revision: number;
   dirty: boolean;
-  notify: (s: string, error?: boolean) => void;
+  notify: Notificar;
   onListo: (estado: EstadoConfig) => void;
   onClose: () => void;
 }) {

@@ -15,6 +15,7 @@ import type {
   Revisiones,
   ResumenClientes,
   Revision,
+  Notificar,
 } from "../types";
 import { Dialog, REGIONES, diaCorto, fecha, nombrePais } from "../comunes";
 import { TarjetaPorConfirmar } from "./TarjetaPorConfirmar";
@@ -43,7 +44,7 @@ export function ClienteDetalle({
   cfg: Configuracion;
   dias: ResumenClientes["dias"];
   ultima?: Ejecucion;
-  notify: (s: string, error?: boolean) => void;
+  notify: Notificar;
   onCerrar: () => void;
   onCambio: () => void;
   // Contrato v48: con `dia`, abre Vacantes en ese día para copiar su mensaje de WhatsApp.
