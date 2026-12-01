@@ -12,6 +12,26 @@ def _clave(params):
     return orden if orden and "." not in orden and "," not in orden else None
 
 
+def _alias(params, filas):
+    """P-12.4: los campos con alias de JSON del `select` (`titulo:snapshot->>titulo`), que PostgREST calcula, se
+    añaden a cada fila que traiga la columna (el resto de la fila queda igual)."""
+    campos = [c.split(":", 1) for c in str((params or {}).get("select") or "").split(",") if ":" in c and "->" in c]
+    if not campos or not isinstance(filas, list):
+        return filas
+    salida = []
+    for f in filas:
+        if isinstance(f, dict):
+            f = dict(f)
+            for alias, ruta in campos:
+                columna, *claves = ruta.replace("->>", "->").split("->")
+                valor = f.get(columna)
+                for k in claves:
+                    valor = valor.get(k) if isinstance(valor, dict) else None
+                f.setdefault(alias, valor)
+        salida.append(f)
+    return salida
+
+
 def una_pagina(params, filas):
     """La respuesta de un simulador a una lectura por páginas: todo en la primera y vacía la siguiente."""
     clave = _clave(params)
@@ -31,5 +51,10 @@ def como_postgrest(pedir):
         clave, params = _clave(op.get("params")), op.get("params") or {}
         if clave and str(params.get(clave, "")).startswith("gt."):
             return []  # la página siguiente, sin llamar al simulador (no cuenta como otra lectura)
-        return una_pagina(params, pedir(*args, **op))
+        # P-12.15b: muchos simuladores solo guardan los POST de una tabla y, ante un GET, leían `op["json"]` (KeyError):
+        # antes el lote se registraba igual; ahora una lectura fallida de lo recibido no registra nada. Un GET llega
+        # con `json=[]` y un GET sin respuesta (None) vale como tabla vacía: esos simuladores responden «sin historial».
+        # Ojo: por eso una tabla que un simulador no modela se lee aquí como vacía, no como error.
+        filas = pedir(*args, **{"json": [], **op})
+        return una_pagina(params, _alias(params, [] if filas is None else filas))
     return envuelto

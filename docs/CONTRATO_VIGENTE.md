@@ -244,9 +244,16 @@ título al cargo · *Comunidad* = el cliente que es el grupo de WhatsApp.
   pudo leer lo de hoy, todo lo ya recibido queda fuera del lote y lo que la persona cumple cuenta para su meta (se
   completa de menos, nunca de más). `resumen.lote_ya_recibidas` cuenta las repeticiones que el lote evitó: pares
   (persona, vacante) ya recibidos que se le habrían ofrecido (la cumple o es ampliable para ella) (P-12.15). Si la
-  lectura de lo recibido falla o no termina, en esa corrida no se completa a nadie (ni reutilización, ni rescate, ni
-  posts): solo se registra el lote, sin poder filtrarlo, con un aviso sin datos de clientes (P-12.1); «Por
-  confirmar» lo vuelve a leer por su cuenta.
+  lectura de lo recibido falla o no termina, **en esa pasada no se registra nada** (lote estricto, P-12.15b, Oscar 28
+  nov): ni el lote del día (que no se podría filtrar), ni reutilización, rescate o posts, ni «Por confirmar». La
+  ejecución queda «parcial» con `resumen.historial_sin_leer: true` y un aviso sin datos de clientes (si una pasada
+  anterior de hoy ya registró, se conservan su estado y sus cifras y solo se añade la marca); la pasada siguiente (cada
+  hora, el Reloj o «Buscar ahora») lo vuelve a intentar.
+- **Lecturas de historial acotadas (P-12.4, 1 dic):** toda lectura de tablas que crecen va por clave (keyset), nunca
+  con OFFSET, y solo una página vacía marca el final (`leer_entregas`, `leer_lote`, `paginar`). La reutilización lee de
+  los últimos días solo id, fecha y título, y trae la ficha completa (en tandas de 50) solo de las que alguien que va
+  corto podría recibir (título de su cargo y aún no vista); una ficha que no llega es un error y no se reutiliza.
+  `/api/cobertura` va en una copia de 60 s que cualquier escritura del panel deja vieja.
 - **Completar a quien va corto:** hasta su **meta diaria**. Hasta 5 vacantes siempre cabe; del mínimo a la meta, una
   vacante que hoy aún no usa nadie solo entra mientras lote + añadidas no pasen del techo del día. Orden: lote → reutilización de vacantes de otros días que esa persona nunca recibió → rescate con toda
   la bodega (cargo, ubicación e idioma; 2 por empresa; enlace de 24 h) → ampliación como último recurso y **solo hasta 5**
