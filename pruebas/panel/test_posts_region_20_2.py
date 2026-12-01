@@ -250,20 +250,21 @@ def test_si_otra_corrida_reservo_entretanto_se_recortan_las_consultas():
 def test_opciones_de_la_config_reparten_el_dia_gratis_y_con_starter():
     cfg = bodega.config()["apify"]
     region, cargo = pa.opciones_posts(cfg, region=True), pa.opciones_posts(cfg)
-    assert region == {"maximo": 70, "por_consulta": 20, "minimo_por_consulta": 5}
+    # Oscar, 1 dic: las consultas por región están apagadas (0) y todo el día que dejan los reclutadores va al cargo.
+    assert region == {"maximo": 0, "por_consulta": 20, "minimo_por_consulta": 5}
     assert cargo == {"maximo": cfg["posts_rescate"], "minimo_por_consulta": 5}
     consultas = [r["consulta"] for r in cfg["posts_region"]]
     class Cliente(ClientePosts):
         def post_json(self, url, cuerpo, headers=None, timeout=None):
             self.cuerpos = [*getattr(self, "cuerpos", []), cuerpo]
             return super().post_json(url, cuerpo, headers, timeout)
-    for diario, cargo_corre in ((0.16, False), (0.61, True)):
+    for diario, cargo_corre in ((0.16, True), (0.61, True)):
         control = apify.Presupuesto({}, _dia(1), mensual=19, corrida=3, diario=diario)
         de_region, de_cargo = Cliente([]), Cliente([])
         pa.buscar_posts(de_region, ACTOR, consultas, VALIDAS, _dia(1), token="t", control_gasto=control, **region)
         pa.buscar_posts(de_cargo, ACTOR, [f"c{i}" for i in range(12)], VALIDAS, _dia(1), token="t",
                         control_gasto=control, **cargo)
-        assert len(de_region.cuerpos[0]["searchQueries"]) == 6
+        assert not getattr(de_region, "cuerpos", [])  # apagadas: no gastan
         assert bool(getattr(de_cargo, "cuerpos", [])) == cargo_corre
 
 
@@ -271,5 +272,5 @@ def test_una_segunda_pasada_del_dia_no_corre_la_region_por_migajas():
     control = apify.Presupuesto({"mes": "2027-01", "reservas": {_dia(1): 0.155}}, _dia(1), mensual=5, diario=0.16)
     cliente = ClientePosts([])
     _, _, stats = pa.buscar_posts(cliente, ACTOR, ["r1", "r2"], VALIDAS, _dia(1), token="t", control_gasto=control,
-                                  **pa.opciones_posts(bodega.config()["apify"], region=True))
+                                  **pa.opciones_posts(dict(bodega.config()["apify"], posts_region_posts=70), region=True))
     assert cliente.cargos == [] and "no queda ritmo" in stats["omitida"]
