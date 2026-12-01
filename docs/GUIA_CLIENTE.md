@@ -236,6 +236,10 @@ retrasar o saltar horarios; comprobar que la tarea se ejecutó y terminó, no so
 
 La captura horaria no consume Apify. La búsqueda nocturna y la profunda pueden usarlo con presupuesto compartido de
 hasta USD 5/mes para este programa. Revisar el gasto global de la cuenta, que puede incluir otros trabajos.
+P-21.38 (plan gratis): lo del día se reparte solo con lo que queda del mes (nunca se pasa de USD 5) y va primero a
+seguir a los reclutadores en español del registro privado. Para descubrir reclutadores nuevos hay una búsqueda única,
+a mano, **Semilla de reclutadores** (como mucho USD 1,5; se puede repetir una vez al mes): ver
+[SI_ALGO_FALLA.md](SI_ALGO_FALLA.md#semilla-de-reclutadores).
 Las fuentes y variantes rotan; no se recorren todos los títulos de todos los países en cada ejecución.
 
 ### La búsqueda a su hora: el «Reloj» (contrato v51, 27 nov)

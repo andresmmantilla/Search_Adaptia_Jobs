@@ -136,9 +136,10 @@ def test_a_seguir_todos_los_vigentes_seguidos_primero_y_nunca_las_bajas():
 
 def test_cupo_los_autores_van_primero_hasta_030():
     seg = CFG["seguimiento"]
-    assert seg["reserva_busqueda_usd"] == 0 and seg["tope_dia_usd"] == 0.30  # P-21.4 (antes 0,16 y 0,16)
+    assert seg["reserva_busqueda_usd"] == 0 and seg["tope_dia_usd"] == 0.16  # P-21.38: plan gratis (P-21.4: 0,30)
     gratis = apify.Presupuesto({}, hoy(), mensual=5, diario=0.16)
     assert rc.cupo(gratis, seg) == 0.16
+    seg = dict(seg, tope_dia_usd=0.30)  # con Starter (P-21.4)
     starter = apify.Presupuesto({}, hoy(), mensual=19, diario=0.61)
     assert rc.cupo(starter, seg) == 0.30
     # Lo ya reservado hoy (p. ej. la búsqueda de una pasada anterior) cuenta: nunca se pasa del ritmo del día.
@@ -186,7 +187,8 @@ def _starter():
 def test_seguimiento_con_starter_sigue_autores_y_los_anota(monkeypatch):
     monkeypatch.setattr(rc, "familias_cortas", lambda *a, **k: set(VALIDAS))
     registro = RegistroFalso({EMPRESA: _fila(EMPRESA, ultima=3), PERSONA: _fila(PERSONA, ultima=2)})
-    seg = rc.Seguimiento(CFG, hoy(), registro, sirve=_sirve)
+    starter = dict(CFG, seguimiento=dict(CFG["seguimiento"], tope_dia_usd=0.30))  # P-21.38: config en plan gratis
+    seg = rc.Seguimiento(starter, hoy(), registro, sirve=_sirve)
     control, cliente, llamadas = _starter(), ClientePosts([_post(BUENO)]), []
 
     def buscar(enlaces, validas, empresas_pais, actor=None, **opciones):  # como `bodega._buscar_posts`

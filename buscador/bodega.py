@@ -214,12 +214,28 @@ def _marca_durable(con_supabase):
     return (lambda: repo.ajuste(RECUPERACION_POSTS)), (lambda valor: repo.guardar_ajuste(RECUPERACION_POSTS, valor))
 
 
+def _marca_semilla(con_supabase):
+    """P-21.38: la marca de la última semilla de reclutadores ({fecha, usd_reservado}) en `panel_ajustes`, o None."""
+    if not con_supabase:
+        return None
+    try:
+        from panel.repositorio import RepositorioSupabase
+        from buscador.semilla_reclutadores import MARCA
+        return RepositorioSupabase().ajuste(MARCA)
+    except Exception as e:  # noqa: BLE001 — sin la marca, el día sigue con su ritmo de siempre
+        from buscador import registro
+        registro.aviso("bodega:marca_semilla", e)
+        return None
+
+
 def _presupuesto_local(cfg, trabajo, hoy):
     """Reservas de Apify en trabajo/apify_presupuesto.json, cuando no hay estado central en Supabase."""
     from buscador.apify import Presupuesto
     mensual, corrida, diario = _topes_apify(cfg)
-    return Presupuesto(_leer_json(trabajo / "apify_presupuesto.json", {}), hoy, mensual=mensual, corrida=corrida,
-                       diario=diario, guardar=lambda datos: _guardar_json(trabajo / "apify_presupuesto.json", datos))
+    control = Presupuesto(_leer_json(trabajo / "apify_presupuesto.json", {}), hoy, mensual=mensual, corrida=corrida,
+                          diario=diario, guardar=lambda datos: _guardar_json(trabajo / "apify_presupuesto.json", datos))
+    control.repartir()  # P-21.38: lo que queda del mes repartido entre sus días
+    return control
 
 
 def recoger(cfg, estado, hoy, trabajo, solo_mapa=None, control_apify=None, previas=None, ritmo=None):
@@ -661,6 +677,8 @@ def _correr(salida, modo, consulta, pais, hoy, prueba):
         if central:
             central.guardar_lote(datos)
     control_central = central.control_apify(hoy, *_topes_apify(cfg)) if central else None
+    if control_central:
+        control_central.repartir()  # P-21.38: lo que queda del mes repartido entre sus días
     argumentos_central = {"control_apify": control_central} if central else {}
     # Contrato v43: una pasada horaria arma lote solo si el panel lo pide (configuración confirmada hoy después del
     # lote); entonces lee también lo entregado hoy en Supabase, como la diaria, para no repetir nada.
@@ -858,6 +876,10 @@ def _correr(salida, modo, consulta, pais, hoy, prueba):
             # corrida, lo que reservó aparte vuelve al ritmo del día de esta.
             marca_recuperacion = refuerzo.MarcaRecuperacion(estado, *_marca_durable(usar_catalogo and not prueba))
             control.diario += marca_recuperacion.ritmo_extra(hoy)
+            # P-21.38: lo mismo con la semilla de reclutadores (su propio tope): si corrió hoy, no le quita el día.
+            from buscador import semilla_reclutadores
+            marca_semilla = _marca_semilla(usar_catalogo and not prueba)
+            control.diario += semilla_reclutadores.ritmo_extra(marca_semilla, hoy)
 
             def buscar_apify(combinaciones):
                 with tramo("Rescate con Apify: buscar", busquedas=len(combinaciones)):
@@ -955,7 +977,8 @@ def _correr(salida, modo, consulta, pais, hoy, prueba):
                 posts_nuevos = reclutadores.unir_posts(posts_autores, posts_nuevos)
                 medir_posts_sin_dato(salud, posts_nuevos, roles_hoy)
                 # P-20.3: altas, bajas y borrados con las ofertas válidas de esta corrida; nunca lanza.
-                salud[medicion_apify.SALUD_RECLUTADORES] = autores.guardar()
+                salud[medicion_apify.SALUD_RECLUTADORES] = dict(autores.guardar(),
+                                                                **semilla_reclutadores.cifras_salud(marca_semilla))
     if not prueba and not consulta and not vacantes and not retiradas:
         raise RuntimeError("La búsqueda no produjo un catálogo válido; se conserva el estado anterior.")
     _guardar_json(trabajo / "bodega.json.gz", vacantes, comprimido=True)

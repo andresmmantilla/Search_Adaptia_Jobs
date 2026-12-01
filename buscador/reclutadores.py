@@ -9,7 +9,7 @@ búsqueda (`publicaciones_apify.buscar_posts`).
 Reglas (`actualizar`), con la fecha de cada corrida:
 - **Alta** (empieza a seguirse): el autor de un post entregable que le sirve a algún perfil (la regla del panel,
   `bodega._encaja`), o de 2 ofertas válidas en 14 días. Antes queda como «candidato» (P-21.4: se consulta igual, después de los seguidos, si queda cupo). Como mucho
-  `autores_max` (100) seguidos: los de más ofertas aptas y válidas en 30 días primero; el resto vuelve a candidato.
+  `autores_max` (300, P-21.38) seguidos: los de más ofertas aptas y válidas en 30 días primero; el resto vuelve a candidato.
 - **Baja**: 30 días sin ofertas válidas → deja de seguirse. **Borrado** (`vencida`): 90 días sin ofertas → se borra la
   fila (un candidato que nunca se siguió, a los 30).
 - Por autor solo se guarda el enlace público del perfil o la página (sin parámetros), el tipo, fechas y cifras por
@@ -24,6 +24,9 @@ autores vigentes del registro (los seguidos primero, después los candidatos; nu
 el día para las consultas por región y, después, para las de cargo. `reserva_busqueda_usd` (hoy 0) deja, si se sube,
 esa parte del día a la búsqueda antes que a los autores. Los topes del mes, del día y de la corrida los sigue aplicando
 el control de gasto de siempre.
+P-21.38 (plan gratis, USD 0,16 al día): caben unos 57 autores al día de hasta 300; `rotar` elige cada día los de mejor
+historial (`parte_mejores`) y rota el resto (el que hace más que no se consulta primero). La semilla única que los
+descubre está en `buscador/semilla_reclutadores.py`.
 Como la reserva, la marca «consultado hoy» (`seguido_en`) se guarda ANTES de llamar a Apify: si no se puede guardar, no
 se gasta; si se guardó, ninguna otra pasada de hoy vuelve a pagar el seguimiento.
 """
@@ -42,7 +45,7 @@ from buscador.fuentes import publicaciones_apify
 TABLA = "reclutadores"
 CAMPOS = ("enlace", "tipo", "estado", "alta", "ultima_oferta", "seguido_en", "por_dia", "familias", "idiomas",
           "regiones")  # las columnas de SQL 025 que escribe el código (`actualizado_en` aparte)
-MAX_AUTORES = 100
+MAX_AUTORES = 300  # P-21.38: antes 100 (la semilla descubre muchos; la rotación los revisa a todos)
 DIAS_VENTANA = 30       # contadores, baja de un seguido y borrado de un candidato
 DIAS_DOS_OFERTAS = 14   # 2 ofertas válidas en 14 días = alta
 DIAS_BORRADO = 90
@@ -226,6 +229,34 @@ def a_seguir(filas, hoy, familias_validas):
     return lista
 
 
+def puntaje(fila, hoy):
+    """P-21.38: historial del autor en 30 días: (ofertas aptas para algún perfil, ofertas válidas)."""
+    return _suma(fila, hoy, DIAS_VENTANA, 1), _suma(fila, hoy, DIAS_VENTANA, 0)
+
+
+def rotar(filas, hoy, familias_validas, n, parte_mejores=0.5):
+    """P-21.38: los `n` autores que se consultan hoy. Con el plan gratis caben unos 57 de hasta 300: una parte
+    (`parte_mejores`, redondeada hacia arriba) son los de mejor historial (`puntaje`), todos los días; el resto ROTA
+    entre los demás, el que hace más que no se consulta primero (los nunca consultados, antes que nadie). Así cada
+    autor se revisa cada (vigentes − mejores) ÷ (n − mejores) días. En empate, los de las familias de quien va corto y
+    los seguidos. Nunca las bajas ni los ya consultados hoy (`a_seguir`)."""
+    validas = set(familias_validas or ())
+    lista = a_seguir(filas, hoy, validas)
+    n = max(0, int(n))
+    if n >= len(lista):
+        return lista
+    mejores_n = min(n, math.ceil(n * max(0.0, min(1.0, float(parte_mejores)))))
+    fuera = lambda f: not set(f.get("familias") or []) & validas  # noqa: E731
+    por_puntaje = sorted(lista, key=lambda f: (tuple(-x for x in puntaje(f, hoy)), fuera(f), f.get("estado") != "seguido",
+                                               f.get("seguido_en") or "", f["enlace"]))
+    mejores = [f for f in por_puntaje[:mejores_n] if puntaje(f, hoy) > (0, 0)]
+    elegidos = {f["enlace"] for f in mejores}
+    resto = sorted((f for f in lista if f["enlace"] not in elegidos),
+                   key=lambda f: (f.get("seguido_en") or "", fuera(f), f.get("estado") != "seguido",
+                                  tuple(-x for x in puntaje(f, hoy)), f["enlace"]))
+    return mejores + resto[:n - len(mejores)]
+
+
 def cupo(control, cfg):
     """USD que el seguimiento puede reservar hoy como mucho: lo que queda del día (`Control.libre_hoy`) tras
     `reserva_busqueda_usd` (P-21.4: 0, los autores van primero), hasta `tope_dia_usd`."""
@@ -399,7 +430,7 @@ class Seguimiento:
             return self._omitir(vacantes, "todos los perfiles llegan al mínimo")
         n = min(autores_que_caben(usd, self.cfg.get("posts_por_autor_dia", 0.8)),
                 int(self.cfg.get("autores_por_corrida", MAX_AUTORES)))
-        elegidos = a_seguir(self.filas, self.hoy, validas)[:n]
+        elegidos = rotar(self.filas, self.hoy, validas, n, self.cfg.get("parte_mejores", 0.5))  # P-21.38
         por_autor = int(self.cfg.get("posts_por_autor", 5))
         # P-21.4: la corrida reserva un TOTAL de `posts_reserva_por_autor` × autores (publican 0,8 al día), no los
         # `posts_por_autor` que se le piden a Apify por autor (no es un reparto: si uno publica más, usa el margen de
@@ -416,8 +447,13 @@ class Seguimiento:
                                         actor=self.cfg["actor"], build=self.cfg.get("build") or None,
                                         maximo=posts_para(usd, len(elegidos), reserva_por_autor), por_consulta=por_autor,
                                         minimo_por_consulta=0)  # cada autor es una «consulta»: no se recortan
+        validas_hoy = self.observador.validas - antes[0]
         self.cifras.update({k: v for k, v in stats.items() if k in CAMPOS_BUSQUEDA},
-                           ofertas_validas=self.observador.validas - antes[0], aptos=self.observador.aptas - antes[1])
+                           ofertas_validas=validas_hoy, aptos=self.observador.aptas - antes[1],
+                           # P-21.38: rendimiento por autor y cada cuántos días se revisa cada uno (solo cifras).
+                           autores_vigentes=sum(1 for f in self.filas.values() if f.get("estado") in VIGENTES),
+                           posts_por_autor=round(int(stats.get("publicaciones") or 0) / max(1, len(elegidos)), 2),
+                           validas_por_autor=round(validas_hoy / max(1, len(elegidos)), 2))
         if formales:
             vacantes = incorporar(vacantes, formales)
         return vacantes, [p for p in posts if not contrato.entregable_post(p)]

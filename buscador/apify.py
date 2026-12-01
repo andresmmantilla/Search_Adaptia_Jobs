@@ -97,6 +97,21 @@ class Control:
         reservas = (estado.get("reservas") or {}) if estado.get("mes") in (None, self.hoy[:7]) else {}
         return max(0.0, self._disponible(reservas))
 
+    def repartir(self):
+        """P-21.38 (plan gratis, USD 5): el ritmo del día nunca pasa de lo que queda del mes repartido entre sus días
+        restantes (hoy incluido). Solo cuentan los días ANTERIORES: lo de hoy ya lo descuenta el ritmo, y así el resultado
+        es el mismo en todas las pasadas del día. Sin esto, la semilla de reclutadores (USD 1,5) o la recuperación única
+        (USD 0,5) harían que el ritmo fijo de 0,16 agotara los 5 antes de fin de mes y Apify bloqueara la cuenta. Con
+        nada gastado de más, el ritmo queda igual (0,16 ≤ 5/31). Devuelve el ritmo resultante."""
+        estado = self.estado or {}
+        reservas = (estado.get("reservas") or {}) if estado.get("mes") in (None, self.hoy[:7]) else {}
+        previas = sum(float(v or 0) for d, v in reservas.items() if d < self.hoy)
+        dia = date.fromisoformat(self.hoy)
+        quedan = calendar.monthrange(dia.year, dia.month)[1] - dia.day + 1
+        with self.lock:
+            self.diario = round(max(0.0, min(self.diario, (self.mensual - previas) / quedan)), 6)
+        return self.diario
+
     def _disponible(self, reservas, monto=float("inf")):
         """Lo que cabe con estas reservas del mes: el mínimo entre lo que queda del mes, de la corrida y del día."""
         return min(self.mensual - sum(float(v or 0) for v in reservas.values()), self.corrida - self.reservado,

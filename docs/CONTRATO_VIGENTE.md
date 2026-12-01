@@ -507,9 +507,12 @@ puede comprobar (v50). Presupuestos en `datos/config.yaml`.
   (`apify.rescate_busquedas: 0`; se puede volver a encender): traía las mismas fichas que LinkedIn gratis (el 28 nov,
   147 de 154 ya recibidas y el 84 % no pasaba el lugar). El feed general sin perfil sigue apagado
   (`publicaciones_por_dia=0`). Reservas durables antes de cada ejecución (Supabase, SQL 023). Cifras de
-  `datos/config.yaml`: `tope_mensual_usd` = el crédito del plan (desde el 30 nov **19**, ritmo de Starter por decisión de Oscar para medir; cuenta gratis, 5), nunca se
-  reserva más en el mes, aunque haya reintentos; `ritmo_diario_usd` = lo que se puede reservar por día (desde el 30 nov **0,61** =
-  19/31: alcanza un mes de 31 días aunque el ciclo de Apify no empiece el día 1; con la cuenta gratis, 0,16); `posts_rescate` =
+  `datos/config.yaml`: `tope_mensual_usd` = el crédito del plan (**5**, PLAN GRATIS: decisión de Oscar del 1 dic, P-21.38, no se compra
+  Starter; con Starter sería 19), nunca se reserva más en el mes, aunque haya reintentos; `ritmo_diario_usd` = lo que se
+  puede reservar por día (**0,16** = 5/31: alcanza un mes de 31 días aunque el ciclo de Apify no empiece el día 1; con
+  Starter, 0,61) y, además (P-21.38, `apify.Control.repartir`), **nunca más que lo que queda del mes repartido entre
+  sus días restantes** (hoy incluido; solo cuentan los días anteriores, así es igual en todas las pasadas del día): si
+  la semilla o la recuperación gastan de más un día, los siguientes bajan solos y el mes no se agota; `posts_rescate` =
   tope de posts por corrida (300): se piden los que caben en lo reservado del día (≈ USD 0,002 por post + 0,01 por
   corrida: 75 al día con la cuenta gratis, **300** con Starter), sin tocar la cifra al cambiar de plan;
   `posts_consultas` = consultas por cargo por corrida (12; cada una trae hasta posts ÷ consultas). Solo para perfiles bajo el
@@ -649,7 +652,7 @@ puede comprobar (v50). Presupuestos en `datos/config.yaml`.
   foto, ni titular**, y nunca en el repositorio, `trabajo/`, `publicado`, reportes ni registros (solo totales). Reglas:
   **alta** (se sigue) = autor de un post entregable que le sirve a algún perfil (la regla del panel,
   `afinidad.encaja_asignada`) o de 2 ofertas válidas en 14 días; antes es «candidato» (desde la P-21.4 también se consulta, después de los seguidos). Como mucho
-  `apify.seguimiento.autores_max` (100) seguidos: los de más ofertas aptas y válidas en 30 días primero. **Baja** = 30
+  `apify.seguimiento.autores_max` (**300** desde la P-21.38; antes 100) seguidos: los de más ofertas aptas y válidas en 30 días primero. **Baja** = 30
   días sin ofertas válidas (no se sigue); **borrado** = 90 días sin ofertas (un candidato que nunca se siguió, a los 30).
   Dos pasadas del mismo día no cuentan dos veces el mismo post (se queda la mayor cifra del día). **Seguimiento**: una
   corrida diaria de `harvestapi/linkedin-profile-posts` (build fijado `apify.seguimiento.build`, hoy `0.0.88`) con
@@ -658,8 +661,8 @@ puede comprobar (v50). Presupuestos en `datos/config.yaml`.
   los posts (como las consultas por región de la P-20.2) y solo si alguien va bajo el umbral del rescate. Corre **una
   vez al día** y **va primero en el ritmo del día** (P-21.4, Oscar, 30 nov: el 61 % de sus posts son válidos, contra
   31–39 % de las consultas por región y 15–27 % de las de cargo): consulta a **todos los autores vigentes** (los
-  seguidos primero, después los candidatos; nunca las bajas), como mucho `apify.seguimiento.autores_por_corrida` (100)
-  y `tope_dia_usd` (0,30), tras `reserva_busqueda_usd` (hoy 0). Cada autor cuesta su página (USD 0,001 si sale vacía)
+  seguidos primero, después los candidatos; nunca las bajas), como mucho `apify.seguimiento.autores_por_corrida` (300)
+  y `tope_dia_usd` (**0,16** desde la P-21.38: todo el ritmo del plan gratis; con Starter, 0,30), tras `reserva_busqueda_usd` (hoy 0). Cada autor cuesta su página (USD 0,001 si sale vacía)
   más sus posts (0,8 al día medidos), pero a Apify se le piden hasta 5 (`maxPosts`); **la corrida reserva en total solo
   `posts_reserva_por_autor` (2) × autores** (un tope total, no un reparto: si algunos publican mucho, Apify corta en lo reservado y pierden los últimos de la lista, los candidatos), así lo que no usa el seguimiento queda en el día para las consultas por
   región (su parte fija) y, lo que sobre, para las de cargo (con 11 autores se reservan ≈ 0,065 de 0,61). Dentro de
@@ -667,6 +670,23 @@ puede comprobar (v50). Presupuestos en `datos/config.yaml`.
   sin consultarse. Como la reserva, la marca «consultado hoy» se guarda en el registro **antes** de llamar a Apify: si
   no se puede guardar, no se gasta; si se guardó, ninguna otra pasada de hoy vuelve a pagar el seguimiento (así
   `tope_dia_usd` vale por día). Los topes del mes, del día y de la corrida y `maxTotalChargeUsd` son los de siempre.
+  **Rotación (P-21.38):** con 0,16 al día caben unos 57 autores (`autores_que_caben`) de hasta 300: cada día la mitad
+  (`parte_mejores` 0,5, hacia arriba) son los de mejor historial en 30 días (aptas, luego válidas) y el resto rota entre
+  los demás, el que lleva más sin consultarse primero (los nunca consultados antes que nadie); con 300 autores, cada
+  uno se revisa cada ~9–10 días. La salud del día suma `autores_vigentes`, `posts_por_autor` y `validas_por_autor` y,
+  si hubo semilla, `semilla_fecha`, `semilla_autores_nuevos` y `semilla_usd_reservado`.
+  **Semilla de reclutadores (P-21.38, Oscar, 1 dic):** búsqueda ÚNICA y a mano (Actions → «Semilla de reclutadores»,
+  `buscador/semilla_reclutadores.py`) para DESCUBRIR autores en español: frases de reclutador en español
+  (`apify.seguimiento.semilla.frases`, ≤ 5 términos con OR cada una) × lugares de los perfiles activos que hablan
+  español («remoto», «latam» y los países donde viven y donde aceptan trabajar; nunca una ciudad) × sus cargos (más
+  frase × lugar sin cargo), con ventana de `dias` (30, `postedLimitDate`), hasta `consultas_max` (80) en corridas de
+  100 posts como mucho. Anota al autor de cada oferta **válida** (mismo filtro de `buscar_posts`) **escrita en
+  español**; altas, tope, bajas y borrado con las reglas de arriba. Lo encontrado no se entrega (solo descubre). Su
+  propia reserva aparte (`tope_usd` 1,5, configurable en la corrida) dentro del tope del mes y solo con el estado
+  central de Supabase; si corrió hoy, la Bodega suma lo que gastó a su ritmo de hoy (como la recuperación) y desde
+  mañana el reparto del mes lo descuenta. La marca `semilla_reclutadores` de `panel_ajustes` se guarda antes de pagar y
+  evita repetirla antes de 20 días (salvo «forzar»). Si Apify no tiene saldo (402), se para sola en verde con aviso;
+  solo una llave rechazada o un fallo del registro la ponen en rojo. Resumen en la corrida, solo cifras.
   Sin el registro (sin credenciales, sin el catálogo activo o sin SQL 025) los posts se buscan igual. Medición 8.2 (por corrida en la salud «LinkedIn (Apify) reclutadores» y por día en
   `trabajo/apify_medicion.json`), solo cifras: autores consultados, posts, ofertas válidas y aptos del seguimiento,
   autores registrados y seguidos, altas, bajas y borrados. El registro se puede vaciar entero sin romper nada: las

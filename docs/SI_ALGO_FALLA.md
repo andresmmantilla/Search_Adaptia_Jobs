@@ -479,6 +479,25 @@ una prueba **con vuelta atrás**: si LinkedIn bloquea más, se devuelve.
   ritmo nuevo más adelante, [llama a un desarrollador](#llamar-desarrollador).
 
 <a id="agregador-jobgether"></a>
+<a id="semilla-de-reclutadores"></a>
+
+### Semilla de reclutadores: cómo relanzarla (opcional, una vez al mes como mucho)
+
+- **Qué es (P-21.38):** Apify está en el plan gratis (USD 5 al mes). Cada día la Bodega sigue los posts de los
+  reclutadores y empresas que ya publicaron ofertas en español (lo más rentable: unos 6 de cada 10 de sus posts son
+  ofertas). La **semilla** es una búsqueda única que descubre muchos de esos reclutadores (hasta 300 en el registro).
+- **Cuándo relanzarla:** solo si quieres sumar reclutadores nuevos (p. ej. llegaron clientes de otros países o
+  cargos). No hace falta: los reclutadores nuevos también entran solos con la búsqueda de cada día.
+- **El paso:** GitHub → Actions → **Semilla de reclutadores** → **Run workflow** (dejar `tope_usd` vacío = USD 1,5)
+  → **Run workflow**. Debe terminar en **verde**. Si corrió hace menos de 20 días, no repite (sale el aviso; marcar
+  «forzar» solo si de verdad quieres repetirla).
+- **Cuánto cuesta:** como mucho USD 1,5, dentro de los USD 5 del mes. El resto del mes se reparte solo entre los días
+  que quedan (el seguimiento diario baja un poco esos días), así que nunca se pasa del mes ni bloquea la cuenta.
+- **Avisos posibles (verde, no son averías):** «Apify no tiene más saldo este mes» (la cuenta ya gastó: se para
+  sola y guarda lo encontrado), «ya corrió una semilla hace menos de 20 días», «no hay una versión vigente del panel».
+  **Rojo** solo si Apify rechaza la llave (`APIFY_TOKEN`: cambiarla en los secretos) o Supabase no responde (reintentar
+  más tarde; si sigue, [llama a un desarrollador](#llamar-desarrollador)).
+
 ### Jobgether (agregador de la lista blanca) deja de traer vacantes o se bloquea
 
 - **Qué es:** Jobgether es un sitio que junta avisos de otros. Solo se usa para **descubrir** el aviso original de la
