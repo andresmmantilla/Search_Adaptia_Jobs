@@ -506,6 +506,19 @@ test("bandeja Por confirmar: un clic confirma, atajo 4 aparta y el contador baja
   expect(errores).toEqual([]);
 });
 
+test("P-21.30: «Revisar con Claude» lanza la revisión con un clic y muestra que está corriendo", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await ir(page, "Por confirmar");
+  const boton = page.getByRole("button", { name: "Revisar con Claude" });
+  await boton.click();
+  await expect(page.getByText(/Claude empezó a revisar/)).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Claude está revisando…" }),
+  ).toBeDisabled();
+});
+
 test("revisión masiva por CSV y reglas aprendidas sin IA", async ({
   page,
   request,

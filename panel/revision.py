@@ -789,10 +789,13 @@ def _guardar_resumenes(repo, resumenes):
 
 
 def decidir(repo, vacante_id, decision, codigos=(), aplicar_a_iguales=False, fecha=None, por="operador", comprobar=None,
-            regenerar=True):
+            regenerar=True, perfiles=None, autor=None):
     """Aplica una decisión de la bandeja. Devuelve qué pasó (asignaciones creadas, iguales resueltas, regla y las filas
     decididas). Con `regenerar=False` (el servidor del panel, 18 nov) no rehace los borradores aquí: los rehace en
-    segundo plano para que la decisión responda al momento."""
+    segundo plano para que la decisión responda al momento. P-21.30: con `perfiles` (ids), «Sirve» asigna solo a esos
+    (la revisión con Claude dice para quién sirve); vacío = a nadie (solo la base). `None` = a todos, como siempre.
+    `autor` (P-21.30): quién queda anotado en la asignación y en el país confirmado («Claude (Andrés)»); la decisión
+    sigue siendo del operador (mismas etiquetas, aprendizaje y efecto en la búsqueda que un clic)."""
     from panel.repositorio import ErrorRepositorio, hoy
     fecha = fecha or hoy()
     if decision not in DECISIONES:
@@ -810,7 +813,7 @@ def decidir(repo, vacante_id, decision, codigos=(), aplicar_a_iguales=False, fec
         validos = set(paises.mundo()["codigos"]) | set(paises.datos()["reconocidos"]) | {"MUNDO"}
         if (not codigos and not funciones) or set(codigos) - validos:
             raise ErrorRepositorio("Elige al menos un país o una región de la lista.", 422)
-        asignadas = _asignar(repo, rev, codigos, fecha, por, comprobar)
+        asignadas = _asignar(repo, rev, codigos, fecha, autor or por, comprobar, perfiles)
         cambios = {"estado": "confirmada", "paises": codigos}
     elif decision == "saltar":
         cambios = {"estado": "saltada"}
@@ -825,11 +828,12 @@ def decidir(repo, vacante_id, decision, codigos=(), aplicar_a_iguales=False, fec
                              "decidida por sugerencia clara" if por == "sugerencia" else "decidida por regla")
     repo.actualizar_revision(vacante_id, {**cambios, "decidida_en": datetime.now(timezone.utc).isoformat()})
     if funciones:
-        if decision == "sirve":
-            aprender_titulo(repo, rev)  # contrato v25: desde mañana este título entra como similar
+        if decision == "sirve":  # P-21.30: con `perfiles`, solo para los cargos de esos perfiles
+            aprender_titulo(repo, rev if perfiles is None else
+                            dict(rev, perfiles=[p for p in rev.get("perfiles") or [] if p.get("perfil_id") in perfiles]))  # contrato v25: desde mañana este título entra como similar
         # «No sirve» no archiva: la vacante puede servir a otro cargo.
     else:
-        _al_catalogo(repo, rev, decision, codigos, por)
+        _al_catalogo(repo, rev, decision, codigos, autor or por)
     iguales, regla, decididas = 0, False, [vacante_id]
     if aplicar_a_iguales and decision in ("sirve", "otro_pais") and not es_generica(rev.get("ubicacion")):
         repo.guardar_regla({"texto": rev["ubicacion"], "origen": "operador", "activa": True,
@@ -852,10 +856,13 @@ def decidir(repo, vacante_id, decision, codigos=(), aplicar_a_iguales=False, fec
     return {"decision": decision, "asignadas": asignadas, "iguales": iguales, "regla": regla, "decididas": decididas}
 
 
-def _asignar(repo, rev, codigos, fecha, por, comprobar):
-    """Asignaciones para los perfiles a los que ayuda la vacante confirmada: hasta su meta y sin repetir a nadie."""
+def _asignar(repo, rev, codigos, fecha, por, comprobar, solo=None):
+    """Asignaciones para los perfiles a los que ayuda la vacante confirmada: hasta su meta y sin repetir a nadie. Con
+    `solo` (ids, P-21.30), únicamente entre esos perfiles."""
     from panel.ejecutor import validar_version
     from panel.repositorio import ErrorRepositorio
+    if solo is not None:
+        rev = dict(rev, perfiles=[p for p in rev.get("perfiles") or [] if p.get("perfil_id") in set(solo)])
     if not rev.get("perfiles"):
         return 0  # depuración completa: hoy no le sirve a nadie; la decisión queda para la base y el aprendizaje
     ejecucion = repo.ejecucion(fecha)

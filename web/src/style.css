@@ -2852,6 +2852,16 @@ a.button {
 .revision-masiva label.button {
   cursor: pointer;
 }
+/* P-21.30: «Revisar con Claude» y lo que hizo la última vez. */
+.revisar-claude {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.revisar-claude .helper {
+  margin-top: 0;
+}
 .visually-hidden {
   position: absolute;
   width: 1px;
