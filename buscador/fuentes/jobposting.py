@@ -4,12 +4,49 @@ y una ficha rara no debe tumbar la fuente. Nada se inventa: lo que la ficha no d
 import html
 import json
 import re
+from datetime import datetime, timezone
 
 from buscador import normalizar, paises
 
 # P-21.9: Pandapé (ATS de Computrabajo) escribe el «+» del tipo como entidad HTML (`ld&#x2B;json`).
 _LDJSON = re.compile(r'<script[^>]*type="application/ld(?:\+|&#x2B;|&#43;)json"[^>]*>(.*?)</script>', re.S | re.I)
 _PERIODO = {"MONTH": "mensual", "YEAR": "anual", "HOUR": "por hora"}
+
+# P-21.26 (punto 8): la ficha que la búsqueda leyó hoy ya es una comprobación del enlace de 24 h (como las fichas de
+# LinkedIn, v39): abierta → «verificada»; cerrada → «rechazada» («vacante cerrada»). Lo llenan `leer_fichas` (Elempleo,
+# Tecnoempleo, Hireline, Magneto, Trabajando, Tecoloco) y Computrabajo; `bodega` lo pasa a
+# `verificar_enlaces.incorporar` (siempre con `destino`: sin él pondría uno de LinkedIn).
+FICHAS = {}
+MOTIVO_FICHA = "ficha leída hoy"
+
+
+def _sin_parametros(url):
+    return str(url or "").split("#")[0].split("?")[0].rstrip("/")
+
+
+def anotar_leida(respuesta, enlace, descripcion, cerrada, titulo_aviso="", titulo_ficha=""):
+    """Anota la ficha como comprobación solo si es de verdad esa oferta: sin redirección a otra página, con la
+    descripción completa (200+), con el mismo título que el aviso (si ambos se conocen), sin texto de cierre ni cobro.
+    Cerrada por sus datos estructurados (`validThrough`) o por el portal → «rechazada». Lo dudoso no se anota: lo
+    decide la comprobación normal."""
+    from buscador import verificar_enlaces as ve
+    if _sin_parametros(getattr(respuesta, "url", None) or enlace) != _sin_parametros(enlace):
+        return
+    if cerrada:
+        anotar_ficha(enlace, True)
+        return
+    texto = " ".join(str(descripcion or "").split())
+    if len(texto) < ve.MIN_DESCRIPCION or ve._CERRADA.search(texto) or ve._COBRO.search(texto):
+        return
+    if titulo_aviso and titulo_ficha and not ve._coincide(titulo_aviso, titulo_ficha):
+        return
+    anotar_ficha(enlace, False)
+
+
+def anotar_ficha(enlace, cerrada, destino=""):
+    FICHAS[enlace] = {"estado": "rechazada" if cerrada else "verificada",
+                      "motivo": "vacante cerrada" if cerrada else MOTIVO_FICHA, "destino": destino or enlace,
+                      "comprobada_en": datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")}
 
 
 def bloques(pagina):
@@ -123,7 +160,9 @@ def leer_fichas(cliente, avisos, hoy, fuente, max_fichas, reloj, inicio, limite_
         if not datos:
             continue
         stats["con_descripcion"] += 1
-        if datos.pop("cerrada"):
+        cerrada = datos.pop("cerrada")
+        anotar_leida(r, enlace, datos.get("descripcion"), cerrada, titulo, datos.get("titulo"))
+        if cerrada:
             stats["cerradas"] += 1
             continue
         crudas.append(dict(datos, titulo=datos["titulo"] or titulo, enlace=enlace, enlace_directo="", fuente=fuente))

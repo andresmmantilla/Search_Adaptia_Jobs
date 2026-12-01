@@ -69,6 +69,24 @@ def calcular(repo, version, fecha, ids, ejecuciones=None):
         return {}
 
 
+def calcular_noche(repo, version, fecha):
+    """P-21.26: la gravedad de TODAS las personas activas para la Bodega de la noche. A esa hora el día aún no tiene
+    asignaciones (todas darían 1), así que se mide con el último día con ejecución: lo que recibió cada persona ese día
+    frente a su umbral. Solo reparte la profundidad (páginas y nombres de más para quien va peor, `cobertura.gravedades`);
+    no cambia los turnos ni quién recibe la primera página. {} si no hay días anteriores o algo no se puede leer."""
+    try:
+        from panel.ejecutor import validar_version
+        ejecuciones = repo.ejecuciones() or []
+        anterior = max((str(e.get("fecha", "")) for e in ejecuciones if str(e.get("fecha", "")) < fecha), default="")
+        if not anterior:
+            return {}
+        ids = {str(p.id) for p in validar_version(version).perfiles_activos()}
+        return calcular(repo, version, anterior, ids, ejecuciones=ejecuciones)
+    except Exception as e:  # noqa: BLE001 — sin gravedad, la noche reparte como antes
+        registro.aviso("gravedad:noche", e)
+        return {}
+
+
 def _seguidos(ejecuciones, conteo, pid, cumple):
     n = 0
     for e in ejecuciones:  # de la más reciente a la más antigua

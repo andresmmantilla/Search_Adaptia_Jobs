@@ -43,8 +43,11 @@ from buscador import supabase
 PRIVADOS = ("trabajo/lote_entrega.json", "trabajo/entregadas.json", "trabajo/estado.json",
             "trabajo/pendientes_catalogo.json", "trabajo/pendientes_supabase.json", "trabajo/pendientes_registro.json",
             # P-16.6: empresas de los posts (salen de los cargos de quien va corto): nunca en la rama pública.
-            "trabajo/posts_empresas.json")
-DIVIDIDOS = ("trabajo/metricas_entrega.json", "datos/salud.json", "datos/salud_bodega.json")
+            "trabajo/posts_empresas.json",
+            # P-21.26: historial de la salud de las Bodegas completas (últimos días), para auditarlas después.
+            "trabajo/salud_bodegas.json")
+DIVIDIDOS = ("trabajo/metricas_entrega.json", "datos/salud.json", "datos/salud_bodega.json",
+             "datos/salud_bodega_completa.json")
 BODEGA = "trabajo/bodega.json.gz"
 CARGOS_BODEGA = "trabajo/cargos_bodega.json"   # solo en Supabase: {"roles": {id: rol}, "familias": {id: [...]}}
 MARCA = "trabajo/estado_privado.json"          # pública en la rama; también en Supabase como manifiesto
@@ -214,7 +217,7 @@ def metricas_publicas(historial):
 
 
 PUBLICAR = {"trabajo/metricas_entrega.json": metricas_publicas, "datos/salud.json": salud_publica,
-            "datos/salud_bodega.json": salud_publica}
+            "datos/salud_bodega.json": salud_publica, "datos/salud_bodega_completa.json": salud_publica}
 
 
 def resumen(salud):
