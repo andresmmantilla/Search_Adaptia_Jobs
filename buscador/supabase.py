@@ -195,33 +195,59 @@ def subir_catalogo(filas, sesion=None, tabla="catalogo_vacantes"):
 # SQL 021: cada llamada trabaja con un lote fijo y dice dónde seguir; así ninguna se acerca al límite de 8 s de la API
 # aunque crezcan las ofertas o el catálogo. Lotes pequeños: 500 ofertas tardan ~0,1 s en PostgreSQL de pruebas.
 LOTES_RECONCILIACION = (("reconciliar_referencias_lote", "", 5000), ("reconciliar_ofertas_lote", 0, 500))
+# 1 dic: justo después de escribir miles de filas del catálogo (7.785 en la Bodega enfocada) el mismo lote que en
+# reposo tarda 1,7 s pasó de 8 s dos veces seguidas (57014). Ante 57014 se repite EL MISMO tramo (mismo `desde`) con la
+# mitad de filas tras una pausa creciente, hasta este mínimo y este número de reintentos en toda la reconciliación.
+# Cualquier tamaño de lote deja el mismo estado final (SQL 021, probado en CI con lotes de 1, 2, 7 y mezclados). Tras un
+# corte el tamaño reducido se mantiene a propósito hasta acabar ese tramo: volver a crecer gastaría reintentos si la
+# lentitud dura; con ~3.000 ofertas, de a 125 son ~25 llamadas cortas.
+MINIMO_LOTE = {"reconciliar_referencias_lote": 500, "reconciliar_ofertas_lote": 25}
+REINTENTOS_POR_TIEMPO = 4
 
 
 def reconciliar_ofertas(sesion=None, pausa=20):
     """Consolidar copias por lotes (SQL 021). Cada lote es transaccional e idempotente: un lote cancelado no deja
-    cambios y se reintenta una sola vez tras `pausa` si Supabase lo corta por tiempo (57014); si vuelve a fallar, el
-    error sigue visible y no se insiste. Sin SQL 021 instalado se usa la función de una sola llamada."""
-    archivadas, lotes, reintento, resultado = 0, 0, False, {}
+    cambios. Si Supabase lo corta por tiempo (57014) se reintenta el mismo tramo con la mitad de filas tras `pausa`,
+    2×`pausa`… (hasta REINTENTOS_POR_TIEMPO en total); si aun así falla, el error sigue visible (AVERÍA) y no se
+    insiste. Sin SQL 021 instalado se usa la función de una sola llamada."""
+    import time
+    archivadas, lotes, reintentos, resultado = 0, 0, 0, {}
     for funcion, desde, limite in LOTES_RECONCILIACION:
+        cortes = []  # errores 57014 del tramo en curso
         while True:
-            resultado = _lote_con_reintento(sesion, funcion, {"desde": desde, "limite": limite}, pausa)
-            if lotes == 0 and _falta_funcion(resultado):
+            resultado = _reconciliar_una_vez(sesion, funcion, {"desde": desde, "limite": limite})
+            if lotes == 0 and not cortes and _falta_funcion(resultado):
                 return _lote_con_reintento(sesion, "reconciliar_ofertas", {}, pausa)
+            if _por_tiempo(resultado) and reintentos < REINTENTOS_POR_TIEMPO:
+                cortes += resultado["errores"]
+                reintentos += 1
+                time.sleep(pausa * reintentos)
+                limite = max(MINIMO_LOTE[funcion], limite // 2)
+                continue
             lotes += 1
-            reintento = reintento or bool(resultado.get("reintento_por_tiempo"))
             if resultado.get("errores"):  # lo de los lotes anteriores ya quedó confirmado y se informa
-                return dict(resultado, archivadas=archivadas, lotes=lotes)
+                return dict(resultado, errores=[*cortes, *resultado["errores"]], archivadas=archivadas, lotes=lotes,
+                            **_anotar_reintentos(reintentos))
+            cortes = []
             archivadas += int(resultado.get("archivadas") or 0)
             siguiente = resultado.get("siguiente")
             if siguiente is None:
                 break
             if siguiente <= desde:
                 return {"errores": ["Reconciliación no confirmada (el lote no avanzó)"], "archivadas": archivadas,
-                        "lotes": lotes}
+                        "lotes": lotes, **_anotar_reintentos(reintentos)}
             desde = siguiente
     final = {"archivadas": archivadas, "filas_unicas": resultado.get("filas_unicas"),
              "sin_identificar": resultado.get("sin_identificar"), "lotes": lotes}
-    return dict(final, reintento_por_tiempo=True) if reintento else final
+    return dict(final, **_anotar_reintentos(reintentos))
+
+
+def _anotar_reintentos(reintentos):
+    return {"reintento_por_tiempo": True, "reintentos_por_tiempo": reintentos} if reintentos else {}
+
+
+def _por_tiempo(resultado):
+    return any("57014; tiempo_consulta" in str(e) for e in resultado.get("errores") or [])
 
 
 def _falta_funcion(resultado):
@@ -229,9 +255,9 @@ def _falta_funcion(resultado):
 
 
 def _lote_con_reintento(sesion, funcion, cuerpo, pausa):
-    """Una llamada y, solo ante 57014, un único reintento, que queda anotado en `reintento_por_tiempo`."""
+    """Función de una sola llamada (sin SQL 021): ante 57014, un único reintento anotado en `reintento_por_tiempo`."""
     resultado = _reconciliar_una_vez(sesion, funcion, cuerpo)
-    if not any("57014; tiempo_consulta" in str(e) for e in resultado.get("errores") or []):
+    if not _por_tiempo(resultado):
         return resultado
     import time
     time.sleep(pausa)
