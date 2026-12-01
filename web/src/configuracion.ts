@@ -78,8 +78,8 @@ export function useConfiguracion(notify: (s: string, error?: boolean) => void) {
   }
   // Contrato v49 (pedido de Oscar, 26 nov): un solo «Aplicar cambios» que guarda (PUT /config) y deja en uso
   // (POST /config/publicar, rige desde hoy: la próxima búsqueda ya lo usa; lo entregado no cambia). Si guardar
-  // falla, nada cambia y se dice por qué. Si guarda pero no se puede dejar en uso (p. ej. metas por encima del
-  // techo), los cambios quedan guardados, el motivo queda a la vista y el botón de la cabecera sigue pendiente.
+  // falla, nada cambia y se dice por qué. Si guarda pero no se puede dejar en uso (p. ej. un cargo sin perfil
+  // activo), los cambios quedan guardados, el motivo queda a la vista y el botón de la cabecera sigue pendiente.
   async function aplicar(
     config: Configuracion = draft,
     exito = "Cambios aplicados: la próxima búsqueda los usa.",
@@ -91,7 +91,12 @@ export function useConfiguracion(notify: (s: string, error?: boolean) => void) {
     // 8.1: países nuevos sin fuente local (solo para el operador; no bloquea el guardado).
     let riesgo = "";
     try {
-      if (!mismoContenido(config, estado.borrador)) {
+      // P-21.37: un borrador guardado antes de quitar el cupo manual trae su techo viejo (p. ej. 120), que las
+      // funciones SQL ya registradas todavía comparan: se vuelve a guardar para que el servidor lo deje en 600.
+      if (
+        !mismoContenido(config, estado.borrador) ||
+        (estado.borrador.techo_diario ?? LIMITE_TECNICO) !== LIMITE_TECNICO
+      ) {
         const r = await api<
           Partial<EstadoConfig> & {
             revision: number;

@@ -38,7 +38,8 @@ export function perfilNuevo(cliente: string, cargo: string): Perfil {
 // la suma de las metas y 600 es solo el límite técnico interno (`TECHO_MAXIMO`).
 export const META_POR_DEFECTO = 10;
 export const LIMITE_TECNICO = 600;
-// P-21.37 (UX A4): UNA sola regla de «bajo su meta» en todo el panel (la misma de «Buscar ahora» en el servidor).
+// P-21.37 (UX A4): UNA sola regla de «bajo su meta» en el panel (la misma de «Buscar ahora» en el servidor). Los avisos
+// y prioridades del operador (Historial, «Hoy / su meta (máx. 10)») siguen con min(meta, 10): se rotulan aparte.
 export const bajoSuMeta = (
   recibidas: number | null | undefined,
   meta: number,

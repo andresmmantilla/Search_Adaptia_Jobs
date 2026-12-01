@@ -1001,18 +1001,6 @@ h1 {
 .allocation.invalid .allocation-texto strong {
   color: var(--osc-text-rojo-medio, #905a46);
 }
-.allocation-track {
-  flex: 1;
-  height: 7px;
-  background: var(--osc-bg-verde-3, #eef2e8);
-  border-radius: 10px;
-  overflow: hidden;
-}
-.allocation-track > span {
-  display: block;
-  height: 100%;
-  background: var(--accion);
-}
 .role-list {
   display: grid;
   gap: 16px;
@@ -2114,10 +2102,6 @@ h1 {
   .allocation {
     flex-wrap: wrap;
     gap: 10px 14px;
-  }
-  .allocation-track {
-    flex-basis: 100%;
-    order: 3;
   }
   .role-card {
     padding: 20px 17px;
@@ -3744,7 +3728,7 @@ legend .ayuda-texto,
   min-height: 40px;
   color: var(--ink);
 }
-/* Contrato v21: Comunidad, meta diaria y techo del día. */
+/* Contrato v21: Comunidad y meta diaria (P-21.37: sin techo del día manual). */
 .casilla-comunidad {
   display: flex;
   align-items: flex-start;
@@ -3756,10 +3740,6 @@ legend .ayuda-texto,
 }
 .casilla-comunidad input {
   margin-top: 3px;
-}
-.techo-campo {
-  margin: 0;
-  max-width: 140px;
 }
 .role-quota strong {
   color: var(--ink);

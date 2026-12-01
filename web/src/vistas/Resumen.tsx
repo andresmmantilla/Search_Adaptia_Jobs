@@ -92,7 +92,7 @@ export function Resumen({
         cargos={cargos}
         total={total}
         reales={metas.reales}
-        comunidad={metas.comunidad}
+        comunidad={metas.cabe}
         ultima={runs?.[0]}
         porConfirmar={porConfirmar}
         borradores={borradoresHoy}

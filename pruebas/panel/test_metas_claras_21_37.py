@@ -67,3 +67,21 @@ def test_el_cupo_manual_ya_no_existe_y_crear_un_cliente_no_falla(cfg):  # noqa: 
     assert c.techo_diario == 600 and c.validar_publicacion()
     assert c.metas()["reales"] + c.metas()["comunidad_cabe"] == c.total
     assert "techo_diario" in c.model_dump(mode="json")  # las funciones SQL ya registradas lo siguen leyendo
+
+
+def test_sin_lo_de_hoy_no_se_pasa_lo_ya_recibido_hoy(cfg):  # noqa: F811
+    """Thermos: si falla leer lo de hoy, lo que recibió en las pasadas anteriores sigue contando (antes, 10 + 5)."""
+    from panel.repositorio import ErrorRepositorio
+    p = cfg["perfiles"][0]
+    p["meta_diaria"] = 10
+    vacantes = [_vacante(n) for n in range(1, 31)]
+    repo = DelDia({"entregas_diarias": [_del_lote(cfg, v) for v in vacantes[:10]]})
+    ejecutor.registrar(repo, {"revision": 1, "configuracion": cfg}, hoy(), vacantes=[], cache_enlaces={})
+    assert len(_suyas(repo, p["id"])) == 10
+
+    def roto(ejecucion_id):
+        raise ErrorRepositorio("sin conexión", 503)
+    repo.asignadas_de = roto
+    repo.tablas["entregas_diarias"] = [_del_lote(cfg, v) for v in vacantes]
+    ejecutor.registrar(repo, {"revision": 1, "configuracion": cfg}, hoy(), vacantes=[], cache_enlaces={})
+    assert len(_suyas(repo, p["id"])) == 10

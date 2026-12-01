@@ -473,7 +473,8 @@ DIAS_REUTILIZAR = 14
 class Completar:
     """Contrato v49 (decisión de Oscar): hasta dónde se completa a cada persona con vacantes de días anteriores y de toda
     la bodega. Hasta su meta diaria (mínimo 5); Comunidad sigue en el mínimo. Del mínimo a la meta, una vacante que hoy
-    aún no usa nadie solo entra mientras lote + añadidas no pasen del techo del día (los posts no: `anotar_post`, P-21.5).
+    aún no usa nadie solo entra mientras lote + añadidas no pasen del techo (P-21.37: ya no es manual; es el límite
+    técnico interno de 600) (los posts no: `anotar_post`, P-21.5). P-21.37: el objetivo es `tope_del_dia` (su meta).
     `ya_hoy` ({perfil: {vacantes}}): lo asignado en las pasadas anteriores de hoy (8:30, cada hora, «Buscar ahora»).
     Cuenta para la meta y para el techo: sin esto cada pasada volvía a completar desde cero (un perfil con meta 17
     quedaba con 17, 33, 49…)."""
@@ -1007,7 +1008,10 @@ def registrar(repo, version, fecha, reporte=None, reglas_info=None, vacantes=Non
         suyas = hoy_de.setdefault(str(p.id), set())
         if vacante_id in suyas:
             return False  # ya era suya hoy: se vuelve a registrar como siempre
-        return len(suyas) >= tope_del_dia(p.meta_diaria, sin_lo_de_hoy=ya_hoy is None)
+        # Sin lo de hoy (ya_hoy None), `hoy_de` no conoce las pasadas anteriores; `estrictas` sí cuenta las que esta
+        # pasada saltó por recibidas (`_ya_la_tuvo`), así que manda el mayor: de menos, nunca de más.
+        tiene = len(suyas) if ya_hoy is not None else max(len(suyas), estrictas.get(p.id, 0))
+        return tiene >= tope_del_dia(p.meta_diaria, sin_lo_de_hoy=ya_hoy is None)
 
     def tomar(p, vacante_id):
         hoy_de.setdefault(str(p.id), set()).add(vacante_id)
