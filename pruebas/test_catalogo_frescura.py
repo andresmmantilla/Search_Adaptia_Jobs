@@ -276,9 +276,12 @@ def test_registro_recupera_snapshot_del_dia_sin_descargar_historico():
         def get(self, url, **op):
             filas = [{"vacante_id": v["id"], "delivery_date": HOY}]
             if url.endswith("/ofertas"):
-                filas = [{"offer_url": v["enlace"], "delivery_date": HOY}]
-            if op["params"]["select"].startswith("role_id"):
-                filas = [{"role_id": "ux-ui-designer", "match_grade": "exact", "selected_at": AHORA, "snapshot": v}]
+                filas = [{"id": 1, "offer_url": v["enlace"], "delivery_date": HOY}]
+            if "role_id" in op["params"]["select"]:
+                filas = [{"vacante_id": v["id"], "role_id": "ux-ui-designer", "match_grade": "exact",
+                          "selected_at": AHORA, "snapshot": v}]
+            if any(str(x).startswith("gt.") for x in op["params"].values()):
+                filas = []  # P-12.4: lectura por clave; la página siguiente llega vacía
             return type("R", (), {"status_code": 200, "json": lambda self: filas})()
     memoria, lote = supabase.leer_entregas(HOY, Sesion())
     assert memoria[v["id"]] == HOY and lote["elegidas"]["ux-ui-designer"][0][0]["id"] == v["id"]
@@ -289,7 +292,9 @@ def test_recuperacion_identifica_v1_del_dia_sin_snapshot_canonico(monkeypatch):
     monkeypatch.setattr(supabase, "credenciales", lambda: ("https://example.supabase.co", "sb_secret_prueba"))
     class Sesion:
         def get(self, url, **op):
-            filas = [{"offer_url": v["enlace"], "delivery_date": HOY}] if url.endswith("/ofertas") else []
+            filas = [{"id": 1, "offer_url": v["enlace"], "delivery_date": HOY}] if url.endswith("/ofertas") else []
+            if any(str(x).startswith("gt.") for x in op["params"].values()):
+                filas = []  # P-12.4: lectura por clave; la página siguiente llega vacía
             return type("R", (), {"status_code": 200, "json": lambda self: filas})()
     _, lote = supabase.leer_entregas(HOY, Sesion())
     assert lote["v1_sin_registro_hoy"] == [contrato.url_limpia(v["enlace"])]
