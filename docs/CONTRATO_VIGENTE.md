@@ -1112,7 +1112,7 @@ puede comprobar (v50). Presupuestos en `datos/config.yaml`.
 
   | Tipo (carpeta) | Lo crea | Proyecto | Se conservan |
   |---|---|---|---|
-  | `semanal/` | `respaldo.yml` (domingos) | el mismo | los **2 últimos** válidos |
+  | `semanal/` | `respaldo.yml` (domingos) | el mismo | los **8 últimos** válidos con `SUPABASE_PLAN=pro`; **2** en el plan gratuito (P-21.28, Oscar, 1 dic) |
   | `instalacion/` | acción «Preparar Supabase», solo antes de aplicar una migración | el mismo | el **último** válido |
   | `antes-de-limpiar/` | `limpiar_fuera_objetivo.yml` | el mismo | todos (no se borran solos) |
   | `traspaso/` | `traspaso.yml` | el de **DESTINO** | todos (no se borran solos) |
@@ -1123,8 +1123,10 @@ puede comprobar (v50). Presupuestos en `datos/config.yaml`.
   proyecto que queda en uso (el antiguo se borra semanas después, `docs/ENTREGA_AL_CLIENTE.md`) y porque, tras cambiar
   los secretos, se lista y se baja con los de siempre; exige `SUPABASE_SECRET_KEY_DESTINO` y se guarda antes de
   restaurar: si no se puede guardar, no se toca el destino ni se marca el origen. Si el bucket más una copia nueva
-  pasaría de 800 MB, el resumen avisa: decidir entre Pro o menos copias. Mientras no se confirme en real cada subida,
-  el artefacto sigue como red de seguridad de **1 día**.
+  pasaría del 80 % de la cuota del plan (1 GB gratuito, 100 GB en Pro), el resumen avisa: decidir entre Pro o menos
+  copias. Mientras no se confirme en real la subida de un tipo, su artefacto sigue como red de seguridad de **1 día**.
+  Confirmadas en real y sin artefacto (P-21.28, 1 dic): `semanal/` (27 y 29 nov) e `instalacion/` (28 nov ×2 y 30 nov).
+  Siguen con artefacto de 1 día, hasta su primera corrida real: `traspaso/` y `antes-de-limpiar/`.
 - El arranque importa un corte coherente; un respaldo previo a cambios no equivale a copias periódicas (domingos,
   `respaldo.yml`). El traspaso (`traspaso.yml`) va a un destino vacío y propio, exige tablas, memoria, colas y reservas
   (no solo cambiar secretos) y el origen trasladado deja de capturar (`docs/ENTREGA_AL_CLIENTE.md`).
@@ -1164,6 +1166,10 @@ Las «Reglas innegociables» de `CLAUDE.md` son el resumen de esta sección: si 
 - Las alertas por correo (Resend) solo llevan cifras por cargo, nunca datos de clientes (v10).
 - No se reintroducen la web de Pages/Cloudflare, Excel, el envío automático de WhatsApp ni el seguimiento de
   postulaciones. No se depende del repositorio `ux_job_agent`.
+- Ningún PR se fusiona solo, salvo los de Dependabot de versión de parche o menor con las cinco suites de CI
+  (`pruebas`, `pruebas-windows`, `panel`, `sql`, `auditoria`) en verde sobre el mismo commit (`dependabot_auto.yml`,
+  Oscar, 1 dic). Las mayores y cualquier PR en rojo esperan a una persona. Sin revisión de PR con IA en CI (los flujos de
+  revisión de PR con Claude se quitaron el 1 dic).
 - No se borra lo entregado, el historial, las reservas ni las colas para «arreglar» un error.
 - No abrir datos reales sin autorización; para probar, `--demo`.
 - Si falta una decisión, se pregunta antes de inventar una regla.

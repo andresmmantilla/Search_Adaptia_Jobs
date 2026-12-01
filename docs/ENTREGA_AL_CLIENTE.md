@@ -25,7 +25,7 @@ pegan claves en el código, en el chat ni en documentos.
 | Bodega nocturna (segunda pasada) | 8:30 a. m. | Solo si a la de las 6:30 le faltaron vacantes o no corrió: completa el mismo día |
 | Mensajes de WhatsApp (respaldo) | 10:15 a. m. | Prepara los borradores que falten; nada se envía solo |
 | Captura horaria | Cada hora | Actualiza vacantes y comprueba enlaces; no elige vacantes nuevas |
-| Copia de seguridad semanal | Domingos 5:41 a. m. | Copia cifrada de todo; quedan las 2 últimas en Storage privado de Supabase |
+| Copia de seguridad semanal | Domingos 5:41 a. m. | Copia cifrada de todo; quedan las 8 últimas en Storage privado de Supabase con Pro (2 en el plan gratuito) |
 | Traspaso a otro Supabase | Solo a mano | Copia todo al Supabase del cliente y comprueba que coincida |
 | Preparar Supabase | Al fusionar cambios o a mano | Instala las actualizaciones de la base con copia previa |
 | Pruebas | En cada cambio | Revisa el código; no toca datos reales |
