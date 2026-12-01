@@ -607,6 +607,17 @@ class AjusteOperador(Modelo):
         return normalizar_telefono(v) if v.strip() else ""
 
 
+class PlantillaMensajes(Modelo):
+    """P-21.42: la plantilla del mensaje de WhatsApp. `aplicar`: «hoy» rehace los mensajes de hoy que aún no se
+    abrieron, enviaron ni editaron; «siguientes» deja los de hoy como están. Vacía = la de siempre."""
+    texto: str = Field(default="", max_length=4000)  # el límite real (1500) lo dice `validar_plantilla` con su mensaje
+    aplicar: Literal["hoy", "siguientes"] = "siguientes"
+
+
+class VistaPlantilla(Modelo):
+    texto: str = Field(default="", max_length=4000)
+
+
 class CambioBorrador(Modelo):
     texto: str | None = Field(default=None, min_length=1, max_length=4000)
     estado: Literal["pendiente", "abierto", "enviado", "descartado"] | None = None
