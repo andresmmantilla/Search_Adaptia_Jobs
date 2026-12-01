@@ -246,14 +246,20 @@ def rotar(filas, hoy, familias_validas, n, parte_mejores=0.5):
     if n >= len(lista):
         return lista
     mejores_n = min(n, math.ceil(n * max(0.0, min(1.0, float(parte_mejores)))))
-    fuera = lambda f: not set(f.get("familias") or []) & validas  # noqa: E731
-    por_puntaje = sorted(lista, key=lambda f: (tuple(-x for x in puntaje(f, hoy)), fuera(f), f.get("estado") != "seguido",
+    puntos = {f["enlace"]: puntaje(f, hoy) for f in lista}
+
+    def fuera(f):  # no publica ofertas de las familias de quien va corto
+        return not set(f.get("familias") or []) & validas
+
+    def negativo(f):
+        return tuple(-x for x in puntos[f["enlace"]])
+    por_puntaje = sorted(lista, key=lambda f: (negativo(f), fuera(f), f.get("estado") != "seguido",
                                                f.get("seguido_en") or "", f["enlace"]))
-    mejores = [f for f in por_puntaje[:mejores_n] if puntaje(f, hoy) > (0, 0)]
+    mejores = [f for f in por_puntaje[:mejores_n] if puntos[f["enlace"]] > (0, 0)]
     elegidos = {f["enlace"] for f in mejores}
     resto = sorted((f for f in lista if f["enlace"] not in elegidos),
-                   key=lambda f: (f.get("seguido_en") or "", fuera(f), f.get("estado") != "seguido",
-                                  tuple(-x for x in puntaje(f, hoy)), f["enlace"]))
+                   key=lambda f: (f.get("seguido_en") or "", fuera(f), f.get("estado") != "seguido", negativo(f),
+                                  f["enlace"]))
     return mejores + resto[:n - len(mejores)]
 
 

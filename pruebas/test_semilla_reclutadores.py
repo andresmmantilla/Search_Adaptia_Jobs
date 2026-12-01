@@ -193,6 +193,25 @@ def test_semilla_sin_saldo_real_en_apify_se_detiene_en_verde():
     assert control.bloqueado  # el resto del mes no se intenta gastar
 
 
+def test_un_fallo_a_mitad_deja_anotados_los_autores_ya_pagados_y_el_tope_tiene_techo():
+    llamadas = []
+    registro = RegistroFalso({})
+    control = apify.Presupuesto({}, hoy(), mensual=5, diario=0.16)
+
+    def buscar(lista, validas, control_gasto, al_valer, **o):
+        llamadas.append(1)
+        if len(llamadas) == 2:
+            raise RuntimeError("Reserva central no confirmada; no ejecutar Apify.")
+        return pa.buscar_posts(ClientePosts([_post(BUENO)]), "harvestapi/linkedin-post-search", lista, validas, hoy(),
+                               token="ficticio", control_gasto=control_gasto, al_valer=al_valer, **o)
+    with pytest.raises(RuntimeError):
+        sem.sembrar(CFG, hoy(), ROLES, MAPA, registro, control, buscar)
+    assert {f["enlace"] for lote in registro.escritas for f in lote} == {ESPANOL}
+    # «15» por «1,5»: nunca más que tope_maximo_usd (2,5).
+    resumen, _, control, _, _ = _semilla([[]], tope_usd=15)
+    assert resumen["tope_usd"] == 2.5 and sum(control.estado["reservas"].values()) <= 2.5 + 1e-9
+
+
 def test_semilla_sin_perfiles_en_espanol_no_gasta():
     roles = [{"id": "r1", "familias": ["diseno-producto-ux"], "_perfiles": [_perfil(idiomas=["en"])]}]
     control = apify.Presupuesto({}, hoy(), mensual=5, diario=0.16)

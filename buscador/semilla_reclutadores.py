@@ -34,6 +34,7 @@ from buscador.fuentes import publicaciones_apify
 MARCA = "semilla_reclutadores"
 DIAS_ENTRE_SEMILLAS = 20  # una al mes como mucho (con margen): dos seguidas por error no gastan dos veces
 TOPE_USD = 1.5
+TOPE_MAXIMO_USD = 2.5
 
 
 def ritmo_extra(valor, hoy):
@@ -146,8 +147,11 @@ def sembrar(cfg_apify, hoy, roles, mapa, registro, control, buscar, sirve=None, 
     """La semilla. `buscar(consultas, validas, control_gasto, al_valer, **opciones)` corre `buscar_posts` (opciones:
     maximo, por_consulta, dias). `marca(valor)` guarda la marca durable antes de gastar. Devuelve el resumen (solo
     cifras). Lanza si no puede leer o escribir el registro (eso es una avería de la semilla)."""
-    cfg = ((cfg_apify or {}).get("seguimiento") or {}).get("semilla") or {}
-    tope = float(cfg.get("tope_usd", TOPE_USD) if tope_usd is None else tope_usd)
+    cfg_seguimiento = (cfg_apify or {}).get("seguimiento") or {}
+    cfg = cfg_seguimiento.get("semilla") or {}
+    # El tope pedido en la corrida nunca pasa de `tope_maximo_usd` (2,5): un «15» por «1,5» no se come el mes.
+    tope = min(float(cfg.get("tope_usd", TOPE_USD) if tope_usd is None else tope_usd),
+               float(cfg.get("tope_maximo_usd", TOPE_MAXIMO_USD)))
     pares = _hablan_espanol(roles)
     lista = consultas(cfg.get("frases") or (), terminos(pares, mapa, cfg.get("terminos_por_cargo", 1)),
                       lugares([p for _, p in pares]), cfg.get("consultas_max", 80))
@@ -171,40 +175,59 @@ def sembrar(cfg_apify, hoy, roles, mapa, registro, control, buscar, sirve=None, 
         if marca:
             marca({"fecha": hoy, "usd_reservado": round(usado, 6)})
 
-    with apify.ReservaAparte(control, tope, al_reservar=anotar_marca) as aparte:
-        for inicio in range(0, len(lista), tanda):
-            parte = lista[inicio:inicio + tanda]
-            if aparte.libre_hoy() < publicaciones_apify.costo_posts(por_consulta, 1):
-                resumen["aviso"] = "se acabó el tope de la semilla"
-                break
-            _, _, stats = buscar(parte, validas, aparte, al_valer, maximo=len(parte) * por_consulta,
-                                 por_consulta=por_consulta, dias=int(cfg.get("dias", 30)))
-            for k in ("usd_reservado", "usd_reportado"):
-                resumen[k] = round(resumen[k] + float(stats.get(k) or 0), 6)
-            if stats.get("omitida"):
-                resumen["aviso"] = stats["omitida"]
-                break
-            if stats.get("clave_invalida"):  # la única avería de Apify: hay que cambiar la llave
-                resumen["error"] = stats.get("error") or "Apify rechazó la clave (APIFY_TOKEN)"
-                break
+    aparte = apify.ReservaAparte(control, tope, al_reservar=anotar_marca)
+    try:
+        with aparte:
+            _tandas(lista, tanda, por_consulta, validas, aparte, al_valer, buscar, resumen, int(cfg.get("dias", 30)))
+    finally:  # aunque algo falle a mitad, lo ya pagado deja sus autores anotados
+        _anotar(resumen, aparte, al_valer, observador, filas, registro, hoy, marca,
+                int(cfg_seguimiento.get("autores_max", reclutadores.MAX_AUTORES)))
+    return resumen
+
+
+def _tandas(lista, tanda, por_consulta, validas, aparte, al_valer, buscar, resumen, dias):
+    """Las corridas de Apify, de `tanda` consultas, hasta que se acabe la lista, el tope o el saldo."""
+    for inicio in range(0, len(lista), tanda):
+        parte = lista[inicio:inicio + tanda]
+        if aparte.libre_hoy() < publicaciones_apify.costo_posts(por_consulta, 1):
+            resumen["aviso"] = "se acabó el tope de la semilla"
+            return
+        _, _, stats = buscar(parte, validas, aparte, al_valer, maximo=len(parte) * por_consulta,
+                             por_consulta=por_consulta, dias=dias)
+        resumen["usd_reportado"] = round(resumen["usd_reportado"] + float(stats.get("usd_reportado") or 0), 6)
+        corte = _motivo_corte(stats)
+        if corte:
+            clave, texto = corte
+            resumen[clave] = texto
             if stats.get("credito_agotado"):
-                # Saldo real de Apify menor que el tope (p. ej. la cuenta gratis ya gastada): se para sola, en verde.
                 resumen["credito_agotado"] = True
-                resumen["aviso"] = ("Apify no tiene más saldo este mes: la semilla se detuvo sola (no es una avería); "
-                                    "lo encontrado hasta aquí quedó anotado")
-                break
-            if stats.get("error"):  # un fallo de Apify en una tanda: aviso, se sigue con lo ya pagado
-                resumen["aviso"] = f"una corrida de Apify falló: {stats['error']}"[:300]
-                break
-            resumen["corridas"] += 1
-            resumen["consultas"] += int(stats.get("consultas") or len(parte))
-            resumen["publicaciones"] += int(stats.get("publicaciones") or 0)
+            return
+        resumen["corridas"] += 1
+        resumen["consultas"] += int(stats.get("consultas") or len(parte))
+        resumen["publicaciones"] += int(stats.get("publicaciones") or 0)
+
+
+def _motivo_corte(stats):
+    """(«aviso» o «error», texto) si la semilla debe parar tras esta corrida; None si sigue. Solo una llave rechazada
+    es una avería; sin saldo en Apify (402) o un fallo de una corrida, se para en verde con aviso."""
+    if stats.get("omitida"):
+        return "aviso", stats["omitida"]
+    if stats.get("clave_invalida"):
+        return "error", stats.get("error") or "Apify rechazó la clave (APIFY_TOKEN)"
+    if stats.get("credito_agotado"):
+        return "aviso", ("Apify no tiene más saldo este mes: la semilla se detuvo sola (no es una avería); lo encontrado "
+                         "hasta aquí quedó anotado")
+    if stats.get("error"):
+        return "aviso", f"una corrida de Apify falló: {stats['error']}"[:300]
+    return None
+
+
+def _anotar(resumen, aparte, al_valer, observador, filas, registro, hoy, marca, autores_max):
+    """Escribe en el registro los autores de las ofertas válidas en español y completa el resumen."""
     resumen["usd_reservado"] = round(aparte.usado, 6)  # lo reservado de verdad (un fallo no trae sus cifras)
     resumen.update(ofertas_validas=al_valer.validas, ofertas_en_espanol=al_valer.en_espanol,
                    autores_con_oferta_en_espanol=len(observador.autores))
-    escribir, borrar, cifras = reclutadores.actualizar(filas, observador.autores, hoy,
-                                                       int(((cfg_apify or {}).get("seguimiento") or {}).get(
-                                                           "autores_max", reclutadores.MAX_AUTORES)))
+    escribir, borrar, cifras = reclutadores.actualizar(filas, observador.autores, hoy, autores_max)
     if escribir:
         registro.escribir(escribir)
     if borrar:
@@ -259,11 +282,14 @@ def main(argv=None):
     if os.environ.get("ESTADO_SUPABASE_ACTIVO", "").lower() != "true":
         return salir({"error": "sin estado central de Supabase (ESTADO_SUPABASE_ACTIVO): la semilla no gasta sin él"}, 1)
     hoy = hoy_bogota()
-    repo = RepositorioSupabase()
-    previa = repo.ajuste(MARCA)
+    try:
+        repo = RepositorioSupabase()
+        previa = repo.ajuste(MARCA)
+        version = repo.operativa(hoy)
+    except Exception as e:  # noqa: BLE001 — sin Supabase no se gasta nada
+        return salir({"error": f"Supabase no respondió ({type(e).__name__})"}, 1)
     if reciente(previa, hoy) and not args.forzar:
         return salir({"omitida": f"ya corrió una semilla hace menos de {DIAS_ENTRE_SEMILLAS} días (marca «forzar» para repetirla)"}, 0)
-    version = repo.operativa(hoy)
     if not version:
         return salir({"omitida": "no hay una versión vigente del panel (sin perfiles activos)"}, 0)
     registro = reclutadores.Registro.abrir()
@@ -281,12 +307,19 @@ def main(argv=None):
             return publicaciones_apify.buscar_posts(Cliente(), cfg["apify"].get("actor_publicaciones", ""), lista, validas,
                                                     hoy, token=token, control_gasto=control_gasto, build=build,
                                                     max_dias=cfg["dias_maximos"], al_valer=al_valer, **opciones)
+        # Con «forzar» el mismo día, la marca suma lo de la semilla anterior de hoy (la Bodega lo suma a su ritmo).
+        base = ritmo_extra(previa, hoy)
+
+        def marca(valor):
+            repo.guardar_ajuste(MARCA, dict(valor, usd_reservado=round(base + float(valor["usd_reservado"]), 6)))
         try:
             resumen = sembrar(cfg["apify"], hoy, roles, mapa, registro, control, buscar,
                               sirve=lambda v: any(bodega._encaja(v, rol, roles) for rol in roles),
-                              marca=lambda valor: repo.guardar_ajuste(MARCA, valor), tope_usd=args.tope_usd)
+                              marca=marca, tope_usd=args.tope_usd)
         except RuntimeError as e:  # el registro dice solo el tipo de fallo o el código HTTP
             return salir({"error": str(e)}, 1)
+        except Exception as e:  # noqa: BLE001 — Supabase u otro fallo: solo el tipo, nunca datos
+            return salir({"error": f"la semilla falló ({type(e).__name__})"}, 1)
     return salir(resumen, 1 if resumen.get("error") else 0)
 
 

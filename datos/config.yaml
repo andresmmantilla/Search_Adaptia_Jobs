@@ -176,6 +176,7 @@ apify:
     # Cada frase lleva como mucho 5 términos unidos con OR (el tope que se respeta en todas las consultas de posts).
     semilla:
       tope_usd: 1.5
+      tope_maximo_usd: 2.5         # lo más que se puede pedir en la corrida (un error de tipeo no se come el mes)
       dias: 30
       consultas_max: 80
       consultas_por_corrida: 10

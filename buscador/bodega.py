@@ -880,6 +880,7 @@ def _correr(salida, modo, consulta, pais, hoy, prueba):
             from buscador import semilla_reclutadores
             marca_semilla = _marca_semilla(usar_catalogo and not prueba)
             control.diario += semilla_reclutadores.ritmo_extra(marca_semilla, hoy)
+            control.diario = min(control.mensual, control.diario)  # la reserva central exige día ≤ mes (SQL 023)
 
             def buscar_apify(combinaciones):
                 with tramo("Rescate con Apify: buscar", busquedas=len(combinaciones)):

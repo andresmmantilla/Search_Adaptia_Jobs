@@ -682,11 +682,12 @@ puede comprobar (v50). Presupuestos en `datos/config.yaml`.
   frase × lugar sin cargo), con ventana de `dias` (30, `postedLimitDate`), hasta `consultas_max` (80) en corridas de
   100 posts como mucho. Anota al autor de cada oferta **válida** (mismo filtro de `buscar_posts`) **escrita en
   español**; altas, tope, bajas y borrado con las reglas de arriba. Lo encontrado no se entrega (solo descubre). Su
-  propia reserva aparte (`tope_usd` 1,5, configurable en la corrida) dentro del tope del mes y solo con el estado
+  propia reserva aparte (`tope_usd` 1,5, configurable en la corrida hasta `tope_maximo_usd` 2,5) dentro del tope del mes y solo con el estado
   central de Supabase; si corrió hoy, la Bodega suma lo que gastó a su ritmo de hoy (como la recuperación) y desde
   mañana el reparto del mes lo descuenta. La marca `semilla_reclutadores` de `panel_ajustes` se guarda antes de pagar y
   evita repetirla antes de 20 días (salvo «forzar»). Si Apify no tiene saldo (402), se para sola en verde con aviso;
-  solo una llave rechazada o un fallo del registro la ponen en rojo. Resumen en la corrida, solo cifras.
+  solo una llave rechazada o un fallo del registro o de Supabase la ponen en rojo; aun así, los autores de lo ya
+  pagado quedan anotados. Resumen en la corrida, solo cifras.
   Sin el registro (sin credenciales, sin el catálogo activo o sin SQL 025) los posts se buscan igual. Medición 8.2 (por corrida en la salud «LinkedIn (Apify) reclutadores» y por día en
   `trabajo/apify_medicion.json`), solo cifras: autores consultados, posts, ofertas válidas y aptos del seguimiento,
   autores registrados y seguidos, altas, bajas y borrados. El registro se puede vaciar entero sin romper nada: las
