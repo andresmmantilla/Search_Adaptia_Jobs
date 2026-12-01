@@ -628,7 +628,9 @@ def _cerca(v, ciudades, paises_fila=()):
     """Contrato v38: la ciudad del aviso está en los alrededores de alguna ciudad del perfil (GeoNames, sin IA)."""
     limpia = re.sub(r"\s*\(.*?\)", "", v.get("ubicacion") or "")
     codigos = tuple(sorted(_paises_del_aviso(v)))
-    ciudad = contrato._ciudad(limpia, codigos[0] if len(codigos) == 1 else "")
+    # P-21.25: «Polanco, DIF, Mexico» es la Ciudad de México aunque la colonia no esté en GeoNames (o se llame como
+    # otra ciudad del país: «Cuauhtémoc», «Juárez»): la entidad que es una ciudad decide.
+    ciudad = paises.ciudad_por_entidad(limpia, codigos) or contrato._ciudad(limpia, codigos[0] if len(codigos) == 1 else "")
     if not ciudad:
         return False
     estado = paises.estado_eeuu(limpia)

@@ -101,6 +101,12 @@ def familias_solo_espanol():
     return {p["familia"] for p in _PERSONAS if set(p.get("idiomas") or ()) == {"es"}}
 
 
+def remoto_solo_espanol(familia, pais):
+    """P-21.25: True si alguna persona del cargo solo acepta avisos en español y acepta remoto en ese país («REMOTO_MX»
+    entre sus lugares). Indeed busca para ella con todos los nombres en español del cargo (no uno por día)."""
+    return any(p.get("familia") == familia and _solo_espanol(p) and f"REMOTO_{pais}" in p["lugares"] for p in _PERSONAS)
+
+
 def anotar_busqueda(fuente, familia, lugar):
     BUSQUEDAS[(fuente, familia, str(lugar))] += 1
 
