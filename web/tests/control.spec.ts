@@ -423,6 +423,47 @@ test("móvil: navegación accesible y sin desbordamiento horizontal", async ({
   await ir(page, "Clientes");
 });
 
+test("móvil 360 px: ninguna sección se sale de la pantalla y Mensajes apila título y acciones", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 360, height: 780 });
+  const cabe = () =>
+    page.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
+  for (const ruta of [
+    "",
+    "clientes",
+    "cargos",
+    "vacantes",
+    "por-confirmar",
+    "mensajes",
+    "historial",
+  ]) {
+    await page.goto("/#" + ruta);
+    await page.getByRole("heading", { level: 1 }).waitFor();
+    await page.waitForLoadState("networkidle");
+    expect(await cabe(), "desborda #" + ruta).toBe(true);
+  }
+  // Mensajes: «Mensajes de hoy» en su fila y los botones debajo, dentro de la pantalla.
+  await page.goto("/#mensajes");
+  await page.getByRole("heading", { level: 1 }).waitFor();
+  const titulo = page.getByRole("heading", {
+    level: 2,
+    name: /Mensajes de hoy/,
+  });
+  const plantilla = page.getByRole("button", { name: "Editar plantilla" });
+  const preparar = page.getByRole("button", { name: "Preparar mensajes" });
+  const t = (await titulo.boundingBox())!;
+  for (const boton of [plantilla, preparar]) {
+    const b = (await boton.boundingBox())!;
+    expect(b.y).toBeGreaterThanOrEqual(t.y + t.height - 1);
+    expect(b.x + b.width).toBeLessThanOrEqual(360);
+    expect(b.height).toBeGreaterThanOrEqual(40);
+  }
+  await preparar.click();
+  await expect(page.locator(".chat-elegir").first()).toBeVisible();
+  expect(await cabe(), "desborda Mensajes con mensajes").toBe(true);
+});
+
 test("bandeja Por confirmar: un clic confirma, atajo 4 aparta y el contador baja", async ({
   page,
 }) => {
