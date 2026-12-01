@@ -1,0 +1,52 @@
+name: Semilla de reclutadores
+
+# P-21.38 (Oscar, 1 dic): Apify en PLAN GRATIS (USD 5 al mes). Búsqueda ÚNICA y a mano que DESCUBRE reclutadores y
+# empresas que publican ofertas en español en LinkedIn y los anota en el registro privado (Supabase, tabla
+# `reclutadores`); después, la Bodega de cada día los sigue con el plan gratis (buscador/semilla_reclutadores.py).
+# A mano: Actions > Semilla de reclutadores > Run workflow. Cuesta como mucho `tope_usd` (por defecto USD 1,5, dentro
+# de los USD 5 del mes; lo que gaste se descuenta de los días que quedan). Si ya corrió hace menos de 20 días no repite
+# (salvo «forzar»). Se puede relanzar una vez al mes. El resumen (solo cifras) queda en la corrida.
+on:
+  workflow_dispatch:
+    inputs:
+      tope_usd:
+        description: "Tope de esta semilla en USD (vacío = el de datos/config.yaml, 1,5). Nunca pasa del tope del mes."
+        type: string
+        default: ""
+      forzar:
+        description: "Correr aunque haya otra semilla de hace menos de 20 días"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: semilla-reclutadores
+  cancel-in-progress: false
+
+jobs:
+  semilla:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install --require-hashes -r requirements.txt
+      - name: Sembrar reclutadores
+        env:
+          APIFY_TOKEN: ${{ secrets.APIFY_TOKEN }}
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+          ESTADO_SUPABASE_ACTIVO: ${{ vars.ESTADO_SUPABASE_ACTIVO }}
+          TOPE_USD: ${{ inputs.tope_usd }}
+          FORZAR: ${{ inputs.forzar }}
+        run: |
+          argumentos=""
+          tope=$(printf '%s' "$TOPE_USD" | tr ',' '.' | tr -cd '0-9.')
+          if [ -n "$tope" ]; then argumentos="--tope-usd $tope"; fi
+          if [ "$FORZAR" = "true" ]; then argumentos="$argumentos --forzar"; fi
+          python -m buscador.semilla_reclutadores $argumentos

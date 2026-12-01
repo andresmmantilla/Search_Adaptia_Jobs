@@ -145,8 +145,8 @@ apify:
   build_publicaciones: "0.0.117"  # P-20.4: build fijado de harvestapi/linkedin-post-search (la ultima el 27 nov; las pruebas del 29 nov corrieron con ella)
   ofertas_por_busqueda: 10
   tope_consulta_usd: 0.025
-  tope_mensual_usd: 19         # 30 nov (Oscar): como Starter para medir (la cuenta conectada es la de pruebas); gratis = 5
-  ritmo_diario_usd: 0.61       # 19/31 (Starter); gratis = 0.16 (5/31)
+  tope_mensual_usd: 5          # P-21.38 (Oscar, 1 dic): PLAN GRATIS, no se compra Starter (con Starter: 19)
+  ritmo_diario_usd: 0.16       # 5/31; además, nunca más que lo que queda del mes ÷ sus días (`apify.Control.repartir`)
   actor_linkedin_respaldo: ""
   tope_por_corrida_usd: 3
   # P-20.3: seguimiento diario de los reclutadores y empresas del registro PRIVADO (Supabase, SQL 025): sus posts de
@@ -159,13 +159,34 @@ apify:
   seguimiento:
     actor: "harvestapi/linkedin-profile-posts"
     build: "0.0.88"              # build fijado (la última el 27 nov; con ella se midió en vivo el 29 nov)
-    autores_max: 100             # autores seguidos a la vez (los de más ofertas útiles en 30 días primero)
-    autores_por_corrida: 100     # P-21.4: autores consultados al día como mucho (seguidos y candidatos)
+    autores_max: 300             # P-21.38: autores seguidos a la vez (los de más ofertas útiles en 30 días primero; antes 100)
+    autores_por_corrida: 300     # P-21.4: autores consultados al día como mucho (con 0,16 al día caben unos 57)
+    parte_mejores: 0.5           # P-21.38: de los que caben hoy, esta parte son los de mejor historial; el resto rota
     posts_por_autor: 5           # maxPosts por autor y día (lo que se le pide a Apify)
     posts_reserva_por_autor: 2   # P-21.4: la corrida reserva 2 × autores posts en total (publican 0,8 al día; antes se reservaban 5)
     posts_por_autor_dia: 0.8     # medido el 29 nov (56 posts de 10 autores en 7 días): para saber cuántos caben
-    tope_dia_usd: 0.30           # P-21.4: nunca más que esto al día para seguir autores (antes 0,16)
+    tope_dia_usd: 0.16           # P-21.38: todo el ritmo del plan gratis puede ir a los autores (con Starter, 0,30)
     reserva_busqueda_usd: 0      # P-21.4: los autores van primero (antes 0,16 quedaban para la búsqueda)
+    # P-21.38 (Oscar, 1 dic): SEMILLA de reclutadores, UNA VEZ y a mano (Actions > «Semilla de reclutadores»;
+    # `buscador/semilla_reclutadores.py`). Busca posts con frases de reclutador en español × los lugares de los perfiles
+    # activos en español (país donde viven y donde aceptan trabajar, «latam» y «remoto») × los cargos de esos perfiles,
+    # publicados en los últimos `dias`, y anota en el registro privado a cada autor de una oferta VÁLIDA en español. Su
+    # propio tope (`tope_usd`), dentro del tope del mes (lo que gaste se descuenta del ritmo de los días que quedan).
+    # Corre en tandas de `consultas_por_corrida` consultas (entre 8 y 25 posts cada una), hasta `consultas_max`.
+    # Cada frase lleva como mucho 5 términos unidos con OR (el tope que se respeta en todas las consultas de posts).
+    semilla:
+      tope_usd: 1.5
+      tope_maximo_usd: 2.5         # lo más que se puede pedir en la corrida (un error de tipeo no se come el mes)
+      dias: 30
+      consultas_max: 80
+      consultas_por_corrida: 10
+      posts_por_consulta: 8        # mínimo; con pocas consultas, cada una lee más (el tope repartido), hasta el máximo
+      posts_por_consulta_max: 25
+      posts_por_corrida: 100       # cada corrida de Apify, como mucho (sus posts se revisan en 4 minutos)
+      terminos_por_cargo: 1
+      frases:
+        - '("estamos buscando" OR buscamos OR vacante OR #empleo OR #vacante)'
+        - '("oportunidad laboral" OR reclutadora OR "talent acquisition" OR contratando OR "hiring LATAM")'
 
 # Cuánto trabaja cada fuente por corrida. Más alto = más vacantes, pero más tiempo y más riesgo de bloqueo (LinkedIn).
 # Las fuentes corren en paralelo; cada una se detiene sola al llegar a minutos_por_fuente.

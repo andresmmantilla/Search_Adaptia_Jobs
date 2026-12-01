@@ -297,6 +297,14 @@ fecha.
   su `robots.txt` no lo permite y que se usa como riesgo conocido; si deja de traer, que lea la sección «LinkedIn deja
   de traer vacantes» de [SI_ALGO_FALLA.md](SI_ALGO_FALLA.md#linkedin-sin-vacantes) (no iniciar sesión, no poner cookies, no
   subir el ritmo) y llame a un desarrollador.
+- [ ] **Al final de la reunión (Andrés, 5 min, una sola vez; P-21.38): lanzar la semilla de reclutadores con SU cuenta
+  de Apify** (la del paso 6, plan gratis de USD 5 al mes). Actions → **Semilla de reclutadores** → **Run workflow**
+  (dejar `tope_usd` vacío = USD 1,5 y «forzar» sin marcar) → **Run workflow**. Tarda unos 10–20 min y debe terminar en
+  **verde**; el resumen de la corrida dice cuántos reclutadores en español anotó (solo cifras). Gasta como mucho USD
+  1,5 de los 5 del mes y el resto del mes se reparte solo entre los días que quedan (nunca se pasa del mes). Si Apify no
+  tiene tanto saldo, se para sola con el aviso «Apify no tiene más saldo este mes» (no es una avería). Desde el día
+  siguiente, la Bodega sigue a esos reclutadores cada día. Se puede repetir una vez al mes si se quiere (ver
+  [SI_ALGO_FALLA.md](SI_ALGO_FALLA.md#semilla-de-reclutadores)).
 - [ ] **Al día siguiente (Andrés, 2 min):** en Actions, la **Bodega nocturna** corrió entre las 6:30 y las 7:00 a. m. y
   hay **Capturas horarias** en verde.
 
