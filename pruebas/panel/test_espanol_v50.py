@@ -368,8 +368,8 @@ def test_la_letra_pequena_nunca_recorta_lo_que_el_aviso_ya_abria(ubicacion, letr
 
 
 def test_la_letra_pequena_suma_una_region_y_el_mundo_a_un_aviso_de_un_pais():
-    assert len(_remota_de_chile("Abierto a candidatos de España y Latinoamérica.")["paises"]) == 20
-    assert len(_remota_de_chile("Aceptamos postulaciones de cualquier parte del mundo.")["paises"]) == 20
+    assert len(_remota_de_chile("Abierto a candidatos de España y Latinoamérica.")["paises"]) == 21
+    assert len(_remota_de_chile("Aceptamos postulaciones de cualquier parte del mundo.")["paises"]) == 21
 
 
 def test_la_letra_pequena_no_convierte_una_oficina_en_remota_ni_pisa_una_restriccion():

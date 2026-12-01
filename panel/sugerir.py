@@ -41,7 +41,7 @@ _EXCLUYE = re.compile(r"\b(excluding|excludes|except|excepto|exceptuando|salvo|s
 # «Anywhere in the US» no es «cualquier lugar»: es solo EE. UU. (PrizePicks, 13 nov).
 _CUALQUIER_PARTE_DE = re.compile(r"\banywhere in (?:the )?(us|usa|u s|united states|canada|uk|united kingdom|australia)\b")
 # Países de LATAM sin cobertura: un aviso «Remote, Latin America» publicado en Guyana o Belice sigue siendo para LATAM.
-_LATAM_SIN_COBERTURA = {"guyana", "suriname", "surinam", "belize", "belice", "brazil", "brasil", "jamaica", "haiti",
+_LATAM_SIN_COBERTURA = {"guyana", "suriname", "surinam", "belize", "belice", "jamaica", "haiti",
                         "trinidad and tobago", "trinidad y tobago", "bahamas", "barbados", "french guiana",
                         "guayana francesa"}
 

@@ -94,15 +94,14 @@ def test_requisito_local_prevalece_sobre_la_etiqueta_mundial(descripcion):
 
 @pytest.mark.parametrize("ubicacion", ["Recife y alrededores", "Belo Horizonte y alrededores", "São Paulo, SP, Brazil",
                                        "Remoto, Brazil"])
-def test_brasil_se_reconoce_pero_no_se_entrega(ubicacion):
-    v = oferta(ubicacion)  # contrato v12: se sabe que es Brasil (no queda «por confirmar») y no se entrega
-    assert v["paises"] == [] and v["nota_pais"] == "país fuera de la cobertura"
-    assert contrato.entregable(v) == "no se puede aplicar desde los países"
+def test_brasil_se_entrega_como_cualquier_pais(ubicacion):
+    v = oferta(ubicacion)  # 1 dic: Brasil es un país como cualquier otro (antes, contrato v12, quedaba fuera)
+    assert v["paises"] == ["BR"] and contrato.entregable(v) == ""
 
 
-def test_remota_de_varios_paises_con_brasil_se_conserva_para_los_demas():
+def test_remota_de_varios_paises_con_brasil_incluye_brasil():
     v = oferta("Argentina (Remote); Mexico (Remote); São Paulo, Brazil")
-    assert "BR" not in v["paises"] and {"AR", "MX"} <= set(v["paises"])
+    assert {"AR", "MX", "BR"} <= set(v["paises"])
 
 
 @pytest.mark.parametrize("ubicacion,codigo", [("Madrid y alrededores","ES"),("Barcelona y alrededores","ES"),("Área metropolitana de Lima","PE"),("Pamplona/Iruña","ES")])
