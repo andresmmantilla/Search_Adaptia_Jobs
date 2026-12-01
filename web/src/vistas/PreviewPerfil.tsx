@@ -1,7 +1,7 @@
 // Vista previa de un perfil del formulario del cliente: cuántas cumplirían hoy (sale de ClienteFormulario.tsx).
 import { Loader2, Target } from "lucide-react";
 import type { Perfil, EstimacionPerfil } from "../types";
-import { type EstadoPrevia } from "../vistaPrevia";
+import type { EstadoPrevia } from "../vistaPrevia";
 
 // Desde v27 solo descartan la ubicación y el idioma; el único ajuste que se aplica con un clic es el idioma.
 export const ajustesSinDato: Record<string, Partial<Perfil>> = {
