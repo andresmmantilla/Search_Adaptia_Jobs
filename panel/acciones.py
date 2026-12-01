@@ -100,6 +100,18 @@ def resumir(corridas, rama):
             "ultima_pedida": _corrida(pedida) if pedida else None}
 
 
+# P-21.30: «Revisar con Claude» en «Por confirmar» lanza este flujo (sin entradas). No es del grupo «publicar»: no
+# escribe la rama publicado y tiene su propio grupo de concurrencia.
+FLUJO_CLAUDE = "por_confirmar_claude.yml"
+YA_HAY_CLAUDE = "Claude ya está revisando «Por confirmar»: espera a que termine."
+
+
+def ultima_de(corridas, rama):
+    """P-21.30: la última corrida (en la rama principal) del flujo de Claude, o None."""
+    c = next((c for c in corridas if isinstance(c, dict) and c.get("head_branch") == rama), None)
+    return _corrida(c) if c else None
+
+
 class AccionesGitHub:
     def __init__(self, token, repositorio, sesion=None):
         token, repositorio = (token or "").strip(), (repositorio or "").strip()
@@ -165,6 +177,19 @@ class AccionesGitHub:
             return {"lanzada": True}
 
 
+    def estado_claude(self):
+        corridas = self._pedir("GET", f"/actions/workflows/{FLUJO_CLAUDE}/runs", params={"per_page": 5}).json()
+        return ultima_de(corridas.get("workflow_runs") or [], self.rama())
+
+    def lanzar_claude(self):
+        with self._cerrojo:
+            ultima = self.estado_claude()
+            if ultima and ultima["estado"] in ("en_cola", "corriendo"):
+                raise ErrorRepositorio(YA_HAY_CLAUDE, 409)
+            self._pedir("POST", f"/actions/workflows/{FLUJO_CLAUDE}/dispatches", json={"ref": self.rama()})
+            return {"lanzada": True}
+
+
 class AccionesDemo:
     """Modo --demo: simula corridas de GitHub (no lo toca) y pasa por el mismo `resumir`. Una búsqueda pedida queda
     en curso 20 s y luego termina bien."""
@@ -189,6 +214,22 @@ class AccionesDemo:
         if self.estado()["en_curso"]:
             raise ErrorRepositorio(YA_HAY, 409)
         self._pedida = (time.monotonic(), datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"))
+        return {"lanzada": True}
+
+
+    _claude = None  # (monotonic, created_at) de la revisión con Claude simulada
+
+    def estado_claude(self):
+        if not self._claude:
+            return None
+        corriendo = time.monotonic() - self._claude[0] < self.DURACION
+        return _corrida({"created_at": self._claude[1], "status": "in_progress" if corriendo else "completed",
+                         "conclusion": None if corriendo else "success"})
+
+    def lanzar_claude(self):
+        if (self.estado_claude() or {}).get("estado") == "corriendo":
+            raise ErrorRepositorio(YA_HAY_CLAUDE, 409)
+        self._claude = (time.monotonic(), datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"))
         return {"lanzada": True}
 
 

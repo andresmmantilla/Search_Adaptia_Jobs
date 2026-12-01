@@ -129,7 +129,8 @@ def _cuerpos():
             "/api/cargos/funciones": {"nombre": "Product Designer"},
             "/api/clientes/importar/previa": {"contenido": "nombre\nCliente nuevo\n"},
             "/api/auth/login": {"email": "operador@example.org", "password": "x"},
-            "/api/auth/logout": None}
+            "/api/auth/logout": None,
+            "/api/por-confirmar/claude": None}  # P-21.30: solo lanza el flujo
 
 
 def test_la_lista_de_solo_lectura_es_la_que_se_prueba():

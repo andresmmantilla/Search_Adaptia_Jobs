@@ -56,7 +56,8 @@ def _ciudades_por_pais():
 # salir, tocan la sesión). No vacían las copias del servidor (antes `vista-previa`, que el formulario manda solo al
 # editar Cargos y metas, obligaba a recalcular Vacantes y la bandeja).
 SOLO_LECTURA = frozenset({"/api/vista-previa", "/api/estimacion-en-vivo", "/api/cargos/expandir", "/api/cargos/funciones",
-                          "/api/clientes/importar/previa", "/api/auth/login", "/api/auth/logout"})
+                          "/api/clientes/importar/previa", "/api/auth/login", "/api/auth/logout",
+                          "/api/por-confirmar/claude"})  # P-21.30: solo lanza el flujo
 VIGENCIA_PENDIENTES = 300  # s; la búsqueda escribe la bandeja en otro proceso y 5 min bastan para verla
 ESPERA_BORRADORES = 60     # s sin decisiones nuevas antes de rehacer los mensajes tras «Sirve»…
 ESPERA_MAXIMA_BORRADORES = 120  # …pero nunca más de 2 min desde la primera decisión de la tanda
@@ -862,6 +863,39 @@ def crear_app(demo=False, repositorio=None, origen=None, operadores=None, accion
         if body.decision == "sirve" and resultado.get("asignadas"):
             pedir_borradores(anotada)
         return resultado
+
+    # P-21.30: «Revisar con Claude» en «Por confirmar» (flujo por_confirmar_claude.yml con la suscripción del cliente).
+    claude_visto = [None]
+
+    @app.get("/api/por-confirmar/claude")
+    def estado_revision_claude():
+        """El botón aparece solo si el panel puede lanzar flujos y el token de Claude ya está configurado (lo anota el
+        propio flujo al correr; ver TRASPASO_PASO_A_PASO). Devuelve la última corrida y lo que resolvió/dejó."""
+        acciones = app.state.acciones
+        if not acciones or not hasattr(acciones, "lanzar_claude"):
+            return {"disponible": False}
+        anotado = repo.ajuste("por_confirmar_claude", {}) or {}
+        if anotado.get("actualizado") != claude_visto[0]:
+            # El flujo decidió en otro proceso: las copias en memoria de la bandeja y los resultados quedan viejas.
+            claude_visto[0] = anotado.get("actualizado")
+            sello[0] += 1
+            sello_bandeja[0] += 1
+            sello_resultados[0] += 1
+        from panel.acciones import AccionesDemo
+        if not (isinstance(acciones, AccionesDemo) or anotado.get("configurado")):
+            return {"disponible": False}
+        try:
+            corrida = acciones.estado_claude()
+        except ErrorRepositorio as e:
+            registro.aviso("api:claude", RuntimeError(e.mensaje))
+            corrida = None
+        return {"disponible": True, "corrida": corrida, "ultima": anotado.get("ultima")}
+
+    @app.post("/api/por-confirmar/claude")
+    def lanzar_revision_claude():
+        if not app.state.acciones or not hasattr(app.state.acciones, "lanzar_claude"):
+            raise HTTPException(409, "El panel no puede lanzar la revisión con Claude.")
+        return app.state.acciones.lanzar_claude()
 
     @app.get("/api/busqueda")
     def busqueda(cliente_id: UUID | None = None, perfil_id: UUID | None = None):

@@ -233,15 +233,25 @@ El token de Apify pasa a ser **el de la cuenta de Andrés**.
   **Update secret**.
 - [ ] Quien tenía el token viejo lo borra en su cuenta de Apify cuando el nuevo ya funcione (paso 8).
 
-## 7. Claude: quitar la suscripción de Oscar (2 min)
+## 7. Claude: la suscripción de Andrés para «Revisar con Claude» (paso único, ≈ 10 min, Oscar con Andrés)
 
-`CLAUDE_CODE_OAUTH_TOKEN` es de la suscripción personal de Oscar y solo sirve para revisar PR con IA; la búsqueda y el
-panel no lo usan. **Recomendación: desactivarlo.** Mejor si lo hace **Oscar antes del paso 4**, mientras aún es dueño;
-si no, lo hace Andrés:
+Hoy `CLAUDE_CODE_OAUTH_TOKEN` es de la suscripción personal de Oscar. Desde la P-21.30 lo usa **un solo flujo**:
+«Por confirmar con Claude» (el botón «Revisar con Claude» del panel). Se cambia por el de **Andrés**, que necesita una
+suscripción de Claude (Pro, Max, Team o Enterprise; no se usa la API de pago). Se hace **una sola vez**; después el uso
+diario es un clic.
 
-- [ ] Actions → **Claude Code** → botón **«…»** arriba a la derecha → **Disable workflow**.
-- [ ] Actions → **Claude Code Review** → **«…»** → **Disable workflow**.
-- [ ] Settings → Secrets and variables → Actions → `CLAUDE_CODE_OAUTH_TOKEN` → papelera → confirmar.
+- [ ] Si aún existen, Actions → **Claude Code** y **Claude Code Review** → **«…»** → **Disable workflow** (revisaban
+  PR con la cuenta de Oscar; la P-21.28 los quita).
+- [ ] En un computador con Claude Code instalado (el de Oscar sirve), en una terminal: `claude setup-token`. Se abre el
+  navegador: **Andrés entra con SU cuenta de Claude** y acepta. La terminal muestra un token largo: copiarlo (es como
+  una contraseña: no se envía por chat ni se guarda en el repositorio).
+- [ ] GitHub → repositorio → **Settings → Secrets and variables → Actions** → `CLAUDE_CODE_OAUTH_TOKEN` → lápiz →
+  pegar el token de Andrés → **Update secret** (si no existe: **New repository secret** con ese nombre).
+- [ ] Actions → **Por confirmar con Claude** → **Run workflow** → **Run workflow**. Al terminar en verde, el panel
+  muestra el botón «Revisar con Claude» en «Por confirmar» (sin el token el flujo termina en verde sin hacer nada y el
+  botón no aparece).
+- Si un día el panel dice «Claude no pudo revisar» dos veces seguidas, el token venció o se revocó: repetir los dos
+  pasos del token. Para dejar de usarlo: borrar el secreto (el botón desaparece tras la siguiente corrida).
 
 **InfoJobs (opcional, no se hace el martes):** hoy no hay secretos de InfoJobs (`INFOJOBS_CLIENT_ID` /
 `INFOJOBS_CLIENT_SECRET`): InfoJobs tiene cerrado el registro de aplicaciones nuevas (visto el 29 nov 2026). Sin ellos,
