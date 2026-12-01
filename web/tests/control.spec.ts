@@ -512,23 +512,33 @@ test("móvil 360 px: ninguna sección se sale de la pantalla y Mensajes apila t�
   await preparar.click();
   await expect(page.locator(".chat-elegir").first()).toBeVisible();
   expect(await cabe(), "desborda Mensajes con mensajes").toBe(true);
-  // Ajustes de entrega (dic): el aviso «N mensajes preparados…» va en el flujo y no tapa el contenido.
-  const aviso = (await page.locator(".toast").boundingBox())!;
-  const tapados = await page.evaluate((a) => {
-    return [...document.querySelectorAll("main *")].filter((e) => {
-      if (e.children.length) return false;
-      const b = e.getBoundingClientRect();
-      return (
-        b.width > 0 &&
-        b.height > 0 &&
-        b.top < a.y + a.height &&
-        b.bottom > a.y &&
-        b.left < a.x + a.width &&
-        b.right > a.x
-      );
-    }).length;
-  }, aviso);
-  expect(tapados, "el aviso tapa contenido").toBe(0);
+  // Ajustes de entrega (dic): el aviso «N mensajes preparados…» va en el flujo y no tapa el contenido, tampoco
+  // después de bajar por la página (no se queda pegado arriba).
+  const tapa = async () => {
+    const a = (await page.locator(".toast").boundingBox())!;
+    return page.evaluate((a) => {
+      return [...document.querySelectorAll("main *")].filter((e) => {
+        if (e.children.length) return false;
+        const b = e.getBoundingClientRect();
+        return (
+          b.width > 0 &&
+          b.height > 0 &&
+          b.top < a.y + a.height &&
+          b.bottom > a.y &&
+          b.left < a.x + a.width &&
+          b.right > a.x
+        );
+      }).length;
+    }, a);
+  };
+  await expect(page.locator(".toast")).toBeVisible();
+  expect(await tapa(), "el aviso tapa contenido").toBe(0);
+  await page.mouse.wheel(0, 400);
+  await expect
+    .poll(() => page.evaluate(() => scrollY), { timeout: 2000 })
+    .toBeGreaterThan(0);
+  await expect(page.locator(".toast")).toBeVisible();
+  expect(await tapa(), "el aviso tapa contenido al bajar").toBe(0);
 });
 
 test("Resumen: la tarjeta Vacantes cuenta lo que llegó hoy de la meta del día", async ({
@@ -576,6 +586,18 @@ test("móvil: el botón de tema va junto al título y los controles miden 40 px"
         t.y + t.height,
       );
       expect(tema.x + tema.width).toBeLessThanOrEqual(ancho);
+      // Tableta: las acciones de la cabecera llegan al borde derecho (antes dejaban 56 px vacíos) y no chocan con el tema.
+      const acciones = page.locator(
+        ".page-heading > .heading-actions > .button",
+      );
+      if (ancho === 768 && (await acciones.count())) {
+        const ultima = (await acciones.last().boundingBox())!;
+        expect(
+          Math.abs(ultima.x + ultima.width - (tema.x + tema.width)),
+          `acciones alineadas a la derecha en #${ruta}`,
+        ).toBeLessThanOrEqual(1);
+        expect(ultima.y).toBeGreaterThanOrEqual(tema.y + tema.height);
+      }
     }
   }
   await page.setViewportSize({ width: 360, height: 780 });
@@ -1994,7 +2016,14 @@ test("P-21.42: Mensajes como un chat y «Editar plantilla»", async ({
   await campo.fill("Buenas, {nombre}. Mira estas:");
   await dialogo.getByRole("button", { name: /^Insertar \{vacantes\}/ }).click();
   await expect(campo).toHaveValue("Buenas, {nombre}. Mira estas:{vacantes}");
+  // «Insertar» devuelve el foco al campo y deja el cursor al final en el cuadro siguiente. Si eso llega en medio de
+  // `fill` (que primero selecciona todo y después escribe), la selección se pierde y el texto se agrega al final
+  // (fallo intermitente en CI): se espera a que el foco vuelva antes de reescribir.
+  await expect(campo).toBeFocused();
   await campo.fill("Buenas, {nombre}. Mira estas:\n\n{vacantes}");
+  await expect(campo).toHaveValue(
+    "Buenas, {nombre}. Mira estas:\n\n{vacantes}",
+  );
   await expect(dialogo.getByLabel("Vista previa (ejemplo)")).toHaveValue(
     /^Buenas, Ana\. Mira estas:\n\n1\. Diseñadora UX Senior/,
   );
