@@ -683,7 +683,7 @@ puede comprobar (v50). Presupuestos en `datos/config.yaml`.
   100 posts como mucho. Anota al autor de cada oferta **válida** (mismo filtro de `buscar_posts`) **escrita en
   español**; altas, tope, bajas y borrado con las reglas de arriba. Lo encontrado no se entrega (solo descubre). Su
   propia reserva aparte (`tope_usd` 1,5, configurable en la corrida hasta `tope_maximo_usd` 2,5) dentro del tope del mes y solo con el estado
-  central de Supabase; si corrió hoy, la Bodega suma lo que gastó a su ritmo de hoy (como la recuperación) y desde
+  central de Supabase (la misma regla que la Bodega: la variable o la marca de la instalación automática, leída por REST); si corrió hoy, la Bodega suma lo que gastó a su ritmo de hoy (como la recuperación) y desde
   mañana el reparto del mes lo descuenta. La marca `semilla_reclutadores` de `panel_ajustes` se guarda antes de pagar y
   evita repetirla antes de 20 días (salvo «forzar»). Si Apify no tiene saldo (402), se para sola en verde con aviso;
   solo una llave rechazada o un fallo del registro o de Supabase la ponen en rojo; aun así, los autores de lo ya

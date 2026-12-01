@@ -256,6 +256,24 @@ def texto_resumen(resumen):
     return "\n".join(lineas) + "\n"
 
 
+def central_activo():
+    """(activo, motivo): el estado central de Supabase está en uso, con la MISMA regla que la Bodega
+    (`buscador.preparar`): la variable `ESTADO_SUPABASE_ACTIVO` o la marca de la instalación automática en
+    `estado_operativo` (solo lectura por REST; sin migraciones ni respaldos). En vivo, la variable no existe: la pone en
+    la Bodega el paso «Preparar Supabase» a partir de esa marca (fallo del 1 dic, corrida 46589673235)."""
+    if os.environ.get("ESTADO_SUPABASE_ACTIVO", "").lower() == "true":
+        return True, ""
+    from buscador import preparar
+    try:
+        if preparar.trasladada_rest():
+            return False, preparar.TRASLADADA
+        if preparar.marca():
+            return True, ""
+    except RuntimeError as e:  # texto fijo, sin datos
+        return False, str(e)
+    return False, "sin estado central de Supabase (instalación automática sin hacer): la semilla no gasta sin él"
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description="Semilla única de reclutadores en español (P-21.38)")
     ap.add_argument("--tope-usd", type=float, default=None, help="tope de esta semilla (por defecto, el de config)")
@@ -279,8 +297,9 @@ def main(argv=None):
     token = os.environ.get("APIFY_TOKEN", "")
     if not token:
         return salir({"error": "falta el secreto APIFY_TOKEN"}, 1)
-    if os.environ.get("ESTADO_SUPABASE_ACTIVO", "").lower() != "true":
-        return salir({"error": "sin estado central de Supabase (ESTADO_SUPABASE_ACTIVO): la semilla no gasta sin él"}, 1)
+    activo, motivo = central_activo()
+    if not activo:
+        return salir({"error": motivo}, 1)
     hoy = hoy_bogota()
     try:
         repo = RepositorioSupabase()
