@@ -251,47 +251,79 @@ def buscar(cliente, mapa, paises_activos, estado, presupuesto, hoy=None, max_fic
     vistos, avisos = set(), []
     hechas = fallidas = seguidas = seguidas_429 = 0
     por_familia, por_lugar = {}, {}
-    for familia, consultas, lugar, params in todas:
-        if hechas >= presupuesto or (limite_busqueda is not None and reloj() - inicio >= limite_busqueda):
-            break
-        if seguidas >= 4:  # P-20.6: tras 4 429 seguidos, con el ritmo nuevo, un descanso por fase en vez de cortar
+    graves = cobertura.gravedades(todas)
+    pendientes, paginas_extra = [], 0
+
+    def sin_tiempo():
+        return limite_busqueda is not None and reloj() - inicio >= limite_busqueda
+
+    def puede_seguir():
+        """False si se acabó el presupuesto o el tiempo de búsqueda, o tras 4 fallos seguidos (con el ritmo nuevo,
+        P-20.6, un descanso por fase en vez de cortar)."""
+        nonlocal seguidas, seguidas_429
+        if hechas >= presupuesto or sin_tiempo():
+            return False
+        if seguidas >= 4:
             restante = None if limite_busqueda is None else limite_busqueda - (reloj() - inicio)
             if seguidas_429 < 4 or not ritmo.descansar(cliente, fase_busqueda, restante):
-                break
+                return False
             seguidas = seguidas_429 = 0
+        return True
+
+    def pedir(b, familia, lugar, params, pagina):
+        """Una página de resultados: True si se llenó (puede haber más), False si no, None si falló."""
+        nonlocal hechas, fallidas, seguidas, seguidas_429, duros
+        r, duro = ritmo.pedir(cliente, BUSQUEDA, params=dict(params, keywords=consulta_or(b.terminos),
+                                                             f_TPR=f"r{b.dias * 86400}", start=str(pagina * 10)))
+        duros += duro
+        hechas += 1
+        por_familia[familia] = por_familia.get(familia, 0) + 1
+        por_lugar[lugar] = por_lugar.get(lugar, 0) + 1
+        cobertura.anotar_busqueda("linkedin", familia, lugar)
+        if r is None or r.status_code != 200:
+            fallidas += 1
+            seguidas += 1
+            seguidas_429 = seguidas_429 + 1 if r is not None and r.status_code == 429 else 0
+            return None
+        seguidas = seguidas_429 = 0
+        filas = tarjetas(r.text)
+        for f in filas:
+            if f["id"] not in vistos:
+                vistos.add(f["id"])
+                f["lugar_busqueda"] = lugar
+                f["familia"] = familia
+                avisos.append(f)
+        cobertura.anotar_paginas(estado, b, hoy, pagina + 1, len(filas) < POR_PAGINA)
+        return len(filas) >= POR_PAGINA
+
+    def siguiente(dato, pagina):
+        return pedir(*dato, pagina)
+
+    # P-21.26 (E-COB): en anchura. Primero la página 1 de TODAS las combinaciones (antes, las 3 páginas de cada una
+    # antes de pasar a la siguiente: con los 429 no se llegaba a todas); después las páginas 2 y 3 de las que se
+    # llenaron, primero las de quien va más grave. Mismas peticiones y mismo tiempo.
+    for c in todas:
+        familia, consultas, lugar, params = c
+        if not puede_seguir():
+            break
         # Contrato v47: en modo faltantes, lo ya buscado hoy no se repite (otros términos o la página siguiente).
         b = cobertura.siguiente_busqueda(consultas, hoy, 4, f"{familia}@{lugar}", estado, desfase=desfase_terminos,
                                          max_dias=max_dias)
         if b is None:
             continue
-        for pagina in range(b.desde, b.desde + max_paginas):
-            if hechas >= presupuesto or (limite_busqueda is not None and reloj() - inicio >= limite_busqueda):
-                break
-            r, duro = ritmo.pedir(cliente, BUSQUEDA, params=dict(params, keywords=consulta_or(b.terminos),
-                                                                 f_TPR=f"r{b.dias * 86400}", start=str(pagina * 10)))
-            duros += duro
-            hechas += 1
-            por_familia[familia] = por_familia.get(familia, 0) + 1
-            por_lugar[lugar] = por_lugar.get(lugar, 0) + 1
-            cobertura.anotar_busqueda("linkedin", familia, lugar)
-            if r is None or r.status_code != 200:
-                fallidas += 1
-                seguidas += 1
-                seguidas_429 = seguidas_429 + 1 if r is not None and r.status_code == 429 else 0
-                break
-            seguidas = seguidas_429 = 0
-            filas = tarjetas(r.text)
-            for f in filas:
-                if f["id"] not in vistos:
-                    vistos.add(f["id"])
-                    f["lugar_busqueda"] = lugar
-                    f["familia"] = familia
-                    avisos.append(f)
-            cobertura.anotar_paginas(estado, b, hoy, pagina + 1, len(filas) < POR_PAGINA)
-            if len(filas) < POR_PAGINA:
-                break
-        if seguidas == 0:
-            cobertura.anotar_hecha(estado, b, hoy)
+        llena = pedir(b, familia, lugar, params, b.desde)
+        if llena is None:
+            continue
+        cobertura.anotar_hecha(estado, b, hoy)
+        if llena:
+            item = (graves.get(id(c), 0), b.desde + 1, b.desde + max_paginas - 1, (b, familia, lugar, params))
+        # En «Buscar ahora» la misma combinación vuelve en otras vueltas: sus páginas se leen seguidas, como
+        # antes (si quedaran para el final, la vuelta siguiente pediría otra vez las mismas).
+            if cobertura.modo_faltantes():
+                paginas_extra += cobertura.paginas_siguientes([item], siguiente, puede_seguir)
+            else:
+                pendientes.append(item)
+    paginas_extra += cobertura.paginas_siguientes(pendientes, siguiente, puede_seguir)
     segundos_busqueda = reloj() - inicio
     # Descripción completa y estado de los avisos: primero los de las familias prioritarias (la entrega diaria solo usa
     # avisos con descripción) y los remotos (ahí la descripción decide el país)
@@ -355,7 +387,7 @@ def buscar(cliente, mapa, paises_activos, estado, presupuesto, hoy=None, max_fic
     stats = {"busquedas": hechas, "fallidas": fallidas, "avisos": len(avisos), "con_descripcion": con_ficha,
              "del_cargo": len(del_cargo), "fichas_del_cargo": fichas_del_cargo,
              "remotas_hispanas": len(hispanas), "fichas_hispanas": fichas_hispanas,
-             "cerradas": cerradas, "combinaciones_revisadas": sum(1 for c in todas if estado.get(f"{c[0]}@{c[2]}") == hoy),
+             "cerradas": cerradas, "paginas_extra": paginas_extra, "combinaciones_revisadas": sum(1 for c in todas if estado.get(f"{c[0]}@{c[2]}") == hoy),
              "combinaciones_total": len(todas), "por_familia": por_familia, "por_lugar": por_lugar,
              # P-20.6: lo que se le pidió a LinkedIn y cómo respondió, y cuánto duró cada fase
              "peticiones": getattr(cliente, "peticiones", 0) - p0, "bloqueos_429": getattr(cliente, "bloqueos", 0) - b0,

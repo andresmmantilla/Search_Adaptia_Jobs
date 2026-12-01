@@ -45,7 +45,9 @@ PORTALES = {(pais if i == 0 else f"{pais}/{datos[1]}"): datos for pais, lista in
             for i, datos in enumerate(lista)}
 NOMBRE = "Bumeran y portales hermanos"  # nombre de la fuente en el reporte; cada vacante lleva el de su portal
 POR_PAGINA = 100
-NOMBRES, NOMBRES_ES = 3, 6  # nombres del cargo que se buscan por turno (generales y en español)
+# Nombres del cargo que se buscan por turno (generales y en español). P-21.26 (E-COB): 3 → 6 y 6 → 12; uno más si quien
+# necesita la combinación va grave. Cada día son nombres nuevos (`cobertura.desfase_nombres`): con 12, todos en 2 días.
+NOMBRES, NOMBRES_ES = 6, 12
 FALLOS_SEGUIDOS = 3         # tras tantos fallos seguidos de un portal, ese portal descansa el resto de la corrida
 REMOTO = ":REMOTO"
 FILTRO_REMOTO = {"id": "modalidad_trabajo", "value": "remoto"}
@@ -166,7 +168,7 @@ def _portales_remotos(mapa, nombres):
 
 def buscar(cliente, mapa, paises_activos, estado, presupuesto, hoy=None, max_dias=30, reloj=time.monotonic,
            limite_segundos=None, prioritarias=(), pausa=0.6, dormir=time.sleep, paginas_max=PAGINAS_MAX,
-           barrido_paginas=BARRIDO_PAGINAS):
+           barrido_paginas=BARRIDO_PAGINAS, ronda=0):
     """Recorre (cargo, país) menos recientes hasta gastar el presupuesto de búsquedas. `paises_activos`: [(código,
     nombre)]. Antes, el barrido remoto sin palabra clave de cada portal donde alguien acepta remoto (P-21.21). Devuelve
     (vacantes crudas, estadísticas)."""
@@ -175,12 +177,17 @@ def buscar(cliente, mapa, paises_activos, estado, presupuesto, hoy=None, max_dia
     desde = (datetime.fromisoformat(hoy) - timedelta(days=max_dias)).date().isoformat()
     nombres = dict(paises_activos)
     todas = cobertura.repartir(combinaciones(mapa, nombres), estado, hoy, prioritarias)
+    graves = cobertura.gravedades(todas)
+
+    def cuantos(c):  # nombres de la combinación hoy
+        return cobertura.nombres_por_visita(NOMBRES_ES if cobertura.es_espanol(c[2]) else NOMBRES, graves.get(id(c), 0))
     # La búsqueda es estricta (casi solo trae avisos con ese nombre) y barata: varios nombres por combinación, cada uno
     # con su clave. Primero el primer nombre de cada combinación, luego el segundo… P-21.21: un turno por portal del país.
-    turnos = [(k, familia, consultas, lugar, portal) for familia, consultas, lugar, _ in todas
-              for k in range(min(len(consultas), NOMBRES_ES if cobertura.es_espanol(lugar) else NOMBRES))
-              for portal in portales_de(lugar.split(":")[0])]
-    turnos.sort(key=lambda t: t[0])  # estable: dentro de cada vuelta, el orden del reparto
+    # `ronda` (refuerzo, P-21.26): la ronda N toma los N-ésimos `cuantos` nombres siguientes a los de la noche.
+    turnos = [(cobertura.desfase_nombres(hoy, cuantos(c), k) + ronda * cuantos(c), k, c[0], c[1], c[2], portal)
+              for c in todas for k in range(min(len(c[1]), cuantos(c))) for portal in portales_de(c[2].split(":")[0])]
+    turnos.sort(key=lambda t: t[1])  # estable: dentro de cada vuelta, el orden del reparto
+    turnos = [(d, familia, consultas, lugar, portal) for d, _, familia, consultas, lugar, portal in turnos]
     crudas, vistos, hechas, fallidas, por_pais = [], set(), 0, 0, {}
     busquedas_remoto = avisos_remoto = omitidas_remoto = paginas_extra = 0
     antes = estado.get(TRUNCADAS) if isinstance(estado.get(TRUNCADAS), dict) else {}
@@ -263,12 +270,12 @@ def buscar(cliente, mapa, paises_activos, estado, presupuesto, hoy=None, max_dia
                 barrido["completos"] += 1
                 break
 
-    def buscar_turno(k, familia, consultas, lugar, portal, *, tope):
+    def buscar_turno(desfase, familia, consultas, lugar, portal, *, tope):
         """Hace la búsqueda del turno. False si no había nada que pedir (nombres ya buscados hoy)."""
         nonlocal busquedas_remoto, omitidas_remoto, paginas_extra
         sitio = PORTALES[portal][1]
         clave = f"{familia}@{lugar}" + (f"@{sitio}" if "/" in portal else "")  # el portal principal, la de siempre
-        b = cobertura.siguiente_busqueda(consultas, hoy, 1, clave, estado, desfase=k, paginada=False)
+        b = cobertura.siguiente_busqueda(consultas, hoy, 1, clave, estado, desfase=desfase, paginada=False)
         if b is None:  # contrato v47: ya se buscaron hoy todos sus nombres ahí
             return False
         en_remoto = lugar.endswith(REMOTO)
