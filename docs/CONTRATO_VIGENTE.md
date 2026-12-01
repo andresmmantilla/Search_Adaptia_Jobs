@@ -884,7 +884,9 @@ puede comprobar (v50). Presupuestos en `datos/config.yaml`.
   (piezas desconocidas, llaves sueltas, falta `{vacantes}`, más de 1500 caracteres) y una pieza sin dato queda vacía
   sin dejar líneas de más; se llena sin `str.format`. Si hoy hay mensajes, pregunta: «Aplicar a los de hoy» rehace solo
   los pendientes no editados (abiertos, enviados, descartados o editados nunca cambian: no se envía dos veces); «Solo a
-  los siguientes» deja los de hoy con su plantilla aunque se rehagan ese día. La copia desde Vacantes usa la misma.
+  los siguientes» deja los de hoy con su plantilla aunque se rehagan ese día (se recuerda una sola plantilla anterior
+  por día: tras dos «siguientes» seguidos, conservan la suya solo los del grupo más grande). La copia desde Vacantes
+  usa la misma.
 - Mensajes se ve como un chat: personas a la izquierda (nombre, cargo, estado y copiar) y el mensaje elegido a la
   derecha; en el celular, una pantalla y luego la otra. Un mensaje enviado no se ofrece para abrir ni copiar otra vez
   («No lo envié» lo devuelve a abierto) (P-21.42).

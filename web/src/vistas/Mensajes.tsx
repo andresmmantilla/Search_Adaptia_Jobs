@@ -40,10 +40,14 @@ export function Mensajes({
   const tituloMensaje = useRef<HTMLHeadingElement>(null);
   // Sube cuando el servidor ya guardó un cambio: «Mandarme todos» se rehace con lo guardado (no antes).
   const [guardados, setGuardados] = useState(0);
+  // Sube con cada lectura del servidor: el texto del mensaje se rehace solo entonces (no si falla un cambio, para no
+  // perder lo que el operador escribió).
+  const [lectura, setLectura] = useState(0);
   async function cargar() {
     try {
       const r = await api<{ borradores: Borrador[] }>("/borradores");
       setLista(r.borradores);
+      setLectura((n) => n + 1);
     } catch (e) {
       notify((e as Error).message, true);
       setLista([]);
@@ -118,11 +122,15 @@ export function Mensajes({
   }
   const nombre = (id: string) =>
     clientes.find((c) => c.id === id)?.nombre || "Cliente";
+  // La persona elegida sigue en la lista aunque se marque enviada o descartada con «Solo pendientes»: así un doble
+  // clic en «Marcar como enviado» no marca a la siguiente sin verla (revisión Thermos).
   const visibles = (lista || []).filter(
     (b) =>
-      !soloPendientes || b.estado === "pendiente" || b.estado === "abierto",
+      !soloPendientes ||
+      b.estado === "pendiente" ||
+      b.estado === "abierto" ||
+      b.id === elegido,
   );
-  // Si la persona elegida sale de la lista (p. ej. al marcarla enviada con «Solo pendientes»), se muestra la primera.
   const actual = visibles.find((b) => b.id === elegido) || visibles[0];
   const creados = (lista || []).filter((b) => b.estado !== "descartado");
   const enviados = creados.filter((b) => b.estado === "enviado").length;
@@ -201,7 +209,7 @@ export function Mensajes({
         <p className="muted">
           <Loader2 size={14} className="spin" /> Cargando mensajes…
         </p>
-      ) : !visibles.length || !actual ? (
+      ) : !actual ? (
         <Empty
           icon={MessageCircle}
           title="No hay mensajes por enviar"
@@ -252,7 +260,17 @@ export function Mensajes({
             <button
               type="button"
               className="text-button chat-volver"
-              onClick={() => setVistaMovil("lista")}
+              onClick={() => {
+                setVistaMovil("lista");
+                // El foco vuelve a la persona que se estaba viendo.
+                requestAnimationFrame(() =>
+                  document
+                    .querySelector<HTMLButtonElement>(
+                      ".chat-persona.elegida .chat-elegir",
+                    )
+                    ?.focus(),
+                );
+              }}
             >
               <ArrowLeft size={14} /> Volver a la lista
             </button>
@@ -284,7 +302,7 @@ export function Mensajes({
             </label>
             <textarea
               // Se rehace si el servidor cambia el texto (p. ej. al aplicar una plantilla nueva).
-              key={actual.id + ":" + actual.texto}
+              key={actual.id + ":" + lectura}
               id={"texto-" + actual.id}
               defaultValue={actual.texto}
               rows={14}
@@ -299,17 +317,28 @@ export function Mensajes({
                 // Ya enviado: no se ofrece abrirlo ni copiarlo otra vez (no enviar dos veces).
                 <button
                   type="button"
-                  className="button secondary"
+                  className="text-button"
                   onClick={() => cambiar(actual, { estado: "abierto" })}
                 >
                   <Undo2 size={14} /> No lo envié
+                </button>
+              ) : actual.estado === "descartado" ? (
+                <button
+                  type="button"
+                  className="text-button"
+                  onClick={() => cambiar(actual, { estado: "pendiente" })}
+                >
+                  <Undo2 size={14} /> Recuperar
                 </button>
               ) : (
                 <>
                   <button
                     type="button"
                     className="text-button"
-                    onClick={() => cambiar(actual, { estado: "descartado" })}
+                    onClick={() => {
+                      setElegido(actual.id);
+                      cambiar(actual, { estado: "descartado" });
+                    }}
                   >
                     Descartar
                   </button>
@@ -323,7 +352,10 @@ export function Mensajes({
                   <button
                     type="button"
                     className="button secondary"
-                    onClick={() => cambiar(actual, { estado: "enviado" })}
+                    onClick={() => {
+                      setElegido(actual.id);
+                      cambiar(actual, { estado: "enviado" });
+                    }}
                   >
                     <Check size={14} /> Marcar como enviado
                   </button>

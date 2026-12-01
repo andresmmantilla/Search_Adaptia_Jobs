@@ -9,7 +9,6 @@ import type { Notificar } from "../types";
 type Plantilla = {
   texto: string;
   defecto: string;
-  personalizada: boolean;
   variables: { nombre: string; descripcion: string }[];
 };
 
@@ -27,6 +26,9 @@ export function EditarPlantilla({
   const [datos, setDatos] = useState<Plantilla | null>(null);
   const [texto, setTexto] = useState("");
   const [previa, setPrevia] = useState("");
+  // Texto al que corresponde la vista previa: «Guardar» espera a que esté al día con lo escrito.
+  const [previaDe, setPreviaDe] = useState<string | null>(null);
+  const pregunta = useRef<HTMLHeadingElement>(null);
   const [error, setError] = useState("");
   const [preguntar, setPreguntar] = useState(false);
   const [guardando, setGuardando] = useState(false);
@@ -60,6 +62,7 @@ export function EditarPlantilla({
           if (!vigente) return;
           setPrevia(r.texto);
           setError(r.error);
+          setPreviaDe(texto);
         })
         .catch((e) => vigente && setError((e as Error).message));
     }, 300);
@@ -90,7 +93,7 @@ export function EditarPlantilla({
         aplicar === "hoy"
           ? `Plantilla guardada. ${r.rehechos} ${r.rehechos === 1 ? "mensaje de hoy cambió" : "mensajes de hoy cambiaron"}` +
               (r.conservados
-                ? `; ${r.conservados} ya abiertos, enviados o editados a mano quedaron igual.`
+                ? `; ${r.conservados} ya abiertos, enviados, descartados o editados a mano quedaron igual.`
                 : ".")
           : "Plantilla guardada. Se usará en los mensajes siguientes; los de hoy quedan como están.",
       );
@@ -117,7 +120,9 @@ export function EditarPlantilla({
         </p>
       ) : preguntar ? (
         <div className="plantilla-pregunta">
-          <h3 id="plantilla-pregunta">¿Cambiar también los mensajes de hoy?</h3>
+          <h3 id="plantilla-pregunta" ref={pregunta} tabIndex={-1}>
+            ¿Cambiar también los mensajes de hoy?
+          </h3>
           <p>
             Hoy ya hay {mensajesHoy}{" "}
             {mensajesHoy === 1 ? "mensaje creado" : "mensajes creados"}. Los que
@@ -133,7 +138,10 @@ export function EditarPlantilla({
               type="button"
               className="button secondary"
               disabled={guardando}
-              onClick={() => setPreguntar(false)}
+              onClick={() => {
+                setPreguntar(false);
+                requestAnimationFrame(() => campo.current?.focus());
+              }}
             >
               Volver
             </button>
@@ -225,10 +233,15 @@ export function EditarPlantilla({
             <button
               type="button"
               className="button primary"
-              disabled={!!error || sinCambios || guardando}
-              onClick={() =>
-                mensajesHoy ? setPreguntar(true) : guardar("siguientes")
+              disabled={
+                !!error || sinCambios || guardando || previaDe !== texto
               }
+              onClick={() => {
+                if (!mensajesHoy) return guardar("siguientes");
+                setPreguntar(true);
+                // El botón desaparece: el foco va a la pregunta.
+                requestAnimationFrame(() => pregunta.current?.focus());
+              }}
             >
               Guardar
             </button>

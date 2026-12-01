@@ -387,6 +387,12 @@ def crear_app(demo=False, repositorio=None, origen=None, operadores=None, accion
     class _TodosPendientes:
         clientes, vacantes, todas = set(), set(), True
 
+    class _Clientes:
+        vacantes, todas = set(), False
+
+        def __init__(self, clientes):
+            self.clientes = clientes
+
     def _retomar_pendientes():
         """Al arrancar: si el servidor se reinició con mensajes de hoy por rehacer, se rehacen todos una vez."""
         try:
@@ -811,30 +817,16 @@ def crear_app(demo=False, repositorio=None, origen=None, operadores=None, accion
             nueva = b.validar_plantilla(body.texto)
         except ValueError as e:
             raise HTTPException(422, str(e)) from e
-        fecha = hoy()
         _mensajes_al_dia()  # lo que una decisión dejó por rehacer, con la plantilla de antes
-        guardada = b.leer_plantilla(repo)
-        de_hoy = repo.borradores(fecha=fecha)
-        if body.aplicar == "siguientes":
-            # Los mensajes que ya existen hoy siguen con la plantilla que les tocaba, aunque se rehagan.
-            previas = {str(x["cliente_id"]): b.plantilla_para(guardada, fecha, x["cliente_id"]) for x in de_hoy}
-            distintas = {c for c, t in previas.items() if t != nueva}
-            viejas = {previas[c] for c in distintas}
-            # Una sola plantilla anterior por día: si los de hoy tenían dos distintas, gana la más usada.
-            vieja = max(viejas, key=lambda t: sum(previas[c] == t for c in distintas)) if viejas else ""
-            clientes = sorted(c for c in distintas if previas[c] == vieja)
-            valor = {"texto": nueva, **({"anterior": {"texto": vieja, "fecha": fecha, "clientes": clientes}}
-                                       if clientes else {})}
-            repo.guardar_ajuste(b.CLAVE_PLANTILLA, valor)
-            sello_mensajes[0] += 1
-            return {"texto": nueva, "aplicar": "siguientes", "rehechos": 0, "conservados": 0}
-        repo.guardar_ajuste(b.CLAVE_PLANTILLA, {"texto": nueva})
-        # Solo los de hoy que nadie tocó: abiertos, enviados, descartados o editados a mano no cambian (contrato v10).
-        libres = {str(x["cliente_id"]) for x in de_hoy if x.get("estado") == "pendiente" and not x.get("editado")}
-        r = b.generar(repo, resultados=_resultados, clientes=libres, hilos=1) if libres else {"generados": 0}
+        r = b.guardar_plantilla(repo, nueva, body.aplicar, hoy(), _resultados)
         sello_mensajes[0] += 1
-        return {"texto": nueva, "aplicar": "hoy", "rehechos": r.get("generados", 0),
-                "conservados": len(de_hoy) - len(libres)}
+        with cerrojo_regenerar:
+            corriendo = regenerar["corriendo"]
+        if corriendo and r["clientes"]:
+            # El hilo que rehace mensajes pudo leer la plantilla vieja antes de guardar esta: se le piden otra vez
+            # esos clientes, así lo último que escribe usa la nueva (revisión Thermos).
+            pedir_borradores(_Clientes(set(r["clientes"])))
+        return {"texto": nueva, "aplicar": body.aplicar, "rehechos": r["rehechos"], "conservados": r["conservados"]}
 
     @app.post("/api/borradores/generar")
     def generar_borradores():

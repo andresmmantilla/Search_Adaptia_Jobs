@@ -361,12 +361,10 @@ test("gestión completa: clientes, términos abiertos, cupos, programación y Wh
   // P-21.42: como un chat; el mensaje de la persona elegida, a la derecha.
   const abrir = page.getByRole("link", { name: "Abrir en WhatsApp" });
   await expect(abrir).toHaveAttribute("href", /^https:\/\/wa\.me\/\d+\?text=/);
-  const personas = page
-    .getByRole("list", { name: "Personas con mensaje" })
-    .getByRole("listitem");
-  const antes = await personas.count();
   await page.getByRole("button", { name: "Marcar como enviado" }).click();
-  await expect(personas).toHaveCount(antes - 1);
+  // Ya enviado: sigue a la vista, sin «Abrir en WhatsApp» (no se envía dos veces) y con «No lo envié».
+  await expect(page.getByRole("button", { name: "No lo envié" })).toBeVisible();
+  await expect(abrir).toHaveCount(0);
   await ir(page, "Historial");
   // Sin avisos por correo: el operador no quiere servicios externos (13 nov).
   await expect(page.getByText("Avisos por correo")).toHaveCount(0);
@@ -1731,6 +1729,19 @@ test("P-21.42: Mensajes como un chat y «Editar plantilla»", async ({
   await page.goto("/");
   await ir(page, "Mensajes");
   await page.getByRole("button", { name: "Preparar mensajes" }).click();
+  await expect(
+    page.getByText(/mensajes preparados|No se preparó/),
+  ).toBeVisible();
+  // El estado de la demostración lo comparten las pruebas: se deja un mensaje sin tocar «Por enviar».
+  const { borradores } = await (
+    await page.request.get("/api/borradores")
+  ).json();
+  const libre = borradores.find((x: { editado: boolean }) => !x.editado);
+  await page.request.patch(`/api/borradores/${libre.id}`, {
+    headers: { Origin: "http://127.0.0.1:8001" },
+    data: { estado: "pendiente" },
+  });
+  await page.goto("/#mensajes");
   const lista = page.getByRole("list", { name: "Personas con mensaje" });
   const personas = lista.getByRole("listitem");
   await expect(personas.first()).toBeVisible();
@@ -1777,19 +1788,19 @@ test("P-21.42: Mensajes como un chat y «Editar plantilla»", async ({
   await dialogo.getByRole("button", { name: "Aplicar a los de hoy" }).click();
   await expect(page.getByText(/^Plantilla guardada\./)).toBeVisible();
   await expect(dialogo).toHaveCount(0);
-  // Los mensajes pendientes que nadie editó ya usan la plantilla nueva.
-  await personas.first().locator(".chat-elegir").click();
-  await expect(page.locator(".chat-panel textarea")).toHaveValue(
-    /^Buenas, .*\. Mira estas:\n\n1\. /,
-  );
+  // El mensaje pendiente que nadie editó ya usa la plantilla nueva.
+  const deLibre = async () =>
+    (await (await page.request.get("/api/borradores")).json()).borradores.find(
+      (x: { id: string }) => x.id === libre.id,
+    ).texto as string;
+  expect(await deLibre()).toMatch(/^Buenas, .*\. Mira estas:\n\n1\. /);
   // Vuelve a la de siempre (para las demás pruebas).
   await page.getByRole("button", { name: "Editar plantilla" }).click();
   await dialogo.getByRole("button", { name: "Usar la de siempre" }).click();
   await dialogo.getByRole("button", { name: "Guardar" }).click();
   await dialogo.getByRole("button", { name: "Aplicar a los de hoy" }).click();
-  await expect(page.locator(".chat-panel textarea")).not.toHaveValue(
-    /Mira estas/,
-  );
+  await expect(dialogo).toHaveCount(0);
+  expect(await deLibre()).not.toMatch(/Mira estas/);
 
   // Celular: la lista y el mensaje en pantallas separadas, sin desbordar.
   await page.setViewportSize({ width: 390, height: 844 });

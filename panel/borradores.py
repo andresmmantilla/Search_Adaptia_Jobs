@@ -138,7 +138,9 @@ def llenar(plantilla, valores):
     líneas de más. Si la plantilla guardada no sirve (no debería pasar: se valida al guardar), usa la de siempre."""
     try:
         plantilla = validar_plantilla(plantilla)
-    except ValueError:
+    except ValueError as e:
+        from buscador import registro
+        registro.aviso("borradores:plantilla-rota", e)
         plantilla = PLANTILLA_DEFECTO
     salida = _VARIABLE.sub(lambda m: str(valores.get(m.group(1), "")), plantilla)
     salida = "\n".join(linea.rstrip() for linea in salida.split("\n"))
@@ -165,6 +167,31 @@ def leer_plantilla(repo):
         from buscador import registro
         registro.aviso("borradores:plantilla", e)
         return {}
+
+
+def guardar_plantilla(repo, nueva, aplicar, fecha, resultados=None):
+    """Guarda la plantilla (ya validada). `aplicar="hoy"`: rehace los mensajes de hoy con las reglas de siempre
+    (`generar` no toca abiertos, enviados, descartados ni editados: no se envía dos veces). `"siguientes"`: los mensajes
+    que ya existen hoy siguen con la plantilla que les tocaba aunque se rehagan. Límite: se recuerda UNA plantilla
+    anterior por día; si los de hoy tenían dos distintas (dos «siguientes» seguidos), conserva la más usada.
+    Devuelve {"rehechos", "conservados", "clientes"} (los clientes que se rehicieron o se pueden rehacer)."""
+    de_hoy = repo.borradores(fecha=fecha)
+    if aplicar == "hoy":
+        repo.guardar_ajuste(CLAVE_PLANTILLA, {"texto": nueva})
+        clientes = {str(x["cliente_id"]) for x in de_hoy}
+        r = generar(repo, fecha, resultados=resultados, clientes=clientes, hilos=1) if clientes else {}
+        return {"rehechos": r.get("generados", 0), "conservados": r.get("conservados", 0), "clientes": sorted(clientes)}
+    guardada = leer_plantilla(repo)
+    previas = {str(x["cliente_id"]): plantilla_para(guardada, fecha, x["cliente_id"]) for x in de_hoy}
+    distintas = {c for c, t in previas.items() if t != nueva}
+    viejas = [previas[c] for c in distintas]
+    vieja = max(set(viejas), key=viejas.count) if viejas else ""
+    conservan = sorted(c for c in distintas if previas[c] == vieja)
+    valor = {"texto": nueva}
+    if conservan:
+        valor["anterior"] = {"texto": vieja, "fecha": fecha, "clientes": conservan}
+    repo.guardar_ajuste(CLAVE_PLANTILLA, valor)
+    return {"rehechos": 0, "conservados": 0, "clientes": []}
 
 
 def texto(nombre, grupos, fecha, cliente_id="", mas=0, todas_de_hoy=True, plantilla=None):
@@ -197,8 +224,12 @@ def texto(nombre, grupos, fecha, cliente_id="", mas=0, todas_de_hoy=True, planti
         "cierre": _elegir(CIERRES, semilla + "c"),
     }
     salida = llenar(plantilla or PLANTILLA_DEFECTO, valores)
-    # El mensaje cabe en la base (SQL 013: 4000); si una plantilla larga lo pasa, se usa la de siempre.
-    return salida if len(salida) <= 4000 else llenar(PLANTILLA_DEFECTO, valores)
+    if len(salida) <= 4000:
+        return salida
+    # El mensaje cabe en la base (SQL 013: 4000); si una plantilla larga lo pasa, se usa la de siempre y se avisa.
+    from buscador import registro
+    registro.aviso("borradores:plantilla-larga", ValueError(f"mensaje de {len(salida)} caracteres"))
+    return llenar(PLANTILLA_DEFECTO, valores)
 
 
 def vista_previa(plantilla):
