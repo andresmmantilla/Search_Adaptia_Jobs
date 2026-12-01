@@ -18,5 +18,7 @@ gta: CA
 greater toronto area: CA
 cdmx: MX, ciudad de mexico
 df: MX, ciudad de mexico
+# P-21.25: Indeed México escribe «<colonia o alcaldía>, DIF, Mexico» para la Ciudad de México.
+dif: MX, ciudad de mexico
 gba: AR
 caba: AR, buenos aires

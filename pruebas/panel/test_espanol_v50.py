@@ -139,8 +139,8 @@ def test_el_repaso_de_indeed_pide_la_ventana_completa_con_varios_nombres_y_prime
     assert de_nuevo and all((p["search_term"], bool(p.get("is_remote"))) not in ya for p in de_nuevo)
     generales = {p["search_term"] for p in pedidas if not p.get("is_remote")} - set(MAPA_INDEED[0]["consultas_es"])
     assert len(generales) == 4  # cuatro nombres de la combinación general, no uno por día
-    # Con el filtro remoto no se repasa (la búsqueda sin filtro ya trae esos avisos): un solo nombre.
-    assert sum(1 for p in pedidas if p.get("is_remote") and p["search_term"] in MAPA_INDEED[0]["consultas"]) == 1
+    # P-21.25: con el filtro remoto también se prueban todos los nombres (el filtro marca pocas de LATAM).
+    assert sum(1 for p in pedidas if p.get("is_remote") and p["search_term"] in MAPA_INDEED[0]["consultas"])         == len(MAPA_INDEED[0]["consultas"])
     # El mismo aviso con varios nombres de una combinación se guarda una vez, y cuenta como visto hoy (v41).
     assert len([c for c in crudas if c["_busqueda"] == "cargo:qa@CO:ES"]) == 1
     assert indeed.VISTAS["https://co.indeed.com/viewjob?jk=abc"]["estado"] == "verificada"
