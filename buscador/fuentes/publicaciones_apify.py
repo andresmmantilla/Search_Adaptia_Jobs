@@ -262,12 +262,14 @@ def paises_por_empresa(vacantes):
     return {e: next(iter(c)) for e, c in vistos.items() if e and len(c) == 1}
 
 
-def entrada(actor, consultas, por_consulta, hoy, dias=None):
+def entrada(actor, consultas, por_consulta, hoy, dias=None, por_fecha=False):
     """Cuerpo de la corrida según el actor (cada uno nombra distinto sus campos). `dias` (P-21.17, solo el buscador de
     posts): en vez de las últimas 24 h, los posts desde hace `dias` días (`postedLimitDate`, la fecha exacta que admite
     el actor; `postedLimit: month` queda de respaldo por si la ignorara), por relevancia: por fecha, los `maxPosts` de
     cada consulta serían solo los más nuevos (los que la búsqueda diaria ya trajo) y no llegarían a los días de atrás.
-    Lo de más de `dias` se descarta igual después (`a_vacante`, `max_dias`)."""
+    Lo de más de `dias` se descarta igual después (`a_vacante`, `max_dias`).
+    P-21.39 (la semilla): `por_fecha` pide la ventana con `postedLimit` («week» hasta 7 días, «month» si no) y por
+    fecha, SIN `postedLimitDate` (con él y relevancia la corrida se pasaba de tiempo; ver HISTORIAL)."""
     if "lofomachines" in actor:
         from datetime import date, timedelta
         ayer = (date.fromisoformat(hoy) - timedelta(days=1)).isoformat()
@@ -279,7 +281,9 @@ def entrada(actor, consultas, por_consulta, hoy, dias=None):
                 "scrapeReactions": False, "scrapeComments": False}
     cuerpo = {"searchQueries": consultas, "maxPosts": por_consulta, "postedLimit": "24h", "sortBy": "date",
               "profileScraperMode": "short"}
-    if dias:
+    if dias and por_fecha:  # «month» es lo más largo por fecha: la semilla usa 30 días
+        cuerpo["postedLimit"] = "week" if int(dias) <= 7 else "month"
+    elif dias:
         from datetime import date, timedelta
         cuerpo.update(postedLimit="month", sortBy="relevance", postedLimitDate=(date.fromisoformat(hoy) - timedelta(days=int(dias))).isoformat())
     return cuerpo
@@ -867,7 +871,7 @@ def consultas_que_caben(libre, consultas, minimo_por_consulta):
 
 def buscar_posts(cliente, actor, consultas, familias_validas, hoy, maximo=30, token=None, control_gasto=None,
                  max_dias=30, reloj=time.monotonic, empresas_pais=None, completador=None, build=None,
-                 por_consulta=None, minimo_por_consulta=0, al_valer=None, dias=None):
+                 por_consulta=None, minimo_por_consulta=0, al_valer=None, dias=None, por_fecha=False):
     """Contrato v11: posts para perfiles con déficit. Devuelve (fichas formales, posts, estadísticas). Un post que enlaza
     a una ficha formal se entrega como esa ficha; sin ficha, queda como post etiquetado (nunca en el cupo ni en
     `ofertas`). `completador` (P-16.6, `buscador.posts_completar.Completador`) busca gratis la ficha formal de cada
@@ -878,7 +882,8 @@ def buscar_posts(cliente, actor, consultas, familias_validas, hoy, maximo=30, to
     posts por consulta (si no cabe ninguna, no se corre ni se reserva: lo que sobra tras las consultas por región no se
     gasta en migajas). P-20.3: `al_valer(item, cruda, post)` se llama con cada oferta válida (dio una ficha formal o un
     post entregable; `post` es None si fue ficha) para el registro privado de reclutadores.
-    P-21.17: `dias` pide los posts de los últimos `dias` días (la recuperación única) y descarta los más viejos."""
+    P-21.17: `dias` pide los posts de los últimos `dias` días (la recuperación única) y descarta los más viejos.
+    P-21.39: `por_fecha` (la semilla) pide esa ventana sin `postedLimitDate` (ver `entrada`)."""
     from buscador import vacante
     if dias:
         max_dias = min(int(max_dias), int(dias))
@@ -905,14 +910,16 @@ def buscar_posts(cliente, actor, consultas, familias_validas, hoy, maximo=30, to
     cada_una = min(int(por_consulta), maximo) if por_consulta else max(1, maximo // len(consultas))
     # P-20.3: con `por_consulta` fijo el dataset puede traer más que `maximo` (p. ej. si pocos autores salen vacíos):
     # se lee todo lo que Apify pudo cobrar con lo reservado.
-    items, ejecucion = ejecutar(cliente, actor, entrada(actor, consultas, cada_una, hoy, dias), token,
+    items, ejecucion = ejecutar(cliente, actor, entrada(actor, consultas, cada_una, hoy, dias, por_fecha), token,
                                 cargo, max_items=posts_pagables(cargo) if por_consulta else maximo, build=build,
                                 limite_segundos=180, contar=True)
     valer = al_valer or (lambda item, cruda, post=None: None)
     if ejecucion.get("credito_agotado"):
         return [], [], _sin_credito(control_gasto, ejecucion)
     if ejecucion.get("error"):
-        return [], [], {k: ejecucion[k] for k in ("error", "clave_invalida") if k in ejecucion}
+        # P-21.39: también el estado de Apify (FAILED, TIMED-OUT, ABORTED, TIMEOUT): un texto fijo, sin datos.
+        return [], [], {**{k: ejecucion[k] for k in ("error", "clave_invalida", "estado") if k in ejecucion},
+                        **gasto([ejecucion])}
     formales, posts, motivos, vistos, elegibilidad = [], [], {}, set(), {}
     completar = completador  # P-16.6: None = sin completar (pruebas y corridas sin red)
     if completar is not None:

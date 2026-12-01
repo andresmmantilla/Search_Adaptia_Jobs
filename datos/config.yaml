@@ -168,25 +168,26 @@ apify:
     tope_dia_usd: 0.16           # P-21.38: todo el ritmo del plan gratis puede ir a los autores (con Starter, 0,30)
     reserva_busqueda_usd: 0      # P-21.4: los autores van primero (antes 0,16 quedaban para la búsqueda)
     # P-21.38 (Oscar, 1 dic): SEMILLA de reclutadores, UNA VEZ y a mano (Actions > «Semilla de reclutadores»;
-    # `buscador/semilla_reclutadores.py`). Busca posts con frases de reclutador en español × los lugares de los perfiles
-    # activos en español (país donde viven y donde aceptan trabajar, «latam» y «remoto») × los cargos de esos perfiles,
+    # `buscador/semilla_reclutadores.py`). Busca posts con frases de reclutador en español × los cargos de los perfiles
+    # activos en español (primero sin lugar; después × país donde viven y donde aceptan trabajar, «latam» y «remoto»),
     # publicados en los últimos `dias`, y anota en el registro privado a cada autor de una oferta VÁLIDA en español. Su
     # propio tope (`tope_usd`), dentro del tope del mes (lo que gaste se descuenta del ritmo de los días que quedan).
-    # Corre en tandas de `consultas_por_corrida` consultas (entre 8 y 25 posts cada una), hasta `consultas_max`.
-    # Cada frase lleva como mucho 5 términos unidos con OR (el tope que se respeta en todas las consultas de posts).
+    # P-21.39: nunca frase × lugar sin cargo; cada consulta pide `posts_por_consulta` (entre 20 y 40) y cada corrida de
+    # `consultas_por_corrida` reserva `posts_por_corrida` posts (Apify no cobra más). Una corrida fallida se reintenta
+    # una vez con la mitad y la semilla sigue. Cada frase lleva como mucho 5 términos unidos con OR.
     semilla:
       tope_usd: 1.5
       tope_maximo_usd: 2.5         # lo más que se puede pedir en la corrida (un error de tipeo no se come el mes)
       dias: 30
       consultas_max: 80
-      consultas_por_corrida: 10
-      posts_por_consulta: 8        # mínimo; con pocas consultas, cada una lee más (el tope repartido), hasta el máximo
-      posts_por_consulta_max: 25
-      posts_por_corrida: 100       # cada corrida de Apify, como mucho (sus posts se revisan en 4 minutos)
-      terminos_por_cargo: 1
+      consultas_por_corrida: 4     # pocas por corrida: si las primeras traen mucho, no se comen la reserva de las demás
+      posts_por_consulta: 30       # maxPosts de cada consulta (20 a 40); medido el 1 dic: 2 a 4 posts al mes por consulta
+      posts_por_corrida: 30        # lo reservado por corrida (≈ USD 0,074 con 4 consultas): 20 corridas caben en 1,5
+      terminos_por_cargo: 2
       frases:
         - '("estamos buscando" OR buscamos OR vacante OR #empleo OR #vacante)'
         - '("oportunidad laboral" OR reclutadora OR "talent acquisition" OR contratando OR "hiring LATAM")'
+        - '(vacante OR buscamos OR busca OR buscando OR contratando)'
 
 # Cuánto trabaja cada fuente por corrida. Más alto = más vacantes, pero más tiempo y más riesgo de bloqueo (LinkedIn).
 # Las fuentes corren en paralelo; cada una se detiene sola al llegar a minutos_por_fuente.
