@@ -265,48 +265,60 @@ def _reconciliar_una_vez(sesion, funcion, cuerpo):
         return {"errores": ["No se pudo completar la reconciliación de ofertas únicas"]}
 
 
-def leer_entregas(hoy, sesion=None):
-    """Recuperar identidades sin cargar todo el histórico de descripciones; solo snapshots de hoy."""
+def _por_clave(sesion, url, cab, tabla, clave, params, error, tamano=1000):
+    """P-12.4 (E-REN T4): TODAS las filas de `tabla` por páginas ordenadas por `clave` (única), cada una desde la
+    última leída (keyset), como `panel.repositorio.paginar`. Antes se pedía con OFFSET (cada página recorría de nuevo
+    las anteriores: O(n²) con el historial, que crece cada día) y una página con menos de `tamano` filas se tomaba por
+    la última: si Supabase devuelve menos por respuesta (`max-rows`), la lectura se cortaba en silencio. Ahora solo una
+    página vacía marca el final, y una respuesta rara, sin la clave o que no avanza es un error (`error`)."""
+    ultimo = None
+    while True:
+        r = sesion.get(f"{url}/rest/v1/{tabla}", headers=cab, timeout=30,
+                       params={**params, "order": clave, "limit": tamano,
+                               **({clave: f"gt.{ultimo}"} if ultimo is not None else {})})
+        filas = r.json() if r.status_code == 200 else None
+        if not isinstance(filas, list) or len(filas) > tamano:
+            raise RuntimeError(error)
+        if not filas:
+            return
+        if clave not in filas[-1] or filas[-1][clave] == ultimo:
+            raise RuntimeError(error)
+        yield from filas
+        ultimo = filas[-1][clave]
+
+
+def _cabeceras():
     url, clave = credenciales()
     cab = {"apikey": clave}
     if clave and clave.startswith("eyJ"):
         cab["Authorization"] = f"Bearer {clave}"
+    return url, cab
+
+
+def leer_entregas(hoy, sesion=None):
+    """Recuperar identidades sin cargar todo el histórico de descripciones; solo snapshots de hoy. P-12.4: por clave
+    (keyset), sin OFFSET y sin cortar en una página corta."""
+    url, cab = _cabeceras()
     sesion = sesion or requests.Session()
     memoria = {}
-    offset = 0
-    while True:
-        r = sesion.get(f"{url}/rest/v1/entregas_diarias", headers=cab, timeout=30,
-                       params={"select": "vacante_id,delivery_date,enlace:snapshot->>enlace,enlace_directo:snapshot->>enlace_directo,aliases:snapshot->_enlaces,ids_fusionados:snapshot->_ids_fusionados",
-                               "order": "vacante_id", "limit": 1000, "offset": offset})
-        if r.status_code != 200 or not isinstance(r.json(), list):
-            raise RuntimeError("No se pudo recuperar la memoria de entregas desde Supabase.")
-        filas = r.json()
-        memoria.update({f["vacante_id"]: f["delivery_date"] for f in filas})
-        for f in filas:
-            for identificador in f.get("ids_fusionados") or []:
-                memoria[identificador] = f["delivery_date"]
-            for enlace in [f.get("enlace"), f.get("enlace_directo"), *(f.get("aliases") or [])]:
-                if enlace:
-                    memoria[contrato.url_limpia(enlace)] = f["delivery_date"]
-        if len(filas) < 1000:
-            break
-        offset += len(filas)
+    for f in _por_clave(sesion, url, cab, "entregas_diarias", "vacante_id",
+                        {"select": "vacante_id,delivery_date,enlace:snapshot->>enlace,"
+                                   "enlace_directo:snapshot->>enlace_directo,aliases:snapshot->_enlaces,"
+                                   "ids_fusionados:snapshot->_ids_fusionados"},
+                        "No se pudo recuperar la memoria de entregas desde Supabase."):
+        memoria[f["vacante_id"]] = f["delivery_date"]
+        for identificador in f.get("ids_fusionados") or []:
+            memoria[identificador] = f["delivery_date"]
+        for enlace in [f.get("enlace"), f.get("enlace_directo"), *(f.get("aliases") or [])]:
+            if enlace:
+                memoria[contrato.url_limpia(enlace)] = f["delivery_date"]
     v1_hoy = set()
-    offset = 0
-    while True:
-        r = sesion.get(f"{url}/rest/v1/ofertas", headers=cab, timeout=30,
-                       params={"select": "offer_url,delivery_date", "order": "id", "limit": 1000, "offset": offset})
-        if r.status_code != 200 or not isinstance(r.json(), list):
-            raise RuntimeError("No se pudo recuperar la memoria histórica v1 desde Supabase.")
-        filas = r.json()
-        for f in filas:
-            if f.get("offer_url"):
-                memoria[contrato.url_limpia(f["offer_url"])] = f.get("delivery_date") or hoy
-                if f.get("delivery_date") == hoy:
-                    v1_hoy.add(contrato.url_limpia(f["offer_url"]))
-        if len(filas) < 1000:
-            break
-        offset += len(filas)
+    for f in _por_clave(sesion, url, cab, "ofertas", "id", {"select": "id,offer_url,delivery_date"},
+                        "No se pudo recuperar la memoria histórica v1 desde Supabase."):
+        if f.get("offer_url"):
+            memoria[contrato.url_limpia(f["offer_url"])] = f.get("delivery_date") or hoy
+            if f.get("delivery_date") == hoy:
+                v1_hoy.add(contrato.url_limpia(f["offer_url"]))
     lote = leer_lote(hoy, sesion)
     registradas = {contrato.url_limpia(u) for lista in lote["elegidas"].values() for v, _ in lista
                    for u in (v.get("enlace"), v.get("enlace_directo"), *v.get("_enlaces", [])) if u}
@@ -315,19 +327,15 @@ def leer_entregas(hoy, sesion=None):
 
 
 def leer_lote(hoy, sesion=None):
-    """Solo la selección del día, también recuperable por la captura horaria sin archivos Git."""
-    url, clave = credenciales()
-    cab = {"apikey": clave}
-    if clave and clave.startswith("eyJ"):
-        cab["Authorization"] = f"Bearer {clave}"
+    """Solo la selección del día, también recuperable por la captura horaria sin archivos Git. P-12.4: completa por
+    clave (antes `limit: 500` cortaba en silencio un lote de hasta 600, el techo)."""
+    url, cab = _cabeceras()
     sesion = sesion or requests.Session()
-    r = sesion.get(f"{url}/rest/v1/entregas_diarias", headers=cab, timeout=30,
-                   params={"select": "role_id,match_grade,selected_at,snapshot", "delivery_date": "eq." + hoy, "limit": 500})
-    if r.status_code != 200 or not isinstance(r.json(), list):
-        raise RuntimeError("No se pudo recuperar el lote diario desde Supabase.")
     grados = {"exact": "exacto", "similar": "similar", "close": "cercano"}
     lote = {"fecha": hoy, "elegidas": {}}
-    for f in r.json():
+    for f in _por_clave(sesion, url, cab, "entregas_diarias", "vacante_id",
+                        {"select": "vacante_id,role_id,match_grade,selected_at,snapshot", "delivery_date": "eq." + hoy},
+                        "No se pudo recuperar el lote diario desde Supabase.", tamano=500):
         v = dict(f["snapshot"], _capturada_entrega=f["selected_at"])
         lote["elegidas"].setdefault(f["role_id"], []).append((v, grados[f["match_grade"]]))
     return lote
