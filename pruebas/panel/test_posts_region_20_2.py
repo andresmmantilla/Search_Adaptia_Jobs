@@ -46,7 +46,7 @@ def test_las_consultas_por_region_de_la_config_no_llevan_pais_ni_ciudad():
         assert not paises._paises_nombrados(texto) and not paises.paises_en_texto(texto), r["consulta"]
     # Alternan idiomas al principio: si el tope corta la corrida, no se queda sin las de inglés.
     assert [r["idioma"] for r in regiones[:4]] == ["es", "en", "es", "en"]
-    assert cfg["posts_region_posts"] == 70 and cfg["posts_region_por_consulta"] == 20
+    assert cfg["posts_region_posts"] == 0 and cfg["posts_region_por_consulta"] == 20  # Oscar, 1 dic: apagadas
 
 
 # ── Reparto del presupuesto del día ────────────────────────────────────────────────────────────────────────────────
