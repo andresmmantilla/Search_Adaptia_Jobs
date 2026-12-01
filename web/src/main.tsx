@@ -9,6 +9,7 @@ import type {
   Sesion,
   Ejecucion,
   Borrador,
+  Configuracion,
   Revisiones,
   ResumenClientes,
 } from "./types";
@@ -82,6 +83,7 @@ function App() {
     aplicar,
     anadirTermino,
     recibir,
+    dejarEnUso,
     guardarCargo,
     guardarCliente,
   } = useConfiguracion(notify);
@@ -102,13 +104,27 @@ function App() {
   const [detalle, setDetalle] = useState("");
   const [importando, setImportando] = useState(false);
   const [aBorrar, setABorrar] = useState<Cliente | null>(null);
-  function recibirEstado(e: EstadoConfig) {
-    recibir(e);
+  // P-21.41 (R14): importar o eliminar un cliente lo guarda el servidor; aquí se deja en uso al momento.
+  function alGuardarEnServidor(e: EstadoConfig, exito: string) {
     setImportando(false);
     setABorrar(null);
     setSelectedClient(e.borrador.clientes.find((x) => x.activo)?.id || "");
+    dejarEnUso(e, exito);
   }
   const [borradoresHoy, setBorradoresHoy] = useState<Borrador[] | null>(null);
+  // P-21.41 (R14): archivar, reactivar y eliminar se aplican al momento. Como «Añadir al cargo», nunca se mezclan con
+  // cambios sin aplicar (los deja un guardado que falló) ni se lanzan dos a la vez.
+  async function aplicarAccion(config: Configuracion, exito: string) {
+    if (busy) return;
+    if (dirty) {
+      notify(
+        "Tienes cambios sin aplicar: pulsa «Aplicar cambios» arriba (o recarga la página) y vuelve a intentarlo.",
+        true,
+      );
+      return;
+    }
+    await aplicar(config, exito);
+  }
   const previaCargos = useVistaPrevia(
     tab === "Cargos y metas" && sesion?.sesion ? draft : null,
   );
@@ -358,7 +374,7 @@ function App() {
           {tab === "Clientes" && (
             <Clientes
               draft={draft}
-              cambiar={cambiar}
+              aplicar={aplicarAccion}
               estado={estado}
               dirty={dirty}
               sesion={sesion}
@@ -370,7 +386,7 @@ function App() {
               setImportando={setImportando}
               aBorrar={aBorrar}
               setABorrar={setABorrar}
-              recibirEstado={recibirEstado}
+              dejarEnUso={alGuardarEnServidor}
               notify={notify}
               setEditCliente={setEditCliente}
               setSelectedClient={setSelectedClient}
@@ -382,7 +398,7 @@ function App() {
           {tab === "Cargos y metas" && (
             <CargosYMetas
               draft={draft}
-              cambiar={cambiar}
+              aplicar={aplicarAccion}
               metas={metas}
               excede={excede}
               cargos={cargos}
@@ -488,8 +504,7 @@ function App() {
           borrarCargo={borrarCargo}
           setBorrarCargo={setBorrarCargo}
           draft={draft}
-          cambiar={cambiar}
-          notify={notify}
+          aplicar={aplicarAccion}
         />
       )}
       {modal === "archivo" && archive && (
@@ -498,8 +513,7 @@ function App() {
           clientCount={clientCount}
           setModal={setModal}
           draft={draft}
-          cambiar={cambiar}
-          notify={notify}
+          aplicar={aplicarAccion}
         />
       )}
       {modal === "whatsapp" && (

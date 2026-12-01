@@ -147,22 +147,14 @@ test("gestión completa: clientes, términos abiertos, cupos, programación y Wh
   await expect(dialog.getByLabel("Inglés del perfil 1")).toHaveCount(0);
   await dialog.getByLabel("Inglés", { exact: true }).check();
   await expect(dialog.getByLabel("Inglés del perfil 1")).toBeVisible();
-  // Estimación en vivo: en demostración usa avisos ficticios y no sale a internet.
-  await expect(dialog.getByText(/No gasta Apify/)).toBeVisible();
-  await dialog
-    .getByRole("button", { name: "Buscar en internet ahora" })
-    .click();
+  // P-21.41 (R15): sin el bloque inferior (vacantes que cumplieron el perfil y «Buscar en internet ahora»).
+  await expect(dialog.getByText(/No gasta Apify/)).toHaveCount(0);
   await expect(
-    dialog.getByText(/encontradas? ahora en las fuentes cumplen?/),
-  ).toBeVisible();
-  await expect(dialog.getByText(/Es una muestra/)).toBeVisible();
-  // Vista previa: la cifra se actualiza sola mientras se edita, con el catálogo guardado.
-  // La estimación en vivo también dice «cumple(n) este perfil»: buscar la frase propia de la vista previa.
-  // Contrato v35: la cifra principal son los últimos 30 días, con las que siguen sin entregar al lado.
+    dialog.getByRole("button", { name: "Buscar en internet ahora" }),
+  ).toHaveCount(0);
   await expect(
     dialog.getByText(/cumplieron? este perfil en los últimos 30 días/),
-  ).toBeVisible();
-  await expect(dialog.getByText(/aún sin entregar/)).toBeVisible();
+  ).toHaveCount(0);
   await dialog
     .getByRole("button", { name: "Añadir cliente", exact: true })
     .click();
@@ -219,10 +211,26 @@ test("gestión completa: clientes, términos abiertos, cupos, programación y Wh
   await expect(page.locator(".cifras-cargo").first()).toContainText(
     "Meta del día",
   );
-  // Lista grande (17 nov): cada cargo dice para cuántos días alcanza lo guardado.
+  // P-21.41 (R10): la tarjeta solo trae cargo, clientes, editar, archivar, las tres cifras y, si hay una
+  // recomendación real, un triángulo que la muestra al abrirlo (sin «También buscará» ni «Alcanza para»).
   await expect(
-    page.getByText(/Alcanza para|No alcanza para mañana/).first(),
-  ).toBeVisible();
+    page.getByText(/Alcanza para|No alcanza para mañana/),
+  ).toHaveCount(0);
+  await expect(page.locator(".role-card .role-terms")).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: "Añadir cargo", exact: true }),
+  ).toHaveClass(/primary/);
+  const aviso = page
+    .getByRole("button", { name: /^Recomendación para / })
+    .first();
+  await aviso.click();
+  await expect(aviso).toHaveAttribute("aria-expanded", "true");
+  await expect(
+    page.getByRole("region", { name: /^Recomendación para / }),
+  ).toContainText(/faltan|Solo se busca|Ningún cliente/);
+  await page.keyboard.press("Escape");
+  await expect(aviso).toHaveAttribute("aria-expanded", "false");
+  await expect(aviso).toBeFocused();
   // Accesibilidad: al cerrar con Escape el foco vuelve al botón que abrió la ventana; ningún texto bajo 12 px.
   await page.getByRole("button", { name: "Añadir cargo", exact: true }).click();
   await page.keyboard.press("Escape");
@@ -894,17 +902,13 @@ test("contrato v23 y v30: ubicaciones en filas, permiso de trabajo, horario y ci
   const fila = dialog.locator(".ubicacion-fila").first();
   await expect(fila.locator("label").nth(0)).toHaveText(/^Países/);
   await expect(fila.locator("datalist option").first()).toBeAttached();
-  // «Otra…» restricción en texto libre (solo ordena) y la cifra de 30 días que no asusta.
+  // «Otra…» restricción en texto libre (solo ordena).
   await dialog
     .getByLabel("Añadir restricción al perfil 1")
     .selectOption("otra");
   await dialog
     .getByLabel("Otra restricción del perfil 1")
     .fill("agencias de reclutamiento");
-  await expect(
-    dialog.getByText(/cumplieron este perfil en los últimos 30 días/).first(),
-  ).toBeVisible();
-  await expect(dialog.getByText(/al día/).first()).toBeVisible();
   await dialog.getByRole("button", { name: "Aplicar cambios" }).click();
   await expect(
     page.locator(".client-card", { hasText: "Cliente de ejemplo 01" }),
@@ -1388,11 +1392,7 @@ test("importar clientes: vista previa con errores, borrar los actuales y program
   await expect(
     lista.getByRole("button", { name: /^Cliente de ejemplo 02\s*:/ }),
   ).toHaveAccessibleName(/,\s*[1-9]\d* de 10/);
-  // Contrato v49: lo importado queda guardado sin aplicar; un clic en la cabecera lo deja en uso, sin diálogo.
-  await expect(page.locator(".flow-pill")).toHaveText("Cambios sin aplicar");
-  await page
-    .getByRole("button", { name: "Aplicar cambios", exact: true })
-    .click();
+  // P-21.41 (R14): lo importado queda en uso al momento, sin pulsar «Aplicar cambios».
   await expect(page.locator(".flow-pill")).toHaveText(
     /En uso desde la próxima búsqueda/,
   );
@@ -1400,7 +1400,7 @@ test("importar clientes: vista previa con errores, borrar los actuales y program
     page.getByRole("button", { name: "Aplicar cambios", exact: true }),
   ).toHaveCount(0);
 
-  // Eliminar definitivamente un cliente archivado.
+  // Eliminar definitivamente un cliente archivado: un clic en la confirmación, sin escribir BORRAR.
   await page.goto("/#clientes");
   await page.getByRole("button", { name: /^Archivar Persona Tres/ }).click();
   await page
@@ -1408,25 +1408,47 @@ test("importar clientes: vista previa con errores, borrar los actuales y program
     .getByRole("button", { name: /Archivar/ })
     .last()
     .click();
-  await page
-    .getByRole("button", { name: "Aplicar cambios", exact: true })
-    .click();
+  // P-21.41 (R14): archivar también queda en uso al momento.
   await expect(page.locator(".flow-pill")).toHaveText(
     /En uso desde la próxima búsqueda/,
   );
   await page.getByRole("button", { name: /Ver archivados/ }).click();
-  await page.getByRole("button", { name: "Eliminar definitivamente" }).click();
+  await page
+    .getByRole("button", { name: "Eliminar definitivamente Persona Tres" })
+    .click();
   const borrar = page.locator("dialog[open]");
-  await borrar.getByLabel("Escribe BORRAR para confirmar").fill("BORRAR");
+  await expect(borrar.getByRole("textbox")).toHaveCount(0);
   await borrar
     .getByRole("button", { name: "Eliminar definitivamente" })
     .click();
   await expect(
-    page.getByText("«Persona Tres» se eliminó definitivamente."),
+    page.getByText("«Persona Tres» se eliminó definitivamente.", {
+      exact: false,
+    }),
   ).toBeVisible();
   await expect(
     page.getByRole("button", { name: /Ver archivados/ }),
   ).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: "Aplicar cambios", exact: true }),
+  ).toHaveCount(0);
+
+  // P-21.41 (R13): eliminar definitivamente un cliente activo, directo desde su tarjeta.
+  await page
+    .getByRole("button", { name: "Eliminar definitivamente Persona Uno" })
+    .click();
+  await page
+    .locator("dialog[open]")
+    .getByRole("button", { name: "Eliminar definitivamente" })
+    .click();
+  await expect(page.getByRole("heading", { name: "Persona Uno" })).toHaveCount(
+    0,
+  );
+  await expect(page.locator(".flow-pill")).toHaveText(
+    /En uso desde la próxima búsqueda/,
+  );
+  const tras = await (await page.request.get("/api/config")).json();
+  expect(tras.publicada.revision).toBe(tras.revision);
 });
 
 test("contrato v27: aplicar hoy, etiquetas de lo que no cumple y distintivo de Comunidad", async ({
@@ -1548,10 +1570,12 @@ test("lista grande 16 nov: detalle en dos paneles, editar perfil y archivar carg
   });
   if (await aplicarCabecera.count()) await aplicarCabecera.click(); // lo que dejaron pendiente otras pruebas
   await expect(aplicarCabecera).toHaveCount(0);
-  // P-21.37: ya no hay cupo diario que editar; el cambio en línea es archivar un cargo y reactivarlo.
+  // P-21.41 (R14): archivar y reactivar un cargo quedan en uso al momento (no piden «Aplicar cambios»).
   const archivado = await archivarUnCargo(page);
-  await expect(aplicarCabecera).toBeVisible();
-  await expect(page.locator(".flow-pill")).toHaveText("Cambios sin aplicar");
+  await expect(aplicarCabecera).toHaveCount(0);
+  await expect(page.locator(".flow-pill")).toHaveText(
+    "En uso desde la próxima búsqueda",
+  );
   await page
     .getByRole("button", { name: "Reactivar " + archivado, exact: true })
     .click();
@@ -1899,7 +1923,7 @@ test("18 nov: Metas del día en una línea y «Ver historial» al pie de su tarj
   ).toBeLessThan(6);
 });
 
-// P-21.37: un cambio en línea que se puede deshacer (antes se usaba el cupo diario, que ya no existe).
+// P-21.37: un cambio en línea que se puede deshacer. P-21.41 (R14): se aplica al momento.
 async function archivarUnCargo(page: Page) {
   const archivar = page
     .locator(".role-card")
@@ -1958,11 +1982,14 @@ test("contrato v49: «Aplicar cambios» del formulario de cliente deja la config
   ).toHaveCount(0);
   const cfg = await (await request.get("/api/config")).json();
   expect(cfg.publicada.revision).toBe(cfg.revision);
-  // Un cambio en línea (P-21.37: archivar un cargo; antes, el cupo diario) deja el botón de la cabecera pendiente
-  // hasta aplicarlo.
+  // P-21.41 (R14): archivar un cargo ya no deja el botón de la cabecera pendiente: queda en uso al momento.
   await ir(page, "Cargos y metas");
   const archivado = await archivarUnCargo(page);
-  await expect(page.locator(".flow-pill")).toHaveText("Cambios sin aplicar");
+  await expect(page.locator(".flow-pill")).toHaveText(
+    "En uso desde la próxima búsqueda",
+  );
+  const archivadoCfg = await (await request.get("/api/config")).json();
+  expect(archivadoCfg.publicada.revision).toBe(archivadoCfg.revision);
   await page
     .getByRole("button", { name: "Reactivar " + archivado, exact: true })
     .click();

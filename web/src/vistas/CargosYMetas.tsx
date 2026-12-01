@@ -1,4 +1,6 @@
 // «Cargos y metas»: lo pedido hoy (suma de metas), una tarjeta por cargo con sus cifras y los archivados.
+import type React from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import {
   Archive,
   BriefcaseBusiness,
@@ -7,8 +9,8 @@ import {
   Plus,
   RotateCcw,
   ShieldCheck,
-  Target,
   Trash2,
+  TriangleAlert,
   Users,
 } from "lucide-react";
 import type {
@@ -17,14 +19,14 @@ import type {
   Ejecucion,
   EstimacionCargo,
 } from "../types";
-import { Ayuda, colores, hoyBogota } from "../comunes";
+import { Ayuda, claveNombre, colores, hoyBogota } from "../comunes";
 import type { Metas } from "../perfiles";
-import type { EstadoPrevia, useVistaPrevia } from "../vistaPrevia";
-import { type Archivo } from "./DialogosArchivo";
+import type { useVistaPrevia } from "../vistaPrevia";
+import { type Aplicar, type Archivo } from "./DialogosArchivo";
 
 export function CargosYMetas({
   draft,
-  cambiar,
+  aplicar,
   metas,
   excede,
   cargos,
@@ -37,7 +39,8 @@ export function CargosYMetas({
   setModal,
 }: {
   draft: Configuracion;
-  cambiar: (v: Configuracion) => void;
+  // P-21.41 (R14): reactivar un cargo se aplica al momento (guarda y deja en uso).
+  aplicar: Aplicar;
   metas: Metas;
   excede: boolean;
   cargos: Metas["cargos"];
@@ -65,8 +68,9 @@ export function CargosYMetas({
           recibe su meta al día, no más; lo que sobra queda para mañana. El
           grupo «Comunidad» recibe después de los clientes, hasta su meta.
         </Ayuda>
+        {/* P-21.41 (R9): «Añadir cargo» es la acción principal de esta sección. */}
         <button
-          className="button secondary small"
+          className="button primary small"
           onClick={() => {
             setEditCargo(null);
             setModal("cargo");
@@ -80,122 +84,86 @@ export function CargosYMetas({
         <div className="role-list">
           {[...cargos]
             .sort((a, b) => b.cupo - a.cupo)
-            .map((c, i) => (
-              <section
-                className="role-card card"
-                key={c.id}
-                draggable
-                onDragStart={(e) => {
-                  e.dataTransfer.setData("text/plain", c.id);
-                  e.dataTransfer.effectAllowed = "move";
-                }}
-              >
-                <div className="role-top">
-                  <div
-                    className="role-symbol"
-                    style={{
-                      color: colores[i % 5],
-                      background: `color-mix(in srgb, ${colores[i % 5]} 10%, transparent)`,
-                    }}
-                  >
-                    {c.nombre.toLowerCase().includes("front") ? (
-                      <Code2 size={23} />
-                    ) : (
-                      <BriefcaseBusiness size={23} />
-                    )}
-                  </div>
-                  <div className="role-info">
-                    <h3>{c.nombre}</h3>
-                    <span>
-                      <Users size={13} />
-                      {clientCount(c.id)}{" "}
-                      {clientCount(c.id) === 1
-                        ? "cliente compatible"
-                        : "clientes con este cargo"}
-                    </span>
-                  </div>
-                  <button
-                    className="icon"
-                    aria-label={"Editar " + c.nombre}
-                    onClick={() => {
-                      setEditCargo(c);
-                      setModal("cargo");
-                    }}
-                  >
-                    <Pencil size={16} />
-                  </button>
-                  <button
-                    className="icon"
-                    aria-label={"Archivar " + c.nombre}
-                    onClick={() => {
-                      setArchive({
-                        tipo: "cargo",
-                        id: c.id,
-                        nombre: c.nombre,
-                      });
-                      setModal("archivo");
-                    }}
-                  >
-                    <Archive size={16} />
-                  </button>
-                </div>
-                <PreviewCargo
-                  info={previaCargos.datos?.cargos?.[c.id]}
-                  estado={previaCargos.estado}
-                />
-                <div className="role-terms">
-                  <span>También buscará</span>
-                  {c.terminos_similares.slice(0, 1).map((t) => (
-                    <span className="term readonly" key={t}>
-                      {t}
-                    </span>
-                  ))}
-                  {c.terminos_similares.length > 1 && (
-                    <span
-                      className="terminos-mas"
-                      title={c.terminos_similares.slice(1).join(", ")}
-                    >
-                      +{c.terminos_similares.length - 1}{" "}
-                      {c.terminos_similares.length === 2
-                        ? "nombre más"
-                        : "nombres más"}
-                    </span>
-                  )}
-                  {!c.terminos_similares.length && (
-                    <span className="solo-nombre">
-                      Solo busca «{c.nombre}». En «Editar», pulsa «Buscar
-                      denominaciones afines» para sumar nombres en inglés y
-                      parecidos.
-                    </span>
-                  )}
-                </div>
-                <CifrasCargo
-                  meta={c.cupo}
-                  llegaron={llegaronHoy(runs?.[0], c.nombre)}
-                  disponibles={previaCargos.datos?.cargos?.[c.id]?.disponibles}
-                />
-                {clientCount(c.id) === 0 && (
-                  <p className="role-warning">
-                    Sin perfiles: este cargo no busca hasta que un cliente lo
-                    tenga.{" "}
-                    <button
-                      type="button"
-                      className="text-button"
-                      onClick={() => {
-                        setArchive({
-                          tipo: "cargo",
-                          id: c.id,
-                          nombre: c.nombre,
-                        });
-                        setModal("archivo");
+            .map((c, i) => {
+              const archivar = () => {
+                setArchive({ tipo: "cargo", id: c.id, nombre: c.nombre });
+                setModal("archivo");
+              };
+              const editar = () => {
+                setEditCargo(c);
+                setModal("cargo");
+              };
+              return (
+                <section
+                  className="role-card card"
+                  key={c.id}
+                  draggable
+                  onDragStart={(e) => {
+                    e.dataTransfer.setData("text/plain", c.id);
+                    e.dataTransfer.effectAllowed = "move";
+                    imagenDeArrastre(e);
+                  }}
+                >
+                  <div className="role-top">
+                    <div
+                      className="role-symbol"
+                      style={{
+                        color: colores[i % 5],
+                        background: `color-mix(in srgb, ${colores[i % 5]} 10%, transparent)`,
                       }}
                     >
-                      Archivarlo
+                      {c.nombre.toLowerCase().includes("front") ? (
+                        <Code2 size={23} />
+                      ) : (
+                        <BriefcaseBusiness size={23} />
+                      )}
+                    </div>
+                    <div className="role-info">
+                      <h3>{c.nombre}</h3>
+                      <span>
+                        <Users size={13} />
+                        {clientCount(c.id)}{" "}
+                        {clientCount(c.id) === 1
+                          ? "cliente compatible"
+                          : "clientes con este cargo"}
+                      </span>
+                    </div>
+                    <RecomendacionCargo
+                      cargo={c}
+                      clientes={clientCount(c.id)}
+                      info={
+                        previaCargos.estado === "incompleto"
+                          ? undefined
+                          : previaCargos.datos?.cargos?.[c.id]
+                      }
+                      onEditar={editar}
+                      onArchivar={archivar}
+                    />
+                    <button
+                      className="icon"
+                      aria-label={"Editar " + c.nombre}
+                      onClick={editar}
+                    >
+                      <Pencil size={16} />
                     </button>
-                  </p>
-                )}
-              </section>
-            ))}
+                    <button
+                      className="icon"
+                      aria-label={"Archivar " + c.nombre}
+                      onClick={archivar}
+                    >
+                      <Archive size={16} />
+                    </button>
+                  </div>
+                  <CifrasCargo
+                    meta={c.cupo}
+                    llegaron={llegaronHoy(runs?.[0], c.nombre)}
+                    disponibles={
+                      previaCargos.datos?.cargos?.[c.id]?.disponibles
+                    }
+                  />
+                </section>
+              );
+            })}
         </div>
         <aside
           className="cargos-archivados card"
@@ -231,12 +199,15 @@ export function CargosYMetas({
                     className="button secondary"
                     aria-label={"Reactivar " + c.nombre}
                     onClick={() =>
-                      cambiar({
-                        ...draft,
-                        cargos: draft.cargos.map((x) =>
-                          x.id === c.id ? { ...x, activo: true } : x,
-                        ),
-                      })
+                      aplicar(
+                        {
+                          ...draft,
+                          cargos: draft.cargos.map((x) =>
+                            x.id === c.id ? { ...x, activo: true } : x,
+                          ),
+                        },
+                        `«${c.nombre}» reactivado. Cambios aplicados: la próxima búsqueda lo usa.`,
+                      )
                     }
                   >
                     <RotateCcw size={14} />
@@ -271,61 +242,162 @@ export function CargosYMetas({
   );
 }
 
-const textoEstadoCargo: Record<EstimacionCargo["estado"], string> = {
-  alcanza: "alcanza para el cupo",
-  justo: "puede quedar corto",
-  insuficiente: "probable faltante",
-  sin_cupo: "sin cupo asignado",
+// P-21.41 (R11): al arrastrar, la imagen es una copia de la tarjeta de su mismo tamaño (con una sombra corta). Sin
+// esto, Chrome en Windows pintaba una sombra que cubría casi toda la pantalla.
+function imagenDeArrastre(e: React.DragEvent<HTMLElement>) {
+  const tarjeta = e.currentTarget;
+  const caja = tarjeta.getBoundingClientRect();
+  const copia = tarjeta.cloneNode(true) as HTMLElement;
+  copia.classList.add("role-card-arrastre");
+  copia.style.width = caja.width + "px";
+  copia.style.height = caja.height + "px";
+  document.body.appendChild(copia);
+  e.dataTransfer.setDragImage(
+    copia,
+    e.clientX - caja.left,
+    e.clientY - caja.top,
+  );
+  setTimeout(() => copia.remove(), 0);
+}
+
+// P-21.41 (R10): el cargo solo se busca con su propio nombre. Antes se miraban solo los «similares», así que un cargo
+// con nombres exactos o cercanos (Growth Marketing) recibía igual el consejo de sumar nombres que ya tenía.
+function soloSuNombre(c: Cargo) {
+  const propio = claveNombre(c.nombre);
+  return ![
+    ...c.terminos_exactos,
+    ...c.terminos_similares,
+    ...(c.terminos_cercanos || []),
+  ].some((t) => claveNombre(t) && claveNombre(t) !== propio);
+}
+
+type Recomendacion = {
+  clave: string;
+  texto: string;
+  accion?: "editar" | "archivar";
 };
 
-function PreviewCargo({
+// P-21.41 (R10): las recomendaciones reales del cargo, de la más urgente a la menos. Vacío = la tarjeta no muestra
+// el ícono.
+function recomendaciones(
+  c: Cargo,
+  clientes: number,
+  info?: EstimacionCargo,
+): Recomendacion[] {
+  if (!clientes)
+    return [
+      {
+        clave: "sin-perfiles",
+        texto:
+          "Ningún cliente tiene este cargo, así que no se busca. Si ya no lo necesitas, archívalo.",
+        accion: "archivar",
+      },
+    ];
+  const lista: Recomendacion[] = [];
+  const solo = soloSuNombre(c);
+  if (solo)
+    lista.push({
+      clave: "solo-nombre",
+      texto: `Solo se busca «${c.nombre}». Para recibir más vacantes, en «Editar» pulsa «Buscar denominaciones afines»: suma nombres en inglés y parecidos que este cargo aún no tiene.`,
+      accion: "editar",
+    });
+  if (info && info.cupo > 0 && info.disponibles < info.cupo)
+    lista.push({
+      clave: "faltan",
+      texto:
+        `Para mañana faltan ${info.cupo - info.disponibles} de su meta de ${info.cupo}.` +
+        (solo
+          ? ""
+          : " En «Editar», «Buscar denominaciones afines» muestra solo los nombres que este cargo aún no tiene: súmalos si sirven a sus clientes.") +
+        (info.solapes?.length
+          ? ` Comparte vacantes con ${info.solapes.map((s) => "«" + s.cargo + "»").join(", ")}: mejor un solo cargo con varios perfiles.`
+          : ""),
+      accion: solo ? undefined : "editar",
+    });
+  return lista;
+}
+
+// P-21.41 (R10): el triángulo de aviso de la tarjeta. Se abre con un clic (o Enter) y se cierra con Escape, con otro
+// clic o al tocar fuera; flota sobre la tarjeta, así que no cambia su tamaño.
+function RecomendacionCargo({
+  cargo,
+  clientes,
   info,
-  estado,
+  onEditar,
+  onArchivar,
 }: {
+  cargo: Cargo;
+  clientes: number;
   info?: EstimacionCargo;
-  estado: EstadoPrevia;
+  onEditar: () => void;
+  onArchivar: () => void;
 }) {
-  if (!info || estado === "incompleto") return null;
+  const [abierta, setAbierta] = useState(false);
+  const id = useId();
+  const caja = useRef<HTMLSpanElement>(null);
+  const boton = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!abierta) return;
+    const fuera = (e: PointerEvent) => {
+      if (!caja.current?.contains(e.target as Node)) setAbierta(false);
+    };
+    // Escape cierra el globo y devuelve el foco al triángulo (sin cerrar otra ventana abierta).
+    const tecla = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      e.stopPropagation();
+      setAbierta(false);
+      boton.current?.focus();
+    };
+    document.addEventListener("pointerdown", fuera);
+    document.addEventListener("keydown", tecla);
+    return () => {
+      document.removeEventListener("pointerdown", fuera);
+      document.removeEventListener("keydown", tecla);
+    };
+  }, [abierta]);
+  const lista = recomendaciones(cargo, clientes, info);
+  if (!lista.length) return null;
   return (
-    <div
-      className={
-        "preview-chip " + info.estado + (estado === "cargando" ? " stale" : "")
-      }
-    >
-      <Target size={12} />
-      {/* Lista grande (17 nov): cuántos días alcanza lo guardado, en vez de «≈ 136 guardadas sin entregar». */}
-      {!info.cupo ? (
-        textoEstadoCargo[info.estado]
-      ) : info.disponibles >= info.cupo ? (
-        <>
-          Alcanza para{" "}
-          <b>
-            ~{Math.floor(info.disponibles / info.cupo)}{" "}
-            {Math.floor(info.disponibles / info.cupo) === 1 ? "día" : "días"}
-          </b>
-        </>
-      ) : (
-        <>
-          No alcanza para mañana: faltan <b>{info.cupo - info.disponibles}</b>
-        </>
-      )}
-      {!!info.solapes?.length && (
-        <span className="overlap">
-          {" "}
-          · comparte{" "}
-          {info.solapes
-            .map((s) => s.vacantes + " con «" + s.cargo + "»")
-            .join(", ")}
+    <span className="recomendacion-cargo" ref={caja}>
+      <button
+        ref={boton}
+        type="button"
+        className="icon aviso-cargo"
+        aria-label={"Recomendación para " + cargo.nombre}
+        aria-expanded={abierta}
+        aria-controls={id}
+        onClick={() => setAbierta(!abierta)}
+      >
+        <TriangleAlert size={18} aria-hidden="true" />
+      </button>
+      {abierta && (
+        <span
+          className="recomendacion-texto"
+          id={id}
+          role="region"
+          aria-label={"Recomendación para " + cargo.nombre}
+        >
+          {lista.map((r) => (
+            <span className="recomendacion-item" key={r.clave}>
+              {r.texto}
+              {r.accion && (
+                <button
+                  type="button"
+                  className="text-button"
+                  onClick={() => {
+                    setAbierta(false);
+                    if (r.accion === "editar") onEditar();
+                    else onArchivar();
+                  }}
+                >
+                  {r.accion === "editar" ? "Editar el cargo" : "Archivarlo"}
+                </button>
+              )}
+            </span>
+          ))}
         </span>
       )}
-      <Ayuda etiqueta="vacantes del cargo">
-        Hay {info.disponibles} vacantes ya guardadas, aún no entregadas, que
-        cumplen algún perfil de este cargo, y su meta es de {info.cupo} al día.
-        Cada noche la búsqueda trae más.
-        {!!info.solapes?.length &&
-          " Las que sirven a dos cargos se reparten por turnos según lo que le falta a cada uno. Mejor un solo cargo con varios perfiles."}
-      </Ayuda>
-    </div>
+    </span>
   );
 }
 

@@ -88,22 +88,25 @@ export function useConfiguracion(notify: Notificar) {
   // (POST /config/publicar, rige desde hoy: la próxima búsqueda ya lo usa; lo entregado no cambia). Si guardar
   // falla, nada cambia y se dice por qué. Si guarda pero no se puede dejar en uso (p. ej. un cargo sin perfil
   // activo), los cambios quedan guardados, el motivo queda a la vista y el botón de la cabecera sigue pendiente.
+  // P-21.41 (R14): `base` es el estado desde el que se aplica (por defecto, el de esta pantalla); eliminar un cliente
+  // lo guarda el servidor y aquí solo queda dejarlo en uso con el estado que devolvió.
   async function aplicar(
     config: Configuracion = draft,
     exito = "Cambios aplicados: la próxima búsqueda los usa.",
+    base: EstadoConfig | null = estado,
   ): Promise<{ guardado: boolean; aplicado: boolean; motivo: string }> {
-    if (!estado)
+    if (!base)
       return { guardado: false, aplicado: false, motivo: "Recarga la página." };
     setBusy(true);
-    let actual = estado;
+    let actual = base;
     // 8.1: países nuevos sin fuente local (solo para el operador; no bloquea el guardado).
     let riesgo = "";
     try {
       // P-21.37: un borrador guardado antes de quitar el cupo manual trae su techo viejo (p. ej. 120), que las
       // funciones SQL ya registradas todavía comparan: se vuelve a guardar para que el servidor lo deje en 600.
       if (
-        !mismoContenido(config, estado.borrador) ||
-        (estado.borrador.techo_diario ?? LIMITE_TECNICO) !== LIMITE_TECNICO
+        !mismoContenido(config, base.borrador) ||
+        (base.borrador.techo_diario ?? LIMITE_TECNICO) !== LIMITE_TECNICO
       ) {
         const r = await api<
           Partial<EstadoConfig> & {
@@ -114,13 +117,13 @@ export function useConfiguracion(notify: Notificar) {
         >("/config", {
           method: "PUT",
           body: JSON.stringify({
-            revision: estado.revision,
+            revision: base.revision,
             configuracion: config,
           }),
         });
         const { avisos_cobertura, ...guardado } = r;
         riesgo = avisosCobertura(avisos_cobertura);
-        actual = { ...estado, ...guardado };
+        actual = { ...base, ...guardado };
         setEstado(actual);
       }
       // También cuando lo pedido ya era lo guardado (p. ej. reactivar lo que se había archivado sin aplicar).
@@ -215,6 +218,12 @@ export function useConfiguracion(notify: Notificar) {
     setDraft(e.borrador);
     setDirty(false);
   }
+  // P-21.41 (R14): lo que el servidor ya guardó (eliminar un cliente, importar) queda en uso al momento, con la misma
+  // protección de revisión: si otra persona cambió algo entretanto, el servidor lo rechaza y se pide recargar.
+  async function dejarEnUso(e: EstadoConfig, exito: string) {
+    recibir(e);
+    return aplicar(e.borrador, exito, e);
+  }
   // P-21.35 (#166): «Aplicar cambios» de los formularios de cargo y de cliente (contrato v49: guarda y deja en uso de verdad).
   async function guardarCargo(c: Cargo) {
     const nuevo = !draft.cargos.some((x) => x.id === c.id);
@@ -255,6 +264,7 @@ export function useConfiguracion(notify: Notificar) {
   return {
     anadirTermino,
     recibir,
+    dejarEnUso,
     guardarCargo,
     guardarCliente,
     estado,

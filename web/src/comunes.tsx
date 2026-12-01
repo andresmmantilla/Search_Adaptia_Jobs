@@ -183,6 +183,15 @@ export const sinTildes = (t: string) =>
     .replace(/[\u0300-\u036f]/g, "")
     .toLowerCase()
     .trim();
+// P-21.41 (R10): un nombre de cargo comparado sin mayúsculas, tildes, guiones ni espacios de más
+// («Growth-Marketing» = «growth marketing»).
+export const claveNombre = (t: string) =>
+  sinTildes(t)
+    .toLowerCase()
+    .replace(/[-_/]+/g, " ")
+    .split(/\s+/)
+    .filter(Boolean)
+    .join(" ");
 export function SelectorPaises({
   etiqueta,
   valores,
