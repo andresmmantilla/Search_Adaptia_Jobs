@@ -33,6 +33,23 @@ Lo único fuera de esta regla es el **uso normal del panel**: «Por confirmar»,
 menos una vez cada 30 días. Eso es trabajo del día a día, no mantenimiento. Además están las fechas del
 [calendario](#calendario), que se deciden con calma.
 
+<a id="pedir-ayuda-a-claude"></a>
+## Leer esta guía con Claude
+
+No hace falta memorizar esta guía. Lo recomendable es:
+
+1. **Una vez, el día de la entrega (≈ 20 min):** abrir Claude (claude.ai o la app) y pegarle esta guía completa
+   (o adjuntar el archivo) con este mensaje: *«Soy quien recibe los avisos de este sistema y no soy programador.
+   Explícame en sencillo qué avisos pueden llegar, cuáles son urgentes y qué haría en cada caso. Luego hazme 5
+   preguntas para comprobar que lo entendí.»*
+2. **Cada vez que llegue un correo de «Atención: Adaptia»:** abrir el aviso, copiar su texto y la sección de esta guía
+   a la que enlaza («Qué hacer: …»), pegarlos en Claude y pedirle: *«Llegó este aviso. Guíame paso a paso, uno a la
+   vez, y espérame entre pasos.»*
+
+Reglas: **nunca** pegues en Claude claves, contraseñas ni tokens (la guía nunca los necesita); si Claude propone algo
+que esta guía no dice (borrar algo, cambiar código), no lo hagas: sigue la guía o [llama a un
+desarrollador](#llamar-desarrollador).
+
 <a id="como-leer"></a>
 ## Cómo leer un aviso
 

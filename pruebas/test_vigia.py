@@ -458,8 +458,9 @@ def test_el_cuerpo_del_issue_enlaza_la_guia_arriba_y_cada_seccion():
     url = "https://github.com/dueno/repo/blob/main/docs/SI_ALGO_FALLA.md"
     parrafos = vigia.cuerpo(texto, "@persona", "dueno/repo").split("\n\n")
     assert parrafos[0] == f"Qué hacer con cada aviso, en español sencillo: [docs/SI_ALGO_FALLA.md]({url})."
+    assert parrafos[1] == vigia.AYUDA_CLAUDE and "Claude" in parrafos[1]
     assert parrafos[-1] == "Para @persona."
-    for p in parrafos[2:-1]:
+    for p in parrafos[3:-1]:
         assert f"]({url}#" in p
         sin_enlace = re.sub(r"\[(docs/SI_ALGO_FALLA\.md#[a-z0-9-]+)\]\([^)]*\)", r"\1", p)
         assert any(patron.fullmatch(sin_enlace) for patron in vigia.PATRONES)
