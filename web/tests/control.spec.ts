@@ -1988,14 +1988,20 @@ test("contrato v49: «Aplicar cambios» del formulario de cliente deja la config
   await expect(page.locator(".flow-pill")).toHaveText(
     "En uso desde la próxima búsqueda",
   );
-  const archivadoCfg = await (await request.get("/api/config")).json();
-  expect(archivadoCfg.publicada.revision).toBe(archivadoCfg.revision);
+  // P-21.40: el archivado se guarda y se aplica en dos pasos; la píldora ya decía «En uso» antes de empezar, así que
+  // se espera a que lo publicado alcance al borrador (en CI la lectura llegaba entre los dos pasos).
+  const enUso = async () => {
+    const c = await (await request.get("/api/config")).json();
+    return c.publicada.revision === c.revision;
+  };
+  await expect.poll(enUso).toBe(true);
   await page
     .getByRole("button", { name: "Reactivar " + archivado, exact: true })
     .click();
   await expect(page.locator(".flow-pill")).toHaveText(
     "En uso desde la próxima búsqueda",
   );
+  await expect.poll(enUso).toBe(true);
   expect(await page.evaluate(revisarContraste)).toEqual([]);
 });
 
