@@ -5988,3 +5988,22 @@ select,
   align-items: center;
   gap: 4px;
 }
+
+/* P-21.34 (UX A3): aviso con «Deshacer» tras decidir en «Por confirmar». */
+.aviso-deshacer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin: 8px 0;
+  padding: 8px 12px;
+  border: 1px solid var(--line, #d0d5dd);
+  border-radius: 8px;
+  background: var(--surface, #fff);
+}
+
+.aviso-deshacer:empty {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}

@@ -81,8 +81,9 @@ def identidades(conn):
 # 023 solo añade la tabla privada `apify_bloqueos` y las funciones de reserva con ritmo diario (8.2); reemplaza
 # `apify_estado` con un campo más. No toca datos. 024 solo añade un índice a `panel_asignaciones` (P-12.1).
 # 025 solo crea la tabla privada `reclutadores` (registro de autores de ofertas válidas, P-20.3); sin tocar otras.
+# 026 solo añade la columna opcional `resumen` a `panel_asignaciones` y dos funciones del panel (P-21.34); no toca datos.
 ENSAYABLES = {"006", "007", "008", "009", "010", "011", "012", "013", "014", "015", "016", "017", "018", "019", "020",
-              "021", "022", "023", "024", "025"}
+              "021", "022", "023", "024", "025", "026"}
 
 
 def ensayar(conn):

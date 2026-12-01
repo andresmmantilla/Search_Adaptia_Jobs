@@ -371,6 +371,28 @@ class RepositorioSupabase:
                 self._con_resumen_en = time.monotonic()
         return self._con_resumen
 
+    def con_resumen_asignaciones(self):
+        """P-21.34: si la base ya tiene SQL 026 (columna `resumen` de las asignaciones y el campo calculado
+        `huella_descripcion`). Una respuesta positiva vale para siempre; una negativa se vuelve a preguntar a los 5 min
+        (por ejemplo, después de «Preparar Supabase» o del traspaso)."""
+        if getattr(self, "_con_resumen_asig", None) is None or (
+                self._con_resumen_asig is False and time.monotonic() - getattr(self, "_con_resumen_asig_en", 0) > 300):
+            try:
+                self.pedir("GET", "panel_asignaciones",
+                           params={"select": "id,resumen,catalogo_vacantes(huella_descripcion)", "limit": 1})
+                self._con_resumen_asig = True
+            except ErrorRepositorio:
+                self._con_resumen_asig = False
+                self._con_resumen_asig_en = time.monotonic()
+        return self._con_resumen_asig
+
+    def guardar_resumenes_asignacion(self, filas):
+        """P-21.34: guarda {id, resumen} de varias asignaciones (SQL 026, una llamada por tanda de 200)."""
+        total = 0
+        for inicio in range(0, len(filas), 200):
+            total += self.pedir("POST", "rpc/panel_guardar_resumenes", json={"p_filas": filas[inicio:inicio + 200]}) or 0
+        return total
+
     def resumir_revisiones(self, resumenes):
         """Contrato v34: guarda el resumen de varias filas de la bandeja (una petición por fila; solo las que faltan)."""
         for vid, resumen in resumenes.items():
@@ -617,10 +639,13 @@ class RepositorioSupabase:
         if not cliente_id:
             cliente_id = next((c["id"] for c in cfg["clientes"] if c["activo"]), "")
         filas = []
+        # P-21.34: con SQL 026, sin la descripción completa (la mitad del peso): cada asignación trae su resumen y la
+        # huella de la descripción; `servicio.resultados` pide aparte solo los textos que le faltan.
+        catalogo = "catalogo_vacantes(id,datos,status,reason,huella_descripcion)" if self.con_resumen_asignaciones()             else "catalogo_vacantes(id,datos,description_full,status,reason)"
         if cliente_id:
             for inicio in range(0, 30000, 500):
                 lote = self.pedir("GET", "panel_asignaciones", params={"ejecucion_id": "eq." + e["id"],
-                    "cliente_id": "eq." + cliente_id, "select": "*,catalogo_vacantes(id,datos,description_full,status,reason)",
+                    "cliente_id": "eq." + cliente_id, "select": "*," + catalogo,
                     "order": "creada_en,id", "offset": inicio, "limit": 500})
                 filas.extend(lote)
                 if len(lote) < 500:

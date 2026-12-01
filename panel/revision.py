@@ -12,6 +12,8 @@ P-15.1: la bandeja se vacía sola (`aceptar_solas`, `comprobar_pendientes`, `rec
 """
 from collections import Counter, defaultdict
 import re
+import threading
+import time
 from datetime import datetime, timedelta, timezone
 
 from buscador import entrega, normalizar, paises, vacante
@@ -789,13 +791,15 @@ def _guardar_resumenes(repo, resumenes):
 
 
 def decidir(repo, vacante_id, decision, codigos=(), aplicar_a_iguales=False, fecha=None, por="operador", comprobar=None,
-            regenerar=True, perfiles=None, autor=None):
+            regenerar=True, perfiles=None, autor=None, diferir=None):
     """Aplica una decisión de la bandeja. Devuelve qué pasó (asignaciones creadas, iguales resueltas, regla y las filas
     decididas). Con `regenerar=False` (el servidor del panel, 18 nov) no rehace los borradores aquí: los rehace en
     segundo plano para que la decisión responda al momento. P-21.30: con `perfiles` (ids), «Sirve» asigna solo a esos
     (la revisión con Claude dice para quién sirve); vacío = a nadie (solo la base). `None` = a todos, como siempre.
     `autor` (P-21.30): quién queda anotado en la asignación y en el país confirmado («Claude (Andrés)»); la decisión
-    sigue siendo del operador (mismas etiquetas, aprendizaje y efecto en la búsqueda que un clic)."""
+    sigue siendo del operador (mismas etiquetas, aprendizaje y efecto en la búsqueda que un clic).
+    `diferir` (P-21.34, 12.13): una lista. Si se da, «Sirve» no comprueba el enlace antes de responder: deja en ella
+    la comprobación pendiente (`comprobar_asignada` la hace después, en segundo plano)."""
     from panel.repositorio import ErrorRepositorio, hoy
     fecha = fecha or hoy()
     if decision not in DECISIONES:
@@ -813,7 +817,7 @@ def decidir(repo, vacante_id, decision, codigos=(), aplicar_a_iguales=False, fec
         validos = set(paises.mundo()["codigos"]) | set(paises.datos()["reconocidos"]) | {"MUNDO"}
         if (not codigos and not funciones) or set(codigos) - validos:
             raise ErrorRepositorio("Elige al menos un país o una región de la lista.", 422)
-        asignadas = _asignar(repo, rev, codigos, fecha, autor or por, comprobar, perfiles)
+        asignadas = _asignar(repo, rev, codigos, fecha, autor or por, comprobar, perfiles, diferir)
         cambios = {"estado": "confirmada", "paises": codigos}
     elif decision == "saltar":
         cambios = {"estado": "saltada"}
@@ -843,7 +847,8 @@ def decidir(repo, vacante_id, decision, codigos=(), aplicar_a_iguales=False, fec
         # Lista ligera: cada una se vuelve a leer completa al decidirla; los borradores se rehacen una vez al final.
         for otra in repo.revisiones(estado="pendiente", ligera=True):
             if otra["vacante_id"] != vacante_id and otra.get("ubicacion") == rev["ubicacion"]:
-                r = decidir(repo, otra["vacante_id"], decision, codigos, False, fecha, por, comprobar, regenerar=False)
+                r = decidir(repo, otra["vacante_id"], decision, codigos, False, fecha, por, comprobar, regenerar=False,
+                            diferir=diferir)
                 iguales += 1
                 asignadas += r["asignadas"]
                 decididas.append(otra["vacante_id"])
@@ -853,10 +858,11 @@ def decidir(repo, vacante_id, decision, codigos=(), aplicar_a_iguales=False, fec
             borradores.generar(repo, fecha)
         except Exception as e:  # noqa: BLE001
             registro.aviso("revision:389", e)
-    return {"decision": decision, "asignadas": asignadas, "iguales": iguales, "regla": regla, "decididas": decididas}
+    return {"decision": decision, "asignadas": asignadas, "iguales": iguales, "regla": regla, "decididas": decididas,
+            "comprobando": len(diferir or ())}
 
 
-def _asignar(repo, rev, codigos, fecha, por, comprobar, solo=None):
+def _asignar(repo, rev, codigos, fecha, por, comprobar, solo=None, diferir=None):
     """Asignaciones para los perfiles a los que ayuda la vacante confirmada: hasta su meta y sin repetir a nadie. Con
     `solo` (ids, P-21.30), únicamente entre esos perfiles."""
     from panel.ejecutor import validar_version
@@ -903,17 +909,65 @@ def _asignar(repo, rev, codigos, fecha, por, comprobar, solo=None):
                        "filtros": p.model_dump(mode="json"), "cargo_configuracion": cargo.model_dump(mode="json")})
     if nuevas:
         repo.crear_asignaciones(nuevas)
-        if comprobar and not _comprobada_hace_poco(fila_catalogo.get("datos") or {}):
-            # comprobar el enlace ahora, para poder compartirla hoy; si ya se comprobó en las últimas 24 h (v31), no
-            enlace = (fila_catalogo.get("datos") or {}).get("enlace", "")
-            if enlace:
-                resultado = comprobar(enlace, datos.get("titulo", ""))
-                if resultado.get("estado") == "verificada":
-                    nuevos = dict(fila_catalogo.get("datos") or {})
-                    nuevos["verificacion"] = {"estado": "verificada", "motivo": resultado.get("motivo", ""),
-                                              "enlaces": [resultado]}
-                    repo.actualizar_catalogo_datos(rev["vacante_id"], nuevos)
+        enlace = (fila_catalogo.get("datos") or {}).get("enlace", "")
+        if (comprobar or diferir is not None) and enlace and not _comprobada_hace_poco(fila_catalogo.get("datos") or {}):
+            # comprobar el enlace, para poder compartirla hoy; si ya se comprobó en las últimas 24 h (v31), no.
+            # P-21.34 (12.13): con `diferir`, después de responder (en segundo plano).
+            tarea = {"vacante_id": rev["vacante_id"], "enlace": enlace, "titulo": datos.get("titulo", ""),
+                     "datos": dict(fila_catalogo.get("datos") or {}), "clientes": sorted({n["cliente_id"] for n in nuevas})}
+            if diferir is not None:
+                marcar_comprobando(rev["vacante_id"])
+                diferir.append(tarea)
+            else:
+                comprobar_asignada(repo, tarea, comprobar)
     return len(nuevas)
+
+
+# P-21.34 (12.13, decisión de Oscar 28 nov): el enlace de «Sirve» se comprueba en segundo plano. Mientras tanto la
+# vacante se ve «comprobando» en «Vacantes» y no se comparte (ni lista ni WhatsApp); si la comprobación no la deja
+# verificada, queda «por confirmar» con el motivo visible. El estado vive en la memoria del servidor (un solo proceso):
+# si se reinicia a mitad, la vacante queda «por confirmar» como cuando la comprobación falla.
+_COMPROBACIONES, _CERROJO_COMPROBACIONES = {}, threading.Lock()
+VIGENCIA_COMPROBACION = 24 * 3600  # un motivo de fallo se muestra el resto del día; luego manda el catálogo
+
+
+def marcar_comprobando(vacante_id):
+    with _CERROJO_COMPROBACIONES:
+        _COMPROBACIONES[vacante_id] = {"estado": "comprobando", "en": time.monotonic()}
+
+
+def estado_comprobacion(vacante_id):
+    """{"estado": "comprobando"|"fallida", "motivo"} de una comprobación de «Sirve» en segundo plano, o None."""
+    with _CERROJO_COMPROBACIONES:
+        e = _COMPROBACIONES.get(vacante_id)
+        if e and time.monotonic() - e["en"] > VIGENCIA_COMPROBACION:
+            _COMPROBACIONES.pop(vacante_id, None)
+            return None
+        return dict(e) if e else None
+
+
+def comprobar_asignada(repo, tarea, comprobar):
+    """Comprueba el enlace de una vacante recién confirmada y, si está abierto, lo deja verificado en el catálogo (así
+    queda lista para compartir). Devuelve True si quedó verificada. Si falla o no queda verificada, anota el motivo."""
+    vid = tarea["vacante_id"]
+    try:
+        resultado = comprobar(tarea["enlace"], tarea.get("titulo", "")) or {}
+        ok = resultado.get("estado") == "verificada"
+        if ok:
+            nuevos = dict(tarea.get("datos") or {})
+            nuevos["verificacion"] = {"estado": "verificada", "motivo": resultado.get("motivo", ""),
+                                      "enlaces": [resultado]}
+            repo.actualizar_catalogo_datos(vid, nuevos)
+        motivo = "" if ok else (resultado.get("motivo") or resultado.get("estado") or "sin respuesta")
+    except Exception as e:  # noqa: BLE001 — la asignación ya quedó; solo no se puede compartir todavía
+        registro.aviso("revision:comprobar-sirve", e)
+        ok, motivo = False, "no se pudo comprobar ahora"
+    with _CERROJO_COMPROBACIONES:
+        if ok:
+            _COMPROBACIONES.pop(vid, None)
+        else:
+            _COMPROBACIONES[vid] = {"estado": "fallida", "motivo": str(motivo)[:160], "en": time.monotonic()}
+    return ok
 
 
 def _comprobada_hace_poco(datos, horas=24):

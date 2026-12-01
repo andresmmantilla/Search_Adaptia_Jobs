@@ -756,6 +756,15 @@ puede comprobar (v50). Presupuestos en `datos/config.yaml`.
   quien va corto: hoy bajo min(su meta, 10), la Comunidad bajo min(su meta, 5) (v16, v17, v29, v49; P-11.3b, antes 5). Asignar sigue con los topes de §7.
 - «Sirve» asigna hasta la meta y aprende el título o la ubicación; «No sirve» en una duda de cargo retira solo para ese
   cargo; «Aplicar a las iguales» nunca con ubicaciones genéricas (v16, v25, v49).
+- **«Sirve» comprueba el enlace en segundo plano (P-21.34, 12.13; Oscar dijo sí el 28 nov):** el clic responde sin
+  esperar la comprobación. Mientras dura, la vacante se ve «Comprobando el enlace…» en «Vacantes» y no se comparte (ni
+  lista ni WhatsApp); si queda verificada, pasa a lista y su mensaje de WhatsApp se rehace; si no, queda «por confirmar»
+  con el motivo («no se pudo comprobar el enlace al confirmar: …»). Si el enlace se comprobó en las últimas 24 h no se
+  vuelve a comprobar (v31). Fuera del panel (CSV de la bandeja, «Revisar con Claude») se comprueba en el momento.
+- **Deshacer (P-21.34, UX A3):** «Sirve», «No sirve» y «Solo para otro país» (en «Por confirmar» y en el detalle del
+  cliente) se envían 5 s después del clic; mientras tanto un aviso ofrece «Deshacer» y «Enviar ya». Nada se borra en la
+  base: lo deshecho nunca se envió. Atajos de teclado: Enter (acepta la sugerencia, también con deshacer), 1 Sirve y 4
+  Saltar; ya no hay tecla que descarte.
 - Antes, el sistema intenta confirmar solo con el `JobPosting` de la ficha (300 fichas en 480 s por noche) (v16, v29).
 - **Se vacía sola, sin IA** (P-15.1, decisiones de Oscar del 29 nov):
   - **Aceptación automática:** cada noche se vuelve a mirar cada pendiente con los datos de hoy (la descripción, la
@@ -1118,8 +1127,17 @@ puede comprobar (v50). Presupuestos en `datos/config.yaml`.
 ## 17. Supabase y migraciones
 
 - **No se modifica SQL ya registrado:** se añade una migración nueva (también a `ENSAYABLES` y a
-  `pruebas/test_migraciones.py`). Migraciones actuales: 002 a 025 (v2–v48; 022 = tabla privada `estado_trabajo`, 27 nov;
-  025 = tabla privada `reclutadores`, P-20.3, 29 nov).
+  `pruebas/test_migraciones.py`). Migraciones actuales: 002 a 026 (v2–v48; 022 = tabla privada `estado_trabajo`, 27 nov;
+  025 = tabla privada `reclutadores`, P-20.3, 29 nov; 026 = columna opcional `panel_asignaciones.resumen` y las
+  funciones `huella_descripcion` y `panel_guardar_resumenes`, solo `service_role`, P-21.34, 1 dic).
+- **Resumen por asignación (SQL 026, P-21.34):** cada asignación guarda lo que el panel lee de la descripción para
+  mostrarla en «Vacantes» (etiquetas, avisos de funciones, inglés exigido, tipo de contrato y largo) con la huella de la
+  descripción, del título, del cargo y de las reglas. El panel lee las asignaciones sin `description_full` y usa el
+  resumen solo si todas las huellas siguen iguales, la vacante no es un post y ni el perfil guardado ni el vigente
+  tienen restricciones (que buscan en el texto); si no, lee la descripción y calcula como siempre, y guarda el resumen
+  nuevo en segundo plano. El resultado es el mismo con o sin resumen. La búsqueda guarda los del día al terminar cada
+  pasada. Sin SQL 026 aplicada, el panel y la búsqueda funcionan como antes. «Preparar Supabase» la aplica sola al
+  fusionarse (cambio en `supabase/`); también vale para el traspaso (la transferencia del proyecto no cambia la base).
 - «Preparar Supabase» sube respaldo cifrado antes de aplicar SQL, registra hashes en `adaptia_migraciones` y activa por
   marca privada; no pedir copiar SQL a mano ni variables manuales. `SUPABASE_DB_URL` y `SUPABASE_BACKUP_KEY` se configuran
   una vez como Secrets; la clave administrativa solo prepara, nunca va a fuentes, navegador ni logs.

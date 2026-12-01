@@ -276,7 +276,9 @@ def entregable(v, idiomas=("es", "en"), panel=None):
     motivo = calidad.motivo(v["titulo"], v.get("enlace", ""), v.get("fuente", ""))
     if motivo:
         return motivo
-    if len(v.get("_descripcion", "")) < 200:
+    # P-21.34: el panel puede traer el largo ya medido (resumen de la asignación) en vez de la descripción.
+    largo = v["_largo_descripcion"] if "_largo_descripcion" in v else len(v.get("_descripcion", ""))
+    if largo < 200:
         return "sin descripción completa"   # sin texto no se sabe el idioma ni se detectan copias (contrato §2)
     if v.get("idioma") not in idiomas:
         return "idioma fuera del contrato"

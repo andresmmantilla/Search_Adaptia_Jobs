@@ -92,6 +92,7 @@ jobs:
           python -m pruebas.probar_inventario
           python -m pruebas.probar_lote_grande
           python -m pruebas.probar_recibidas
+          python -m pruebas.probar_resumen_asignaciones
   pruebas:
     runs-on: ubuntu-latest
     timeout-minutes: 15

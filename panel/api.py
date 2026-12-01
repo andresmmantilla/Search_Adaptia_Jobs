@@ -204,6 +204,8 @@ def crear_app(demo=False, repositorio=None, origen=None, operadores=None, accion
     def _comprobador():
         """Comprobar un enlace al momento (confirmar, subir el CSV de la bandeja, WhatsApp de un día anterior); la
         demostración no sale a internet."""
+        if getattr(app.state, "comprobar", None):  # las pruebas ponen su propio comprobador
+            return app.state.comprobar
         if demo:
             return None
         from buscador import verificar_enlaces
@@ -869,17 +871,40 @@ def crear_app(demo=False, repositorio=None, origen=None, operadores=None, accion
         if not 3 <= len(vacante_id) <= 80:
             raise HTTPException(422, "Vacante no reconocida.")
         anotada = _DecisionAnotada(repo)
+        comprobar, diferidas = _comprobador(), []
         try:
+            # P-21.34 (12.13): «Sirve» responde sin esperar la comprobación del enlace; se hace después, en un hilo.
             resultado = revision.decidir(anotada, vacante_id, body.decision, body.paises, body.aplicar_a_iguales,
-                                         comprobar=_comprobador(), regenerar=False)
+                                         comprobar=comprobar, regenerar=False,
+                                         diferir=diferidas if comprobar else None)
         finally:  # también si falló a mitad: lo que alcanzó a guardar ya cuenta
             _renovar_resultados(anotada)
+            if diferidas:
+                comprobar_en_segundo_plano(diferidas, comprobar)
         decididas = set(resultado.get("decididas") or [vacante_id])
         if pendientes_copia.get("filas") is not None:  # la copia sigue valiendo sin las filas ya decididas
             pendientes_copia["filas"] = [r for r in pendientes_copia["filas"] if r["vacante_id"] not in decididas]
         if body.decision == "sirve" and resultado.get("asignadas"):
             pedir_borradores(anotada)
         return resultado
+
+    def comprobar_en_segundo_plano(tareas, comprobar):
+        """P-21.34 (12.13): comprueba los enlaces de lo recién confirmado sin hacer esperar el clic. Al terminar deja
+        viejas las copias de «Vacantes» de esos clientes (pasan de «comprobando» a lista, o a «por confirmar» con el
+        motivo) y, si quedó verificada, pide rehacer su mensaje de WhatsApp (antes no entra en él)."""
+        def correr():
+            for tarea in tareas:
+                anotada = _DecisionAnotada(repo)
+                anotada.clientes |= set(tarea.get("clientes") or ())
+                anotada.vacantes.add(tarea["vacante_id"])
+                from panel import revision as revision_mod
+                ok = revision_mod.comprobar_asignada(anotada, tarea, comprobar)
+                _renovar_resultados(anotada)
+                if ok:
+                    pedir_borradores(anotada)
+        hilo = threading.Thread(target=correr, name="comprobar-sirve", daemon=True)
+        app.state.hilo_comprobar = hilo
+        hilo.start()
 
     # P-21.30: «Revisar con Claude» en «Por confirmar» (flujo por_confirmar_claude.yml con la suscripción del cliente).
     claude_visto = [None]

@@ -1,6 +1,7 @@
 // Contrato v16 y v29 (lista grande, PR 3): «Por confirmar» con todas las pendientes, por páginas, en vista dividida.
 // A la izquierda la lista (con el total real y el filtro por cliente); a la derecha la decisión y el aviso completo.
-// Atajos con el panel de decisión enfocado: Enter acepta la sugerencia · 1 Sirve · 2 Otro país · 3 No sirve · 4 Saltar.
+// Atajos con el panel de decisión enfocado: Enter acepta la sugerencia · 1 Sirve · 4 Saltar. P-21.34 (UX A3): ya no
+// hay tecla que descarte («No sirve» y «Otro país» solo con su botón) y toda decisión se puede deshacer unos segundos.
 import React, { useEffect, useRef, useState } from "react";
 import {
   ArrowDownToLine,
@@ -32,6 +33,7 @@ import type { Revision, Revisiones, Sesion } from "../types";
 import { DatosAviso, Descripcion } from "./FichaVacante";
 import { RevisarConClaude } from "./RevisarConClaude";
 import { teclasLista } from "./Vacantes";
+import { useDeshacer } from "../deshacer";
 
 const POR_PAGINA = 25;
 
@@ -55,6 +57,9 @@ export function PorConfirmar({
   const [extras, setExtras] = useState<Record<string, string[]>>({});
   const [iguales, setIguales] = useState<Record<string, boolean>>({});
   const [ocupado, setOcupado] = useState("");
+  // P-21.34: decisiones a la espera de «Deshacer» (fuera de la lista hasta que se envían o se deshacen).
+  const [ocultas, setOcultas] = useState<string[]>([]);
+  const { programar, aviso } = useDeshacer();
   const panel = useRef<HTMLElement>(null);
   // Marca «reenfocar»: se pone al decidir con el teclado y se atiende tras el render de la siguiente tarjeta.
   const reenfocar = useRef(false);
@@ -106,48 +111,97 @@ export function PorConfirmar({
       notify("Elige el país antes de confirmar.", true);
       return;
     }
-    setOcupado(r.vacante_id);
-    try {
-      const res = await api<{ asignadas: number; iguales: number }>(
-        "/revisiones/" + encodeURIComponent(r.vacante_id),
-        {
-          method: "POST",
-          body: JSON.stringify({
-            decision,
-            paises:
-              decision === "sirve" && r.funciones
-                ? []
-                : decision === "sirve"
-                  ? codigos?.length
-                    ? codigos
-                    : [pais]
-                  : [],
-            aplicar_a_iguales: Boolean(iguales[r.vacante_id]),
-          }),
-        },
-      );
+    const cuerpo = JSON.stringify({
+      decision,
+      paises:
+        decision === "sirve" && r.funciones
+          ? []
+          : decision === "sirve"
+            ? codigos?.length
+              ? codigos
+              : [pais]
+            : [],
+      aplicar_a_iguales: Boolean(iguales[r.vacante_id]),
+    });
+    const conTeclado = panel.current?.contains(document.activeElement);
+    const enviar = async (despues: () => Promise<void>) => {
+      const res = await api<{
+        asignadas: number;
+        iguales: number;
+        comprobando?: number;
+      }>("/revisiones/" + encodeURIComponent(r.vacante_id), {
+        method: "POST",
+        body: cuerpo,
+      });
       const extra = res.iguales
         ? ` También se decidieron ${res.iguales} con la misma ubicación.`
         : "";
       notify(
         decision === "sirve"
-          ? `Confirmada: se asignó a ${res.asignadas} cliente(s).${extra}`
+          ? `Confirmada: se asignó a ${res.asignadas} cliente(s).${extra}` +
+              (res.comprobando
+                ? " Comprobando el enlace: quedará lista para compartir en unos segundos."
+                : "")
           : decision === "saltar"
             ? "Apartada por ahora."
             : `Descartada.${extra}`,
       );
-      // Pasa sola a la siguiente: la que queda en el mismo lugar de la lista.
-      const indice = datos?.pendientes.findIndex(
-        (x) => x.vacante_id === r.vacante_id,
-      );
-      const conTeclado = panel.current?.contains(document.activeElement);
-      reenfocar.current = Boolean(conTeclado);
-      await cargar(pagina, cliente, indice ?? 0);
-    } catch (e) {
-      notify((e as Error).message, true);
-    } finally {
-      setOcupado("");
+      await despues();
+    };
+    if (decision === "saltar") {
+      // Saltar no decide nada (vuelve más tarde): se aplica al momento.
+      setOcupado(r.vacante_id);
+      try {
+        await enviar(async () => {
+          // Pasa sola a la siguiente: la que queda en el mismo lugar de la lista.
+          const indice = datos?.pendientes.findIndex(
+            (x) => x.vacante_id === r.vacante_id,
+          );
+          reenfocar.current = Boolean(conTeclado);
+          await cargar(pagina, cliente, indice ?? 0);
+        });
+      } catch (e) {
+        notify((e as Error).message, true);
+      } finally {
+        setOcupado("");
+      }
+      return;
     }
+    // P-21.34 (UX A3): sale de la lista ya y pasa a la siguiente; se envía si no se deshace en unos segundos.
+    const visibles = (datos?.pendientes || []).filter(
+      (x) => !ocultas.includes(x.vacante_id),
+    );
+    const i = visibles.findIndex((x) => x.vacante_id === r.vacante_id);
+    const siguiente = visibles[i + 1] || visibles[i - 1];
+    const mostrar = () =>
+      setOcultas((o) => o.filter((x) => x !== r.vacante_id));
+    setOcultas((o) => [...o, r.vacante_id]);
+    if (siguiente) setElegida(siguiente.vacante_id);
+    reenfocar.current = Boolean(conTeclado);
+    const titulo =
+      r.titulo.length > 60 ? r.titulo.slice(0, 57) + "…" : r.titulo;
+    programar({
+      clave: r.vacante_id,
+      texto:
+        decision === "sirve"
+          ? `«${titulo}»: Sirve.`
+          : decision === "otro_pais"
+            ? `«${titulo}»: Solo para otro país.`
+            : `«${titulo}»: No sirve.`,
+      alDeshacer: () => {
+        mostrar();
+        setElegida(r.vacante_id);
+      },
+      enviar: async () => {
+        try {
+          await enviar(() => cargar(pagina, cliente));
+        } catch (e) {
+          notify((e as Error).message, true);
+        } finally {
+          mostrar();
+        }
+      },
+    });
   }
   async function subir(archivo: File) {
     setOcupado("csv");
@@ -326,14 +380,16 @@ export function PorConfirmar({
         label="Cargar todas las dudosas de la base"
       />
     );
-  const r =
-    datos.pendientes.find((x) => x.vacante_id === elegida) ||
-    datos.pendientes[0];
+  const visibles = datos.pendientes.filter(
+    (x) => !ocultas.includes(x.vacante_id),
+  );
+  const r = visibles.find((x) => x.vacante_id === elegida) || visibles[0];
   const paginas = datos.paginas || 1;
   const pais = r ? (elegido[r.vacante_id] ?? r.sugerencia[0] ?? "") : "";
   return (
     <section className="revisiones">
       {masiva}
+      {aviso}
       <div className="revision-barra">
         {/* Contrato v34: el filtro «Para» va primero y las páginas siempre ocupan su lugar: nada se mueve. */}
         <div className="field revision-filtro">
@@ -369,9 +425,11 @@ export function PorConfirmar({
             <strong>Una sola pregunta:</strong> ¿puede postularse alguien que
             vive en LATAM o en España? Cada vacante trae la respuesta sugerida y
             por qué; corrige solo si la ves mal. Atajos con el panel de la
-            derecha seleccionado: Enter acepta la sugerencia · 1 Sirve · 2 Otro
-            país · 3 No sirve · 4 Saltar. En la lista, ↑/↓ cambian de vacante.
-            «Más útil hoy» marca las 10 que más ayudan a tus clientes.
+            derecha seleccionado: Enter acepta la sugerencia · 1 Sirve · 4
+            Saltar. «No sirve» y «Solo para otro país» van con su botón. Cada
+            decisión se puede deshacer durante unos segundos. En la lista, ↑/↓
+            cambian de vacante. «Más útil hoy» marca las 10 que más ayudan a tus
+            clientes.
           </Ayuda>
         </p>
         <nav className="paginas" aria-label="Páginas de Por confirmar">
@@ -406,7 +464,7 @@ export function PorConfirmar({
             className="dividida-lista"
             aria-label={`Por confirmar: página ${pagina} de ${paginas}`}
           >
-            {datos.pendientes.map((x) => (
+            {visibles.map((x) => (
               <li key={x.vacante_id}>
                 <button
                   type="button"
@@ -425,7 +483,7 @@ export function PorConfirmar({
                   onKeyDown={(e) =>
                     teclasLista(
                       e,
-                      datos.pendientes.map((y) => y.vacante_id),
+                      visibles.map((y) => y.vacante_id),
                       r.vacante_id,
                       setElegida,
                     )
@@ -501,12 +559,8 @@ export function PorConfirmar({
                   decidir(r, r.sugerida, r.paises_sugeridos);
                   return;
                 }
-                const accion = {
-                  "1": "sirve",
-                  "2": "otro_pais",
-                  "3": "no_sirve",
-                  "4": "saltar",
-                }[e.key];
+                // P-21.34 (UX A3): sin tecla que descarte; «No sirve» y «Otro país», con su botón.
+                const accion = { "1": "sirve", "4": "saltar" }[e.key];
                 if (accion && !ocupado) {
                   e.preventDefault();
                   decidir(r, accion);
