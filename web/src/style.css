@@ -6194,3 +6194,58 @@ select,
   pointer-events: none;
   box-shadow: 0 6px 16px #0a192f33;
 }
+
+/* Arreglo móvil (dic): un solo patrón para «título + acciones». En tableta las acciones de la cabecera bajan a su
+   propia fila en vez de salirse por la derecha; en teléfono el título de cada tarjeta va en su fila y sus acciones
+   debajo, ocupando el ancho. Sin desplazamiento horizontal y con objetivos táctiles de al menos 40 px. */
+/* Hasta 720 px la cabecera ya va en columna (ahí una base de 280 px sería alto, no ancho). */
+@media (min-width: 721px) and (max-width: 980px) {
+  .page-heading {
+    flex-wrap: wrap;
+  }
+  .page-heading > :first-child {
+    flex: 1 1 280px;
+    min-width: 0;
+  }
+  .heading-actions {
+    flex-shrink: 1;
+    min-width: 0;
+  }
+}
+@media (max-width: 640px) {
+  .section-title {
+    flex-wrap: wrap;
+  }
+  .section-title > .alerts-actions,
+  .section-title > .heading-actions {
+    width: 100%;
+    justify-content: flex-start;
+  }
+  .section-title > .alerts-actions .button {
+    flex: 1 1 auto;
+  }
+  .allocation {
+    flex-wrap: wrap;
+  }
+  .allocation-texto {
+    flex: 1 1 100%;
+    min-width: 0;
+  }
+  .button,
+  .heading-actions .button {
+    min-height: 40px;
+  }
+  .icon {
+    min-width: 40px;
+    min-height: 40px;
+  }
+  /* La «i» de ayuda conserva su tamaño visual; solo crece la zona que se puede tocar. */
+  .ayuda-boton {
+    position: relative;
+  }
+  .ayuda-boton::before {
+    content: "";
+    position: absolute;
+    inset: -7px;
+  }
+}
