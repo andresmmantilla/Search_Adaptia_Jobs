@@ -244,6 +244,10 @@ El token de Apify pasa a ser **el de la cuenta de Andrés**.
 - [ ] console.apify.com → **Settings** → **API & Integrations** → copiar su token (o crear uno nuevo) y guardarlo en
   el gestor.
 - [ ] En Apify, fijar el límite de gasto mensual (el proyecto usa USD 5 al mes) en **Billing → Limits**.
+- El proyecto ya está configurado para el plan gratis: **USD 5 al mes y USD 0,16 al día** (`datos/config.yaml`,
+  `apify.tope_mensual_usd` y `ritmo_diario_usd`). No hay que cambiar nada. El 1 dic ya se gastó parte del mes (la
+  semilla y una prueba de la tarde): el sistema reparte solo lo que queda entre los días del mes, así que nunca pasa
+  de 5. Si la cuenta de Andrés fuera de pago (Starter, USD 19), se puede subir con un PR: tope 19 y ritmo 0,61.
 - [ ] GitHub → repositorio → **Settings → Secrets and variables → Actions** → `APIFY_TOKEN` → lápiz → pegar →
   **Update secret**.
 - [ ] Quien tenía el token viejo lo borra en su cuenta de Apify cuando el nuevo ya funcione (paso 8).
@@ -265,7 +269,13 @@ después el uso diario es un clic. La búsqueda y el resto del panel no lo usan.
   ese nombre).
 - [ ] Actions → **Por confirmar con Claude** → **Run workflow** → **Run workflow**. Al terminar en verde, el panel
   muestra el botón «Revisar con Claude» en «Por confirmar» (sin el token el flujo termina en verde sin hacer nada y el
-  botón no aparece).
+  botón no aparece). Ojo: esta prueba ya **revisa de verdad** las pendientes del día y cuenta como 1 de las 2 del día.
+- **Cómo trabaja el botón desde el 1 dic:** revisa hasta **80** pendientes y **deja la bandeja vacía**: reparte a sus
+  clientes las que sirven (hasta la meta del día de cada uno, sin repetir) y descarta las que no. Antes de decir
+  «sirve» comprueba lugar, idioma y funciones del día a día; si Claude no está seguro, la vacante **no** pasa a un
+  cliente (se descarta). Lo que decide queda anotado «Claude (Andrés)». Consumo medido el 1 dic: ≈ 1,5 min por
+  revisión y el equivalente a ≈ USD 0,3–0,4 del uso incluido en la suscripción (no se cobra aparte). Recomendación
+  para los primeros días: mirar un rato lo marcado «Claude (Andrés)» para confirmar que acierta.
 - Si un día el panel dice «Claude no pudo revisar» dos veces seguidas, el token venció o se revocó: repetir los dos
   pasos del token. Para dejar de usarlo: borrar el secreto (el botón desaparece tras la siguiente corrida).
 
@@ -297,14 +307,12 @@ fecha.
   su `robots.txt` no lo permite y que se usa como riesgo conocido; si deja de traer, que lea la sección «LinkedIn deja
   de traer vacantes» de [SI_ALGO_FALLA.md](SI_ALGO_FALLA.md#linkedin-sin-vacantes) (no iniciar sesión, no poner cookies, no
   subir el ritmo) y llame a un desarrollador.
-- [ ] **Al final de la reunión (Andrés, 5 min, una sola vez; P-21.38): lanzar la semilla de reclutadores con SU cuenta
-  de Apify** (la del paso 6, plan gratis de USD 5 al mes). Actions → **Semilla de reclutadores** → **Run workflow**
-  (dejar `tope_usd` vacío = USD 1,5 y «forzar» sin marcar) → **Run workflow**. Tarda unos 10–20 min y debe terminar en
-  **verde**; el resumen de la corrida dice cuántos reclutadores en español anotó (solo cifras). Gasta como mucho USD
-  1,5 de los 5 del mes y el resto del mes se reparte solo entre los días que quedan (nunca se pasa del mes). Si Apify no
-  tiene tanto saldo, se para sola con el aviso «Apify no tiene más saldo este mes» (no es una avería). Desde el día
-  siguiente, la Bodega sigue a esos reclutadores cada día. Se puede repetir una vez al mes si se quiere (ver
-  [SI_ALGO_FALLA.md](SI_ALGO_FALLA.md#semilla-de-reclutadores)).
+- **Semilla de reclutadores: NO se lanza en la reunión (ya está hecha).** Corrió la madrugada del 1 dic (terminó en
+  verde a las 2:00 de Bogotá): el registro privado tiene **30 reclutadores** y vive en la base de Supabase, así que se
+  va con la base del paso 3. Desde el día siguiente la Bodega los sigue sola. Si se lanzara hoy sin «forzar», no
+  haría nada (no se repite antes de 20 días); con «forzar» gastaría hasta USD 1,5 de los 5 del mes para sumar pocos.
+  Oscar solo le cuenta a Andrés que existe y que **desde el 21 dic** puede repetirla si quiere más reclutadores (con
+  su cuenta de Apify; ver [SI_ALGO_FALLA.md](SI_ALGO_FALLA.md#semilla-de-reclutadores)).
 - [ ] **Antes de despedirse (Andrés, 20 min; Oscar acompaña):** leer con Claude la guía de qué hacer si algo falla,
   [SI_ALGO_FALLA.md](SI_ALGO_FALLA.md#pedir-ayuda-a-claude): pegársela a Claude con el mensaje que trae esa sección y
   responder sus 5 preguntas. Queda claro que: (1) si no llega ningún correo de «Atención: Adaptia», no hay nada que
