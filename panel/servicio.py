@@ -924,10 +924,11 @@ CAUSA_POR_COMPROBAR = "por_comprobar"              # le servirían, pero falta c
 CAUSA_POCAS_EN_FUENTES = "pocas_en_fuentes"        # pocas vacantes nuevas en las fuentes revisadas
 
 
-def fuentes_de_persona(codigos):
+def fuentes_de_persona(codigos, idiomas=("es",)):
     """8.1c: las fuentes que buscan para los países de la persona (los mismos que mira «Cobertura limitada»), sin
     repetir. Nombra también las fuentes nuevas que no son de un país: Jobgether (descubre el original, P-21.9) y Gupy y
-    HiringRoom, que van dentro de «Portales de empresas» (P-21.18). Las locales (Trabajando, Tecoloco, ZonaJobs…) ya
+    HiringRoom, que van dentro de «Portales de empresas» (P-21.18). Jobgether solo busca palabras en español
+    (`datos/config.yaml`): se nombra a quien acepta avisos en español. Las locales (Trabajando, Tecoloco, ZonaJobs…) ya
     salen de `fuentes_en` en sus países."""
     from panel.ejecutor import fuentes_en
     salida = []
@@ -935,7 +936,7 @@ def fuentes_de_persona(codigos):
         nombre = "Portales de empresas (también Gupy y HiringRoom)" if nombre == "Portales de empresas" else nombre
         if nombre not in salida:
             salida.append(nombre)
-    return salida + ["Jobgether"]
+    return salida + (["Jobgether"] if "es" in idiomas else [])
 
 
 def cobertura(repo, fecha=None):
@@ -1028,7 +1029,7 @@ def cobertura(repo, fecha=None):
                 causa = "Pocas vacantes nuevas en las fuentes revisadas para su ubicación e idioma."
             if pocas_fuentes and not listas:
                 # 8.1c: la frase nombra las fuentes de los mismos países que mira «Cobertura limitada», no solo donde vive.
-                causa += (f" Cobertura limitada en sus países: se busca con {', '.join(fuentes_de_persona(sus_paises))}; "
+                causa += (f" Cobertura limitada en sus países: se busca con {', '.join(fuentes_de_persona(sus_paises, p.idiomas))}; "
                           "recibe sobre todo remotas abiertas a su país. Tiene el doble de turnos en la búsqueda.")
         seguidos = 0
         for e in dias:

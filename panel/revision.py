@@ -740,8 +740,7 @@ def listar(repo, fecha, pagina=None, por_pagina=25, cliente_id=None, todas=None,
         # P-7.F: el resumen guardado de noche trae el texto del portal; se corrige al mostrar, no al guardar.
         lugar, lugar_portal = paises.ubicacion_a_mostrar(res.get("ubicacion"))
         # 7.I: la frase y la pista guardadas antes del arreglo pueden ser la ubicación del portal tal cual.
-        frase, pista_guardada = (lugar if lugar_portal and t == lugar_portal else t
-                                 for t in (frase, r.get("pista", "")))
+        frase, pista_guardada = paises.corregir_ubicacion(frase), paises.corregir_ubicacion(r.get("pista", ""))
         salida.append({**{k: res.get(k, "") for k in ("titulo", "empresa", "modalidad", "salario",
                                                        "idioma", "publicada", "enlace", "sugerida", "por_que",
                                                        "nivel", "extracto")},

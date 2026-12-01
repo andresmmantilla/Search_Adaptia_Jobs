@@ -75,12 +75,13 @@ def test_8_1c_la_frase_nombra_las_fuentes_de_los_paises_que_mira_cobertura_limit
     fila = servicio.cobertura(_repo_con(cfg), "2026-11-17")["perfiles"][0]
     assert fila["pocas_fuentes"] is True and "Cobertura limitada en sus países" in fila["causa"]
     frase = fila["causa"].split("se busca con ", 1)[1]
-    assert "Indeed" not in frase and "Jobgether" in frase and "Gupy" in frase and "HiringRoom" in frase
+    assert "Indeed" not in frase and "Gupy" in frase and "HiringRoom" in frase
+    assert "Jobgether" not in frase  # solo busca en español y esta persona solo acepta inglés
 
 
 def test_8_1c_fuentes_de_persona_incluye_las_locales_nuevas_de_cada_pais():
     from panel.servicio import fuentes_de_persona
-    assert {"Trabajando", "Tecoloco", "ZonaJobs"} <= set(fuentes_de_persona(["CL", "SV", "AR"]))
+    assert {"Trabajando", "Tecoloco", "ZonaJobs", "Jobgether"} <= set(fuentes_de_persona(["CL", "SV", "AR"]))
     assert len(fuentes_de_persona(["SV", "GT"])) == len(set(fuentes_de_persona(["SV", "GT"])))
 
 

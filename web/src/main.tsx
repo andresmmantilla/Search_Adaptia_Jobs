@@ -139,7 +139,7 @@ function App() {
   }, [toast]);
   // Contrato v49: «Buscar ahora» disponible (el servidor tiene la llave de GitHub). 12.5: se pregunta solo cuando hace
   // falta (al crear un cliente), no en cada arranque: el botón de la cabecera ya pide su propio estado.
-  async function puedeBuscar() {
+  async function consultarPuedeBuscar() {
     try {
       return Boolean(
         (await api<{ disponible: boolean }>("/busqueda")).disponible,
@@ -532,7 +532,12 @@ function App() {
             if (!r.guardado) return r.motivo;
             setModal(null);
             // Contrato v49: al crear un cliente, ofrecer buscar ya para él (desde su detalle en el Resumen).
-            if (nuevo && r.aplicado && c.activo && (await puedeBuscar()))
+            if (
+              nuevo &&
+              r.aplicado &&
+              c.activo &&
+              (await consultarPuedeBuscar())
+            )
               notify(
                 `Cliente añadido. Cambios aplicados: la próxima búsqueda los usa. También puedes buscar ya para «${c.nombre}».`,
                 false,
