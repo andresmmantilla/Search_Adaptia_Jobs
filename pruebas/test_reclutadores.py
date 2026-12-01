@@ -361,7 +361,7 @@ def test_migracion_025_privada_y_registrada():
     for prohibido in ("nombre", "foto", "titular", "texto text", "content"):
         assert f" {prohibido} " not in sql.split("begin;")[1]
     assert "025" in diagnostico_migraciones.ENSAYABLES
-    assert [m.version for m in migraciones.descubrir()][-1] == "025"
+    assert "025" in [m.version for m in migraciones.descubrir()]
     # Entra en las copias cifradas y, por eso, en el traspaso a otro Supabase (que copia `respaldo.TABLAS`).
     assert "reclutadores" in respaldo.TABLAS and respaldo.TABLAS[-1] == "adaptia_migraciones"
     # Nunca en el estado que se publica ni en `trabajo/`.

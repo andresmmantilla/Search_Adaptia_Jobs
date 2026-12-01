@@ -1366,7 +1366,14 @@ def correr(salida, modo="diario", prueba=False, repo=None, enfoque=ENFOQUE_COMPL
                 except Exception as e:  # noqa: BLE001
                     registro.aviso("ejecutor:412", e)
                 guardar_huellas(repo, version, vacantes)
-            return reporte
+        # P-21.34: el resumen de lo asignado hoy, para que «Vacantes» cargue rápido la 1.ª vez. Fuera de `activar`
+        # (con el mapa de cargos de siempre, el mismo del panel); un fallo aquí nunca tumba la búsqueda.
+        try:
+            from panel import resumen_asignacion
+            bodega.etapa(f"Resúmenes de «Vacantes»: {resumen_asignacion.completar(repo, ejecucion['id'])} guardados")
+        except Exception as e:  # noqa: BLE001 — sin resumen, el panel lee la descripción como antes
+            registro.aviso("ejecutor:resumenes", e)
+        return reporte
     except Exception:
         aviso = "La captura requiere revisión; se conserva su historial y pendientes."
         try:

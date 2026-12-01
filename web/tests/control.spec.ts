@@ -467,9 +467,14 @@ test("bandeja Por confirmar: un clic confirma, atajo 4 aparta y el contador baja
   ).toBeVisible();
   await primera.focus();
   await page.keyboard.press("Enter");
+  // P-21.34 (UX A3): sale de la lista al momento y se puede deshacer unos segundos antes de enviarse.
+  await expect(page.locator(".item-revision")).toHaveCount(3);
+  const deshacer = page.locator(".aviso-deshacer");
+  await expect(deshacer).toContainText("Sirve");
   await expect(
     page.getByText(/Confirmada: se asignó a \d+ cliente/),
-  ).toBeVisible();
+  ).toBeVisible({ timeout: 10_000 });
+  await expect(deshacer).toBeEmpty();
   await expect(page.locator(".item-revision")).toHaveCount(3);
   // Pasa sola a la siguiente y conserva el foco: el atajo sigue funcionando sin volver a hacer clic.
   await expect(page.locator(".item-revision").first()).toHaveAttribute(
@@ -477,6 +482,24 @@ test("bandeja Por confirmar: un clic confirma, atajo 4 aparta y el contador baja
     "true",
   );
   await expect(primera).toBeFocused();
+  // P-21.34: «3» ya no descarta sin preguntar.
+  await page.keyboard.press("3");
+  await expect(page.locator(".item-revision")).toHaveCount(3);
+  await expect(deshacer).toBeEmpty();
+  // «No sirve» con su botón se puede deshacer: vuelve a la lista y no se envía.
+  const titulo = await page
+    .locator(".item-revision")
+    .first()
+    .locator(".item-titulo")
+    .textContent();
+  await primera.getByRole("button", { name: "No sirve" }).click();
+  await expect(page.locator(".item-revision")).toHaveCount(2);
+  await deshacer.getByRole("button", { name: "Deshacer" }).click();
+  await expect(page.locator(".item-revision")).toHaveCount(3);
+  await expect(
+    page.locator(".item-revision[aria-current=true] .item-titulo"),
+  ).toHaveText(titulo || "");
+  await primera.focus();
   await page.keyboard.press("4");
   await expect(page.getByText("Apartada por ahora.")).toBeVisible();
   await expect(page.locator(".item-revision")).toHaveCount(2);
@@ -951,6 +974,10 @@ test("contrato v25: proponer funciones y confirmar una vacante que coincide por 
   await expect(tarjeta.getByText("Coincide por funciones")).toBeVisible();
   await expect(tarjeta.getByText("Solo para otro país")).toHaveCount(0);
   await tarjeta.getByRole("button", { name: /^Sirve/ }).click();
+  await page
+    .locator(".aviso-deshacer")
+    .getByRole("button", { name: "Enviar ya" })
+    .click();
   await expect(
     page.getByText(/Confirmada: se asignó a 1 cliente/),
   ).toBeVisible();
@@ -1059,7 +1086,9 @@ test("paso 8: una tarjeta por cliente, detalle con 7 días y dos columnas desde 
   await expect(
     detalle.getByText(`Por confirmar (${pendientesAntes - 1})`),
   ).toBeVisible();
-  expect(decidida).toBe("no_sirve");
+  // P-21.34 (UX A3): se envía al acabar la espera de «Deshacer» (o con «Enviar ya»).
+  await detalle.getByRole("button", { name: "Enviar ya" }).click();
+  await expect.poll(() => decidida).toBe("no_sirve");
   await page.unrouteAll({ behavior: "ignoreErrors" });
   await detalle.getByRole("button", { name: "Ver sus vacantes" }).click();
   await expect(page).toHaveURL(/#vacantes(\/[^/]+)?$/);

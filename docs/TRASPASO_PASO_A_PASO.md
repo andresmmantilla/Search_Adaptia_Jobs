@@ -101,6 +101,11 @@ Administrator o Developer) en la de destino **con la misma cuenta**. Por eso And
 - [ ] **Andrés (1 min):** si había subido a Oscar a Administrator, bajarlo de nuevo a **Developer**
   (Organization settings → Team → rol de Oscar → Developer).
 - [ ] **Andrés (1 min):** comprobar que el correo de facturación es el suyo (Organization settings → **Billing**).
+- [ ] **Si hoy se fusiona un PR con una migración nueva** (por ejemplo SQL 026 de la P-21.34): «Preparar Supabase»
+  corre solo al fusionarlo y la aplica (con su copia cifrada antes). No fusionarlo **durante** la transferencia (entre
+  «Transfer project» y la comprobación de Andrés); antes o después da igual, porque el proyecto y sus claves no
+  cambian. Comprobar en Actions que **Preparar Supabase** quedó en verde. Mientras no se aplique, el panel funciona
+  como antes.
 
 Datos de la documentación oficial (consultada el 28–29 nov 2026; puede cambiar):
 [project-transfer](https://supabase.com/docs/guides/platform/project-transfer),

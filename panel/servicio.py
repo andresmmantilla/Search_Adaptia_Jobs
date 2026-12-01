@@ -414,21 +414,30 @@ def resultados(repo, cliente_id=None, fecha=None):
 
 
 def _calcular_resultados(repo, cliente_id, fecha):
-    from panel import contenido
+    from panel import contenido, resumen_asignacion as resumenes
     r = repo.resultados(cliente_id, fecha)
-    salida, vistas = [], {}
+    salida, vistas, por_guardar = [], {}, []
     operativos = {}  # el cargo de cada asignación, rellenado una sola vez (contrato v49)
     # Una búsqueda de un día anterior ya se entregó: sus enlaces dejan de recomprobarse y caducan a las 6 h (contrato
     # v9). Sus vacantes compatibles se muestran «Entregada el …», no «por confirmar» (13 nov).
     dia = ((r.get("ejecucion") or {}).get("fecha") or "")[:10]
     pasada = _es_dia_anterior(r)
     vigentes = _ConfiguracionVigente(repo, r)
-    for row in r["filas"]:
+    from panel.revision import estado_comprobacion
+    # P-21.34: con el resumen guardado de cada asignación (SQL 026) no hace falta la descripción; las que no lo pueden
+    # usar la reciben en una sola lectura y su resumen se guarda en segundo plano para la próxima vez.
+    for row, resumen in resumenes.preparar(repo, r["filas"], vigentes):
         v = row.get("catalogo_vacantes") or {}
         datos = v.get("datos") or {}
-        # Los datos públicos no traen las observaciones de ubicación ni el origen de la fecha: conservar lo que calculó
-        # la bodega en vez de rehacerlo con menos evidencia.
-        actual = _reetiquetar_publicada(dict(datos, _descripcion=v.get("description_full") or datos.get("_descripcion", "")))
+        if resumen:
+            actual = resumenes.actual_ligera(datos, resumen)
+        else:
+            # Los datos públicos no traen las observaciones de ubicación ni el origen de la fecha: conservar lo que
+            # calculó la bodega en vez de rehacerlo con menos evidencia.
+            actual = _reetiquetar_publicada(dict(datos, _descripcion=v.get("description_full") or datos.get("_descripcion", "")))
+            nuevo = resumenes.para_guardar(row)
+            if nuevo:
+                por_guardar.append(nuevo)
         # Contrato v16: una vacante confirmada en la bandeja se evalúa con los países decididos. En el catálogo seguía
         # archivada solo por «elegibilidad regional por confirmar»: eso ya no la retira.
         from panel.revision import aplicar_confirmacion
@@ -458,8 +467,8 @@ def _calcular_resultados(repo, cliente_id, fecha):
                 filtros["compatible"] = False
                 filtros["motivos"].append(no_encaja)
         if not aprobada and actual.get("tipo") != "post":  # un post no trae funciones que comparar
-            filtros["avisos"] = [*filtros.get("avisos", []), *_avisos_de_funciones(
-                actual["titulo"], actual.get("_descripcion"), cargo, clave_cargo)]
+            filtros["avisos"] = [*filtros.get("avisos", []), *(list(resumen["avisos_funciones"]) if resumen else
+                                 _avisos_de_funciones(actual["titulo"], actual.get("_descripcion"), cargo, clave_cargo))]
         es_post = actual.get("tipo") == "post"  # contrato v11: post de LinkedIn sin ficha formal, con su etiqueta
         no_apta = contrato.entregable_post(actual) if es_post else contrato.entregable(actual, panel=True)
         enlace = enlace_utilizable(row) if filtros["compatible"] and not no_apta else ""
@@ -482,6 +491,14 @@ def _calcular_resultados(repo, cliente_id, fecha):
             "tipo": "post" if es_post else "", "contacto": (datos.get("contacto") or {}) if es_post else {},
             "post_ubicacion": post_ubicacion(actual),
             "post_sin_dato": filtros.get("faltan", []) if es_post else []}  # P-20.7: lo que el post no dice
+        if ficha["estado"] == "por_confirmar" and not pasada:
+            # P-21.34 (12.13): «Sirve» comprueba el enlace en segundo plano; mientras tanto no se comparte.
+            comprobacion = estado_comprobacion(clave)
+            if comprobacion and comprobacion["estado"] == "comprobando":
+                ficha["estado"] = "comprobando"
+            elif comprobacion:
+                ficha["motivos"] = [*ficha["motivos"], "no se pudo comprobar el enlace al confirmar: "
+                                    + (comprobacion.get("motivo") or "sin respuesta")]
         if ficha["estado"] == "entregada" and enlaces.sirve(datos.get("enlace") or ""):
             ficha["enlace"] = datos["enlace"]  # para consultarla; no cuenta como lista ni va al WhatsApp
         if clave in vistas:
@@ -489,6 +506,7 @@ def _calcular_resultados(repo, cliente_id, fecha):
         else:
             salida.append(ficha)
         vistas[clave] = ficha
+    resumenes.guardar_en_segundo_plano(repo, por_guardar)
     por_id = numeros(repo, [v["id"] for v in salida])
     for v in salida:
         v["numero"] = por_id.get(v["id"])

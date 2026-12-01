@@ -52,6 +52,8 @@ export function textoExperiencia(anos: number | null | undefined) {
 export function etiquetaEstado(v: Vacante) {
   if (v.estado === "lista") return v.tipo === "post" ? "Vigente" : "Verificada";
   if (v.estado === "retirada") return "Retirada";
+  // P-21.34: «Sirve» comprueba el enlace en segundo plano; hasta que termina no se comparte.
+  if (v.estado === "comprobando") return "Comprobando el enlace…";
   // 7.G: se editó el perfil o el cargo después de asignarla; no se comparte.
   if (v.estado === "no_encaja") return "Ya no encaja con el cargo";
   if (v.estado === "entregada")

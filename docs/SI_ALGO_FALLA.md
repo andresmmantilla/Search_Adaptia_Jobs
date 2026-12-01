@@ -668,6 +668,20 @@ Estos no los detecta nadie solo. Así se reconocen desde el panel y esto es lo q
   y dile el país y desde qué día lo notas. Él usa las herramientas `diagnostico` o `nueva-fuente`. Los nombres de los
   clientes, solo por un canal privado.
 
+<a id="comprobando-enlace"></a>
+### Una vacante sigue en «Comprobando el enlace…» o dice «no se pudo comprobar el enlace al confirmar»
+
+- **Qué es:** al pulsar «Sirve» en «Por confirmar», el panel responde al momento y comprueba el enlace después, en unos
+  segundos. Mientras tanto la vacante dice «Comprobando el enlace…» y no entra al WhatsApp (a propósito: sin
+  comprobación no se comparte).
+- **Si después dice «no se pudo comprobar el enlace al confirmar: …»:** el portal no respondió bien en ese momento. No
+  se pierde nada: la vacante queda asignada como «por confirmar» y la Captura horaria la vuelve a comprobar sola; si
+  queda bien, pasa a lista.
+- **Si sigue «Comprobando…» más de 2 minutos:** recarga la página. Si el servidor se reinició en medio, queda «por
+  confirmar» y la Captura horaria la comprueba. No hace falta llamar a nadie.
+- **Me equivoqué al pulsar «Sirve» o «No sirve»:** durante 5 segundos aparece un aviso con **«Deshacer»**; púlsalo y
+  la vacante vuelve a la lista sin que se haya enviado nada.
+
 <a id="egress"></a>
 ### El tráfico de salida de Supabase («Egress»)
 

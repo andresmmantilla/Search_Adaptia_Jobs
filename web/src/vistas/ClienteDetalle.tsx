@@ -19,6 +19,7 @@ import type {
 import { Dialog, REGIONES, diaCorto, fecha, nombrePais } from "../comunes";
 import { TarjetaPorConfirmar } from "./TarjetaPorConfirmar";
 import type { ResumenCliente } from "./TarjetasResumen";
+import { useDeshacer } from "../deshacer";
 import { bajoSuMeta } from "../perfiles";
 
 // Paso 8 (variante B): el detalle de un cliente desde el Resumen, con sus 7 días, lo que más le corta, su CSV y sus
@@ -90,35 +91,58 @@ export function ClienteDetalle({
         : r.sugerencia[0]
           ? [r.sugerencia[0]]
           : null;
-  async function decidir(r: Revision, decision: "sirve" | "no_sirve") {
-    setOcupado(r.vacante_id);
-    try {
-      const res = await api<{ asignadas: number }>(
-        "/revisiones/" + encodeURIComponent(r.vacante_id),
-        {
-          method: "POST",
-          body: JSON.stringify({
-            decision,
-            paises: decision === "sirve" ? paisesDe(r) || [] : [],
-            aplicar_a_iguales: false,
-          }),
-        },
-      );
-      notify(
-        decision === "sirve"
-          ? `Confirmada: se asignó a ${res.asignadas} cliente(s).`
-          : "Descartada.",
-      );
-      onCambio();
-      cargarPendientes();
-    } catch (e) {
-      notify((e as Error).message, true);
-    } finally {
-      setOcupado("");
-    }
+  // P-21.34 (UX A3): «Sirve» y «No sirve» se pueden deshacer durante unos segundos antes de enviarse.
+  const [ocultas, setOcultas] = useState<string[]>([]);
+  const { programar, aviso } = useDeshacer();
+  function decidir(r: Revision, decision: "sirve" | "no_sirve") {
+    const mostrar = () =>
+      setOcultas((o) => o.filter((x) => x !== r.vacante_id));
+    setOcultas((o) => [...o, r.vacante_id]);
+    programar({
+      clave: r.vacante_id,
+      texto: `«${r.titulo}»: ${decision === "sirve" ? "Sirve" : "No sirve"}.`,
+      alDeshacer: mostrar,
+      enviar: async () => {
+        setOcupado(r.vacante_id);
+        try {
+          const res = await api<{ asignadas: number; comprobando?: number }>(
+            "/revisiones/" + encodeURIComponent(r.vacante_id),
+            {
+              method: "POST",
+              body: JSON.stringify({
+                decision,
+                paises: decision === "sirve" ? paisesDe(r) || [] : [],
+                aplicar_a_iguales: false,
+              }),
+            },
+          );
+          notify(
+            decision === "sirve"
+              ? `Confirmada: se asignó a ${res.asignadas} cliente(s).` +
+                  (res.comprobando
+                    ? " Comprobando el enlace: quedará lista para compartir en unos segundos."
+                    : "")
+              : "Descartada.",
+          );
+          onCambio();
+          cargarPendientes();
+        } catch (e) {
+          notify((e as Error).message, true);
+          mostrar();
+        } finally {
+          setOcupado("");
+        }
+      },
+    });
   }
-  const visibles = pendientes?.pendientes || [];
-  const totalPendientes = pendientes?.total ?? c.porConfirmar;
+  const visibles = (pendientes?.pendientes || []).filter(
+    (x) => !ocultas.includes(x.vacante_id),
+  );
+  // Solo restan las que esperan y siguen en la lista leída (una ya enviada desaparece al recargar).
+  const esperando = ocultas.filter((id) =>
+    pendientes?.pendientes.some((x) => x.vacante_id === id),
+  ).length;
+  const totalPendientes = (pendientes?.total ?? c.porConfirmar) - esperando;
   return (
     <Dialog titulo={c.nombre} subtitulo={c.cargo} onClose={onCerrar} ancho>
       {/* Lista grande del 16 nov: datos a la izquierda y sus «por confirmar» a la derecha, sin salir del detalle. */}
@@ -291,6 +315,7 @@ export function ClienteDetalle({
 
         <section className="detalle-seccion detalle-derecha">
           <h3>Por confirmar ({totalPendientes})</h3>
+          {aviso}
           {pendientes && !totalPendientes && (
             <p className="field-help">Nada pendiente para este cliente.</p>
           )}

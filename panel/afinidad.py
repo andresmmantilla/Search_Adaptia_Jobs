@@ -514,7 +514,9 @@ def evaluar(v, perfil, hoy=None):
             pruebas.append(f"Inglés {nivel}" + (" deseable" if not obligatorio else " requerido"))
     titulo, descripcion = v.get("titulo") or "", v.get("_descripcion") or ""
     if p.experiencia_anos is not None and p.experiencia_anos >= 5 and (
-            contrato.seniority(titulo) in ("intern", "junior") or contrato.tipo_contrato(titulo, descripcion) == "internship"):
+            contrato.seniority(titulo) in ("intern", "junior") or
+            # P-21.34: el tipo de contrato puede venir ya leído del resumen de la asignación (mismas funciones).
+            (v["_tipo_contrato"] if "_tipo_contrato" in v else contrato.tipo_contrato(titulo, descripcion)) == "internship"):
         blando("nivel inferior al del perfil", "Es de nivel junior o prácticas")
     for r in p.restricciones:
         motivo = restriccion(v, r, titulo, descripcion)
