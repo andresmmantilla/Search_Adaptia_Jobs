@@ -41,3 +41,35 @@ def test_resumen_clientes_en_demo_trae_la_marca_por_perfil():
     assert set(r["perfiles"]) == perfiles
     assert r["perfiles"][id_demo("perfil0")]["le_llega_bien"] is True  # el de ejemplo 01 llega todos los días
     assert r["perfiles"][id_demo("perfil1")]["le_llega_bien"] is False  # el que va bajo su meta
+
+
+def test_perfil_ausente_en_la_busqueda_de_hoy_no_lleva_la_marca():
+    """Si el perfil no estaba en la última búsqueda (pausado ese día), no recibió nada hoy: sin marca, aunque sus 7
+    días anteriores fueran buenos."""
+    from collections import Counter
+
+    from panel.cobertura import llega_bien_por_perfil
+
+    cfg = configuracion_demo()
+    pid = id_demo("perfil0")
+    sin_el = dict(cfg, perfiles=[p for p in cfg["perfiles"] if p["id"] != pid])
+    ejecuciones = [{"id": f"e{n}", "fecha": f"2026-11-{30 - n:02}", "revision": 2 if n == 0 else 1}
+                   for n in range(8)]
+    llenas = {"todas": False}
+
+    class Repo:
+        def operativa(self, fecha):
+            return {"revision": 1, "configuracion": cfg}
+
+        def historial_ejecuciones(self, dias=7):
+            return ejecuciones[:dias]
+
+        def asignaciones_por_perfil(self, ids):
+            return Counter({(e, pid): 50 for e in ids if llenas["todas"] or e != "e0"})
+
+        def versiones(self, revisiones):
+            return {1: cfg, 2: sin_el}
+
+    assert llega_bien_por_perfil(Repo(), "2026-11-30")[pid] is False
+    ejecuciones[0]["revision"], llenas["todas"] = 1, True
+    assert llega_bien_por_perfil(Repo(), "2026-11-30")[pid] is True

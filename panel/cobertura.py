@@ -214,7 +214,10 @@ def llega_bien_por_perfil(repo, fecha):
         pid = str(p.id)
         dias = [conteo.get((str(e["id"]), pid), 0) for e in ejecuciones
                 if pid in presentes.get(e.get("revision"), set())]
-        salida[pid] = le_llega_bien(dias, tope_del_dia(p.meta_diaria))
+        objetivo = tope_del_dia(p.meta_diaria)
+        # Como en `cobertura`: «hoy» es la última búsqueda, aunque el perfil no estuviera en ella (entonces, no).
+        hoy_n = conteo.get((str(ejecuciones[0]["id"]), pid), 0) if ejecuciones else 0
+        salida[pid] = hoy_n >= objetivo and le_llega_bien(dias, objetivo)
     return salida
 
 # 8.1b: código estable de la causa de `cobertura()` (la lógica decide con él; el texto es solo para el operador y puede
@@ -368,9 +371,9 @@ def cobertura(repo, fecha=None):
                       "listas": listas, "por_comprobar": pendientes, "causa": causa, "causa_codigo": codigo,
                       # Contrato v40: páginas buscadas para esta persona en la última búsqueda, por fuente.
                       "busquedas_hoy": busquedas_ultima.get(pid, {}), "pocas_fuentes": pocas_fuentes,
-                      "umbral": umbral,
+                      "umbral": umbral,  # P-11.3b: su umbral de aviso (lo usan la tabla de huecos y el panel)
                       # «Le llega bien» (Oscar, 1 dic): 6 o más de sus últimos 7 días en su meta; hoy bajo, no.
-                      "le_llega_bien": hoy_n >= objetivo and le_llega_bien(recibidas_dias, objetivo)})  # P-11.3b: su umbral de aviso (lo usan la tabla de huecos y el panel)
+                      "le_llega_bien": hoy_n >= objetivo and le_llega_bien(recibidas_dias, objetivo)})
     orden = {"pendiente": 0, "sin_datos": 1, "cubierto": 2}
     filas.sort(key=lambda f: (orden[f["estado"]], f["hoy"], f["cliente"]))
 
