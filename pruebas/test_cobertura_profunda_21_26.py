@@ -176,18 +176,19 @@ def test_bumeran_seis_nombres_nuevos_cada_dia():
     nombres = [f"Nombre {i}" for i in range(12)]
     mapa = [{"id": "cargo:a", "consultas": nombres, "exactos": [], "similares": [], "cercanos": [],
              "paises_objetivo": ["PE"], "lugares": [], "lugares_es": []}]
+    class Cliente:
+        def __init__(self):
+            self.pedidas = set()
+
+        def post_json(self, url, cuerpo, headers=None):
+            self.pedidas.add(cuerpo["query"])
+            return {"content": []}
     por_dia = []
     estado = {}
     for dia in ("2026-12-01", "2026-12-02"):
-        pedidas = []
-
-        class Cliente:
-            def post_json(self, url, cuerpo, headers=None):
-                pedidas.append(cuerpo["query"])
-                return {"content": []}
-        jobint.buscar(Cliente(), mapa, [("PE", "Perú")], estado, 50, hoy=dia, dormir=lambda s: None,
-                      barrido_paginas=0)
-        por_dia.append(set(pedidas))
+        cliente = Cliente()
+        jobint.buscar(cliente, mapa, [("PE", "Perú")], estado, 50, hoy=dia, dormir=lambda s: None, barrido_paginas=0)
+        por_dia.append(cliente.pedidas)
     assert len(por_dia[0]) == 6 and len(por_dia[1]) == 6 and not por_dia[0] & por_dia[1]  # todos en 2 días
 
 
