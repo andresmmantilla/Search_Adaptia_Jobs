@@ -13,6 +13,7 @@ on:
 
 permissions:
   contents: read
+  actions: read # contar las corridas de hoy (máximo 2 al día)
 
 concurrency:
   group: por-confirmar-claude
@@ -21,7 +22,7 @@ concurrency:
 jobs:
   revisar:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 15
     env:
       PYTHONUNBUFFERED: "1"
       HAY_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN != '' }}
@@ -41,6 +42,22 @@ jobs:
           cache: pip
       - if: env.HAY_SUPABASE == 'true'
         run: pip install --require-hashes -r requirements.txt
+      - name: Máximo 2 revisiones al día (para no agotar la suscripción)
+        if: env.HAY_SUPABASE == 'true' && env.HAY_TOKEN == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          hoy=$(TZ=America/Bogota date +%F)
+          n=0
+          for c in $(gh run list -R "$GITHUB_REPOSITORY" --workflow por_confirmar_claude.yml --branch "$GITHUB_REF_NAME" \
+                       --limit 20 --json databaseId,createdAt --jq '.[] | "\(.databaseId)|\(.createdAt)"'); do
+            [ "${c%%|*}" = "$GITHUB_RUN_ID" ] && continue
+            [ "$(TZ=America/Bogota date -d "${c#*|}" +%F)" = "$hoy" ] && n=$((n+1))
+          done
+          if [ "$n" -ge 2 ]; then
+            echo "Hoy ya hubo $n revisiones: no se revisa otra vez (máximo 2 al día)."
+            echo "TOPE_DIA=si" >> "$GITHUB_ENV"
+          fi
       - name: Sin token de Claude (el panel oculta el botón)
         if: env.HAY_SUPABASE == 'true' && env.HAY_TOKEN != 'true'
         env:
@@ -48,7 +65,7 @@ jobs:
           SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
         run: python -m panel.por_confirmar_ia --estado sin_token
       - name: Listar pendientes (perfiles anónimos)
-        if: env.HAY_SUPABASE == 'true' && env.HAY_TOKEN == 'true'
+        if: env.HAY_SUPABASE == 'true' && env.HAY_TOKEN == 'true' && env.TOPE_DIA != 'si'
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
@@ -57,7 +74,7 @@ jobs:
           python -m panel.por_confirmar_ia --listar --salida por_confirmar/pendientes.json
       - name: Claude decide (solo lee archivos)
         id: claude
-        if: env.HAY_SUPABASE == 'true' && env.HAY_TOKEN == 'true'
+        if: env.HAY_SUPABASE == 'true' && env.HAY_TOKEN == 'true' && env.TOPE_DIA != 'si'
         uses: anthropics/claude-code-action@v1
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
@@ -67,14 +84,15 @@ jobs:
             Lee docs/POR_CONFIRMAR_CLAUDE.md y sigue exactamente sus instrucciones con el archivo
             por_confirmar/pendientes.json. Responde solo con el JSON del esquema.
           claude_args: |
-            --max-turns 8
+            --model claude-sonnet-5-5
+            --max-turns 4
             --permission-mode default
             --allowedTools Read
             --disallowedTools Bash,Edit,Write,NotebookEdit,WebFetch,WebSearch
             --json-schema '{"type":"object","additionalProperties":false,"required":["lote","decisiones"],"properties":{"lote":{"type":"string","minLength":8,"maxLength":8},"decisiones":{"type":"array","maxItems":40,"items":{"type":"object","additionalProperties":false,"required":["id","decision","confianza"],"properties":{"id":{"type":"string","minLength":3,"maxLength":80},"decision":{"type":"string","enum":["sirve","solo_base","descartar","dudosa"]},"confianza":{"type":"string","enum":["alta","media","baja"]},"perfiles":{"type":"array","maxItems":30,"items":{"type":"string"}},"paises":{"type":"array","maxItems":60,"items":{"type":"string"}},"motivo":{"type":"string","maxLength":300}}}}}}'
       - name: Aplicar las de confianza alta
         id: aplicar # si falla, ya anota él mismo (rechazada o fallo)
-        if: env.HAY_SUPABASE == 'true' && env.HAY_TOKEN == 'true'
+        if: env.HAY_SUPABASE == 'true' && env.HAY_TOKEN == 'true' && env.TOPE_DIA != 'si'
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}

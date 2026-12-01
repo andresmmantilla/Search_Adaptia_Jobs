@@ -28,7 +28,7 @@ from panel import revision
 from panel.repositorio import ErrorRepositorio, hoy
 
 TOPE = 40            # vacantes por corrida (las más útiles primero)
-LARGO_TEXTO = 1500   # caracteres del texto de cada vacante
+LARGO_TEXTO = 900    # caracteres del texto de cada vacante: con 40, la entrada queda en ≈ 15-20 mil tokens
 AUTOR = "Claude (Andrés)"
 CLAVE_ESTADO = "por_confirmar_claude"  # panel_ajustes: la última corrida (el panel muestra cuántas resolvió/dejó)
 _CORREO = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
@@ -222,6 +222,14 @@ def aplicar(repo, fecha, crudo, comprobar=None):
     return resultado
 
 
+def a_texto(datos):
+    """JSON válido con una vacante por línea: compacto (menos tokens) y legible por partes con la herramienta Read."""
+    cabeza = {k: v for k, v in datos.items() if k != "vacantes"}
+    lineas = [json.dumps(v, ensure_ascii=False, separators=(",", ":")) for v in datos["vacantes"]]
+    return (json.dumps(cabeza, ensure_ascii=False, separators=(",", ":"))[:-1] + ',"vacantes":[\n'
+            + ",\n".join(lineas) + "\n]}\n")
+
+
 def anotar(repo, **valores):
     """La última corrida en `panel_ajustes` (solo cifras y estado: nada de clientes)."""
     actual = dict(repo.ajuste(CLAVE_ESTADO, {}) or {})
@@ -248,7 +256,7 @@ def main(argv=None):
         return 0
     if a.listar:
         datos = listar(repo, fecha, max(1, min(a.tope, TOPE)))
-        texto = json.dumps(datos, ensure_ascii=False, indent=1)
+        texto = a_texto(datos)
         if a.salida:
             with open(a.salida, "w", encoding="utf-8") as f:
                 f.write(texto)

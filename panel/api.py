@@ -903,11 +903,12 @@ def crear_app(demo=False, repositorio=None, origen=None, operadores=None, accion
         if not (isinstance(acciones, AccionesDemo) or anotado.get("configurado")):
             return {"disponible": False}
         try:
-            corrida = acciones.estado_claude()
+            resumen = (acciones.resumen_claude() if hasattr(acciones, "resumen_claude")
+                       else {"corrida": acciones.estado_claude()})
         except ErrorRepositorio as e:
             registro.aviso("api:claude", RuntimeError(e.mensaje))
-            corrida = None
-        return {"disponible": True, "corrida": corrida, "ultima": anotado.get("ultima")}
+            resumen = {"corrida": None}
+        return {"disponible": True, **resumen, "ultima": anotado.get("ultima")}
 
     @app.post("/api/por-confirmar/claude")
     def lanzar_revision_claude():

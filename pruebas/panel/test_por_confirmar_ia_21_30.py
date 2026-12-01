@@ -218,3 +218,46 @@ def test_sirve_de_cargo_aprende_solo_para_los_cargos_elegidos(monkeypatch):
     monkeypatch.setattr(revision, "aprender_titulo", lambda repo, fila: aprendidos.append(fila["perfiles"]))
     revision.decidir(r, "rev-demo-funciones", "sirve", regenerar=False, perfiles={rev["perfiles"][0]["perfil_id"]})
     assert [[p["cargo_id"] for p in ps] for ps in aprendidos] == [[rev["perfiles"][0]["cargo_id"]]]
+
+
+def test_limites_de_consumo_del_flujo():
+    flujo = yaml.safe_load(FLUJO.read_text(encoding="utf-8"))
+    trabajo = flujo["jobs"]["revisar"]
+    assert trabajo["timeout-minutes"] <= 15
+    claude = next(p for p in trabajo["steps"] if str(p.get("uses", "")).startswith("anthropics/claude-code-action@"))
+    args = claude["with"]["claude_args"]
+    assert "--model claude-sonnet-5-5\n" in args
+    assert int(re.search(r"--max-turns (\d+)", args).group(1)) <= 4
+    assert "TOPE_DIA" in claude["if"]
+    tope = next(p for p in trabajo["steps"] if "TOPE_DIA=si" in str(p.get("run", "")))
+    assert "-ge 2" in tope["run"]
+    assert ia.TOPE == 40 and ia.LARGO_TEXTO <= 900
+
+
+def test_maximo_dos_revisiones_al_dia():
+    from datetime import datetime, timezone
+    from panel import acciones as ac
+    ahora = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    hechas = [{"head_branch": "main", "created_at": ahora, "status": "completed", "conclusion": "success"}] * 2
+    resumen = ac.resumen_claude(hechas, "main")
+    assert resumen["hoy"] == 2 and resumen["maximo"] == ac.MAXIMO_DIA_CLAUDE == 2
+    with pytest.raises(ErrorRepositorio) as e:
+        ac._revisar_lanzamiento(resumen)
+    assert "máximo" in e.value.mensaje
+    ac._revisar_lanzamiento(ac.resumen_claude(hechas[:1], "main"))  # con 1 hoy, sí se puede
+    d = AccionesDemo()
+    d.DURACION = 0
+    d.lanzar_claude()
+    d.lanzar_claude()
+    with pytest.raises(ErrorRepositorio):
+        d.lanzar_claude()
+    api = TestClient(crear_app(demo=True, repositorio=RepositorioDemo(), acciones=d))
+    e = api.get("/api/por-confirmar/claude").json()
+    assert e["hoy"] == 2 and e["maximo"] == 2
+
+
+def test_listado_compacto_una_vacante_por_linea():
+    datos = ia.listar(RepositorioDemo(), hoy())
+    texto = ia.a_texto(datos)
+    assert json.loads(texto) == datos
+    assert len(texto.splitlines()) == len(datos["vacantes"]) + 2

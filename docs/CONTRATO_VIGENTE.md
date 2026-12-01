@@ -787,7 +787,11 @@ puede comprobar (v50). Presupuestos en `datos/config.yaml`.
   **suscripción de Claude del cliente** (secreto `CLAUDE_CODE_OAUTH_TOKEN`, de `claude setup-token`; nunca la API de
   pago). Sin el secreto termina en verde sin hacer nada y el panel oculta el botón (el flujo anota `configurado` en
   `panel_ajustes.por_confirmar_claude`, con la última corrida en cifras).
-  - `python -m panel.por_confirmar_ia --listar`: las **40** pendientes más útiles en JSON. Perfiles **anónimos**
+  - **Límites de consumo (Oscar, 1 dic):** modelo fijo Sonnet (`--model claude-sonnet-5-5`), `--max-turns 4`, el
+    trabajo corta a los 15 min, **como máximo 2 corridas por día de Bogotá** (el panel no lanza una tercera y lo explica;
+    el flujo cuenta las de hoy y sale sin llamar a Claude si ya hubo 2) y entrada compacta (40 pendientes, 900
+    caracteres de texto cada una, una por línea): ≈ 15-20 mil tokens de datos.
+  - `python -m panel.por_confirmar_ia --listar`: las **40** pendientes más útiles en JSON (una por línea). Perfiles **anónimos**
     (P01…, por id: cargo, dónde vive y dónde más puede trabajar, modalidades, idiomas y nivel de inglés máximo); nada de
     nombres, ids, correos ni teléfonos; del aviso se tapan correos, teléfonos y enlaces. Un `lote` (huella de los
     perfiles activos) liga la respuesta a esa lista.

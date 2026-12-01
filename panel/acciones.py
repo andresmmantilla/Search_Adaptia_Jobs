@@ -104,12 +104,31 @@ def resumir(corridas, rama):
 # escribe la rama publicado y tiene su propio grupo de concurrencia.
 FLUJO_CLAUDE = "por_confirmar_claude.yml"
 YA_HAY_CLAUDE = "Claude ya está revisando «Por confirmar»: espera a que termine."
+# Para no agotar la suscripción del cliente (Oscar, 1 dic): como mucho 2 revisiones por día de Bogotá. El flujo lo
+# vuelve a comprobar por su cuenta (por si se lanza a mano desde Actions).
+MAXIMO_DIA_CLAUDE = 2
+TOPE_DIA_CLAUDE = (f"Hoy ya se hicieron {MAXIMO_DIA_CLAUDE} revisiones con Claude (el máximo del día, para no agotar "
+                   "la suscripción). Vuelve a intentarlo mañana.")
 
 
 def ultima_de(corridas, rama):
     """P-21.30: la última corrida (en la rama principal) del flujo de Claude, o None."""
     c = next((c for c in corridas if isinstance(c, dict) and c.get("head_branch") == rama), None)
     return _corrida(c) if c else None
+
+
+def resumen_claude(corridas, rama):
+    """La última corrida y cuántas se pidieron hoy (día de Bogotá), en la rama principal."""
+    propias = [c for c in corridas if isinstance(c, dict) and c.get("head_branch") == rama]
+    return {"corrida": ultima_de(propias, rama), "hoy": sum(1 for c in propias if _de_hoy(c)),
+            "maximo": MAXIMO_DIA_CLAUDE}
+
+
+def _revisar_lanzamiento(resumen):
+    if resumen["corrida"] and resumen["corrida"]["estado"] in ("en_cola", "corriendo"):
+        raise ErrorRepositorio(YA_HAY_CLAUDE, 409)
+    if resumen["hoy"] >= MAXIMO_DIA_CLAUDE:
+        raise ErrorRepositorio(TOPE_DIA_CLAUDE, 409)
 
 
 class AccionesGitHub:
@@ -187,18 +206,19 @@ class AccionesGitHub:
                                        f"({FLUJO_CLAUDE}) en la rama principal.", e.estado) from None
             raise
 
+    def resumen_claude(self):
+        corridas = self._pedir_claude("GET", "/runs", params={"per_page": 20}).json()
+        return resumen_claude(corridas.get("workflow_runs") or [], self.rama())
+
     def estado_claude(self):
-        corridas = self._pedir_claude("GET", "/runs", params={"per_page": 5}).json()
-        return ultima_de(corridas.get("workflow_runs") or [], self.rama())
+        return self.resumen_claude()["corrida"]
 
     def lanzar_claude(self):
         with self._cerrojo:
             # GitHub tarda unos segundos en listar la corrida pedida: no se pide otra en ese rato.
             if self._ultimo_claude is not None and time.monotonic() - self._ultimo_claude < ESPERA_ENTRE_LANZAMIENTOS:
                 raise ErrorRepositorio(YA_HAY_CLAUDE, 409)
-            ultima = self.estado_claude()
-            if ultima and ultima["estado"] in ("en_cola", "corriendo"):
-                raise ErrorRepositorio(YA_HAY_CLAUDE, 409)
+            _revisar_lanzamiento(self.resumen_claude())
             self._pedir_claude("POST", "/dispatches", json={"ref": self.rama()})
             self._ultimo_claude = time.monotonic()
             return {"lanzada": True}
@@ -211,7 +231,7 @@ class AccionesDemo:
 
     def __init__(self):
         self._pedida = None  # (monotonic, created_at)
-        self._claude = None  # P-21.30: la revisión con Claude simulada, igual
+        self._claude = []  # P-21.30: las revisiones con Claude simuladas, igual: [(monotonic, created_at)]
 
     def estado(self, fresco=False):
         corridas = []
@@ -232,17 +252,19 @@ class AccionesDemo:
         return {"lanzada": True}
 
 
+    def resumen_claude(self):
+        corridas = [{"head_branch": "main", "created_at": creada,
+                     "status": "in_progress" if time.monotonic() - t < self.DURACION else "completed",
+                     "conclusion": None if time.monotonic() - t < self.DURACION else "success"}
+                    for t, creada in reversed(self._claude)]
+        return resumen_claude(corridas, "main")
+
     def estado_claude(self):
-        if not self._claude:
-            return None
-        corriendo = time.monotonic() - self._claude[0] < self.DURACION
-        return _corrida({"created_at": self._claude[1], "status": "in_progress" if corriendo else "completed",
-                         "conclusion": None if corriendo else "success"})
+        return self.resumen_claude()["corrida"]
 
     def lanzar_claude(self):
-        if (self.estado_claude() or {}).get("estado") == "corriendo":
-            raise ErrorRepositorio(YA_HAY_CLAUDE, 409)
-        self._claude = (time.monotonic(), datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"))
+        _revisar_lanzamiento(self.resumen_claude())
+        self._claude.append((time.monotonic(), datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")))
         return {"lanzada": True}
 
 

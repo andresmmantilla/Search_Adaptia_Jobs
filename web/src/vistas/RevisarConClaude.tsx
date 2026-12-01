@@ -13,7 +13,13 @@ type Ultima = {
   dejadas?: number;
   motivo?: string;
 } | null;
-type Estado = { disponible: boolean; corrida?: Corrida; ultima?: Ultima };
+type Estado = {
+  disponible: boolean;
+  corrida?: Corrida;
+  ultima?: Ultima;
+  hoy?: number; // revisiones pedidas hoy (día de Bogotá)
+  maximo?: number; // tope diario, para no agotar la suscripción
+};
 
 const ESPERA_PEDIDA = 180_000; // como «Buscar ahora»
 const enCurso = (c?: Corrida) =>
@@ -86,6 +92,8 @@ export function RevisarConClaude({
 
   if (!estado?.disponible) return null;
   const corriendo = enCurso(estado.corrida) || esperando;
+  const agotado =
+    estado.maximo !== undefined && (estado.hoy ?? 0) >= estado.maximo;
   async function revisar() {
     setPidiendo(true);
     try {
@@ -107,7 +115,7 @@ export function RevisarConClaude({
       <button
         className="button secondary"
         onClick={revisar}
-        disabled={corriendo || pidiendo}
+        disabled={corriendo || pidiendo || agotado}
         title="Claude resuelve las pendientes claras; las dudosas quedan para ti"
       >
         <Bot size={15} />
@@ -117,6 +125,13 @@ export function RevisarConClaude({
       </button>
       {!corriendo && estado.ultima && (
         <span className="helper">{textoUltima(estado.ultima)}</span>
+      )}
+      {!corriendo && estado.maximo !== undefined && (
+        <span className="helper">
+          {agotado
+            ? `Hoy ya se hicieron las ${estado.maximo} revisiones del día (el máximo, para no agotar tu suscripción de Claude). Vuelve mañana.`
+            : `Hoy: ${estado.hoy ?? 0} de ${estado.maximo} revisiones.`}
+        </span>
       )}
     </span>
   );
