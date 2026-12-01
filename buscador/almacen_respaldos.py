@@ -6,9 +6,10 @@ de Supabase admite como máximo 50 MB por archivo y 1 GB en total, por eso:
 - cada respaldo es una carpeta `<tipo>/<AAAA-MM-DD>_<ejecución>/` con `parte-000`, `parte-001`… y, al final,
   `manifiesto.json` (tamaño y sha256 del total y de cada trozo). Sin manifiesto el respaldo no cuenta como válido;
 - tras subir se vuelve a bajar cada trozo y se compara tamaño y sha256: si algo no cuadra, el job falla;
-- retención por tipo (`CONSERVAR`, o `CONSERVAR_PRO` con `SUPABASE_PLAN=pro`): de los semanales quedan los 2 últimos
-  válidos (8 en Pro) y de los de instalación (antes de migrar, acción «Preparar Supabase») el último; nunca se borra el último válido de ningún tipo. Los de «antes de
-  limpiar» y los del traspaso no se borran solos (plan gratuito, decisión de Oscar 27 nov).
+- retención por tipo (`retencion`): de los semanales quedan los 2 últimos válidos (8 con `SUPABASE_PLAN=pro`) y de
+  los de instalación (antes de migrar, acción «Preparar Supabase») el último; nunca se borra el último válido de
+  ningún tipo. Los de «antes de limpiar» y los del traspaso no se borran solos (decisión de Oscar 27 nov: son copias
+  previas a un cambio irreversible).
 - el del traspaso se guarda en el bucket del proyecto de DESTINO (`traspaso.py`): es el que queda en uso.
 
 Usa SUPABASE_URL y SUPABASE_SECRET_KEY (la clave nunca se imprime). Nada aquí descifra: la clave de cifrado no hace falta.
@@ -38,7 +39,7 @@ LIMITE_BUCKET = 50 * 1000 * 1000  # el bucket rechaza cualquier archivo mayor
 CONSERVAR = {"semanal": 2, "instalacion": 1}
 # P-21.28 (decisión de Oscar, 1 dic): con Supabase Pro (`SUPABASE_PLAN=pro`, 100 GB de Storage) quedan las 8 últimas
 # semanales (~0,8 GB). En el plan gratuito siguen 2: 8 copias de ~90 MB no caben en 1 GB junto a las demás.
-CONSERVAR_PRO = {"semanal": 8, "instalacion": 1}
+SEMANALES_PRO = 8
 CUOTA_GRATUITA = 1000 * 1000 * 1000  # 1 GB de Storage en el plan gratuito
 AVISO = 0.8                      # aviso si la próxima copia (mientras convive con las demás) pasaría del 80 %
 TIPOS = ("semanal", "antes-de-limpiar", "instalacion", "traspaso")
@@ -256,10 +257,10 @@ def validos(almacen, tipo, todas=None):
     return salida
 
 
-def retencion(plan=None):
-    """Cuántos válidos se guardan por tipo según el plan de Supabase (`inventario.plan`: `SUPABASE_PLAN`, «free» si
+def retencion(plan):
+    """Cuántos válidos se guardan por tipo según el plan de Supabase (`inventario.plan()`: «free» si `SUPABASE_PLAN`
     falta o es desconocido, así un error en la variable nunca llena el bucket gratuito)."""
-    return CONSERVAR_PRO if inventario.plan(plan) == "pro" else CONSERVAR
+    return {**CONSERVAR, "semanal": SEMANALES_PRO} if plan == "pro" else CONSERVAR
 
 
 def podar(almacen, tipo, conservar=None, ahora=None):
@@ -269,7 +270,7 @@ def podar(almacen, tipo, conservar=None, ahora=None):
     migración): se deja; si quedó a medias, lo borra una poda posterior."""
     if tipo not in CONSERVAR:
         return []
-    conservar = max(1, retencion()[tipo] if conservar is None else conservar)
+    conservar = max(1, retencion(inventario.plan())[tipo] if conservar is None else conservar)
     desde_ayer = f"{(ahora or datetime.now(timezone.utc)) - timedelta(days=1):%Y-%m-%d}"
     todas = carpetas(almacen, tipo)
     buenos = validos(almacen, tipo, todas)
@@ -354,12 +355,13 @@ def _subir_cli(args, almacen):
               f"- {mb(m['tamano'])} en {len(m['partes'])} trozos, comprobados al bajarlos de nuevo",
               f"- sha256 `{m['sha256']}`"]
     try:
-        borradas = podar(almacen, args.tipo)
+        plan = inventario.plan()
+        conservar = retencion(plan).get(args.tipo)
+        borradas = podar(almacen, args.tipo, conservar=conservar)
         if borradas:
             lineas.append(f"- Se borraron {len(borradas)} respaldos «{args.tipo}» viejos "
-                          f"(quedan los últimos {retencion()[args.tipo]})")
+                          f"(quedan los últimos {conservar})")
         usado = ocupado(almacen)
-        plan = inventario.plan()
         cuota = inventario.PLANES[plan]["storage"]
         lineas.append(f"- El bucket ocupa {mb(usado)} de {mb(cuota)} del plan {'Pro' if plan == 'pro' else 'gratuito'}")
         # La próxima copia se sube antes de podar: durante la subida convive con todas las de ahora.

@@ -69,7 +69,7 @@ primero en el gestor y después se pega allí. Los menús de GitHub, Render, Sup
 | `INFOJOBS_CLIENT_ID` e `INFOJOBS_CLIENT_SECRET` (optativos; **hoy no existen**) | API oficial de InfoJobs | Andrés, si InfoJobs reabre el registro | developer.infojobs.net ([ACTIVAR_INFOJOBS_API.md](ACTIVAR_INFOJOBS_API.md)) | No | Nada: InfoJobs se lee por su página, con menos datos |
 | `SUPABASE_URL_DESTINO`, `SUPABASE_SECRET_KEY_DESTINO`, `SUPABASE_DB_URL_DESTINO` (**hoy no existen**) | Solo para copiar a otro proyecto con `traspaso.yml` (el 1 dic no se usa: la base se transfiere, no se copia) | Andrés | Se crean para ese traspaso y se borran al terminar | No | Solo falla ese traspaso |
 | `CLAUDE_CODE_OAUTH_TOKEN` | **Sobra:** lo usaban los flujos de revisión con Claude, quitados el 1 dic (P-21.28) | Oscar (suscripción personal) | **Borrarlo** (papelera): [TRASPASO_PASO_A_PASO.md](TRASPASO_PASO_A_PASO.md) §7 | Sí (27 nov 2027); ya no importa | Nada: ningún flujo lo lee |
-| `GITHUB_TOKEN` | Lo pone GitHub en cada corrida | GitHub | Nada que hacer | Dura lo que la corrida | — |
+| `GITHUB_TOKEN` | Lo pone GitHub en cada corrida. Con él «Dependabot automático» fusiona los PR de parche o menor (permiso de escritura solo en ese trabajo y solo para PR de Dependabot) | GitHub | Nada que hacer | Dura lo que la corrida | — |
 
 ### Variables, entornos y Pages de GitHub (Settings → Secrets and variables → Actions → Variables · Settings → Environments · Settings → Pages)
 
@@ -77,7 +77,7 @@ primero en el gestor y después se pega allí. Los menús de GitHub, Render, Sup
 |---|---|---|---|---|---|
 | `CAPTURA_HORARIA_ACTIVA` (variable, `true`) | Enciende la captura horaria en instalaciones manuales; con la instalación automática vigente (la de hoy) la captura corre igual. Conservarla en `true` | Andrés | Variables | No | Hoy nada; en una instalación manual, la captura horaria no corre y las vacantes llegan una vez al día |
 | `AVISO_GITHUB_USUARIO` (variable) | A quién menciona el Vigía en el issue «Atención: Adaptia» (tras el traspaso: `andresmmantilla, oscargarciaux-maker`) | Andrés | Variables | No | El issue se abre sin mención: nadie recibe el correo |
-| `SUPABASE_PLAN` (variable; `pro` tras el traspaso) | Plan contra el que el Vigía y el inventario miden la base y las copias, y cuántas copias semanales se guardan (8 en Pro, 2 en el gratuito) | Andrés | Variables | No | Se mide contra el plan gratuito: avisa antes de tiempo (nunca calla un aviso) y solo quedan 2 copias semanales |
+| `SUPABASE_PLAN` (variable; `pro` tras el traspaso) | Plan contra el que el Vigía y el inventario miden la base y las copias, y cuántas copias semanales se guardan (8 en Pro, 2 en el gratuito) | Andrés | Variables | No | Se mide contra el plan gratuito: avisa antes de tiempo (nunca calla un aviso) y **la copia siguiente borra las semanales viejas y deja solo 2** (también si se escribe mal: solo vale `pro`) |
 | `ESTADO_SUPABASE_ACTIVO` (variable; **hoy no existe**) | Solo para instalaciones manuales antiguas | — | — | — | Nada: «Preparar Supabase» lo deduce de la base |
 | `PAGES_POR_ACTIONS` (variable) | **Sobra:** era de la web antigua de Pages | — | **Borrarla** (papelera) | — | Nada: ningún flujo ni código la lee |
 | Entorno `reloj` (Wait timer 30) | Hace que el Reloj espere 30 min entre relevos | Andrés | Settings → Environments ([ACTIVAR_RELOJ.md](ACTIVAR_RELOJ.md)) | No; **desaparece si el repositorio se hace privado en el plan Free** | El Reloj se para y la búsqueda llega 8–12 h tarde |

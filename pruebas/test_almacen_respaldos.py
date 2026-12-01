@@ -229,19 +229,27 @@ def _paso(texto, nombre):
     return texto[inicio:fin if fin != -1 else len(texto)]
 
 
-@pytest.mark.parametrize("flujo,tipo", [("respaldo.yml", "semanal"), ("limpiar_fuera_objetivo.yml", "antes-de-limpiar")])
-def test_workflows_suben_a_storage_y_el_artefacto_dura_un_dia(flujo, tipo):
+def _paso_storage(flujo, tipo):
     texto = (RAIZ / ".github" / "workflows" / flujo).read_text(encoding="utf-8")
     paso = _paso(texto, "Guardar la copia en Storage privado")
     assert f"python -m buscador.almacen_respaldos subir --tipo {tipo}" in paso
     assert "SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}" in paso
     assert "SUPABASE_BACKUP_KEY" not in paso  # subir no necesita descifrar
     assert "retention-days: 90" not in texto
-    if flujo == "respaldo.yml":
-        # 9.5 (P-21.28): la subida semanal a Storage se confirmó en real (27 y 29 nov): ya no hay artefacto público.
-        assert "upload-artifact" not in texto and "Red de seguridad" not in texto
-        assert "SUPABASE_PLAN: ${{ vars.SUPABASE_PLAN }}" in paso  # 8 semanales en Pro (P-21.28)
-        return
+    return texto, paso
+
+
+def test_respaldo_semanal_sube_a_storage_con_el_plan_y_sin_artefacto_publico():
+    """9.5 (P-21.28): la subida semanal se confirmó en real (27 y 29 nov): ya no hay artefacto público. El plan decide
+    cuántas semanales quedan (8 en Pro)."""
+    texto, paso = _paso_storage("respaldo.yml", "semanal")
+    assert "upload-artifact" not in texto and "Red de seguridad" not in texto
+    assert "SUPABASE_PLAN: ${{ vars.SUPABASE_PLAN }}" in paso
+
+
+def test_antes_de_limpiar_sube_a_storage_y_su_artefacto_dura_un_dia():
+    """Sin corrida real desde el 27 nov: conserva la red de seguridad de 1 día (9.5)."""
+    texto, _ = _paso_storage("limpiar_fuera_objetivo.yml", "antes-de-limpiar")
     assert texto.index("--fase respaldo") < texto.index("almacen_respaldos subir") < texto.index("upload-artifact")
     red = _paso(texto, "Red de seguridad temporal")
     assert "retention-days: 1\n" in red + "\n"
@@ -333,7 +341,7 @@ def test_con_supabase_pro_quedan_8_semanales_y_en_el_gratuito_2(tmp_path, monkey
         ar.podar(almacen, "semanal")
     quedan = [c.rsplit("_", 1)[1] for c, _ in ar.validos(almacen, "semanal")]
     assert quedan == [str(s) for s in range(10 - semanales, 10)]
-    assert ar.retencion()["instalacion"] == 1
+    assert ar.retencion("pro") == {"semanal": 8, "instalacion": 1} and ar.retencion("free") == ar.CONSERVAR
 
 
 def test_retencion_por_tipo_dos_semanales_una_de_instalacion_y_el_resto_no_se_borra(tmp_path, monkeypatch):

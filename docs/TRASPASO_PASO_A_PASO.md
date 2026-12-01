@@ -96,7 +96,8 @@ Administrator o Developer) en la de destino **con la misma cuenta**. Por eso And
   **Settings** → **Secrets and variables** → **Actions** → pestaña **Variables** → **New repository variable** →
   nombre `SUPABASE_PLAN`, valor `pro` → **Add variable**. Desde ahí el Vigía mide la base contra 8 GB y las copias
   contra 100 GB, y la copia semanal guarda las **8 últimas** en lugar de 2 (las más viejas se borran solas). Si se
-  olvida, avisa antes de tiempo contra 500 MB y 1 GB y guarda solo 2 copias: no rompe nada.
+  olvida o se escribe mal, avisa antes de tiempo contra 500 MB y 1 GB y la copia siguiente deja solo las 2 últimas
+  semanales (borra las más viejas): no rompe nada, pero se pierden semanas de copias.
 - [ ] **Andrés (1 min):** si había subido a Oscar a Administrator, bajarlo de nuevo a **Developer**
   (Organization settings → Team → rol de Oscar → Developer).
 - [ ] **Andrés (1 min):** comprobar que el correo de facturación es el suyo (Organization settings → **Billing**).
@@ -126,7 +127,7 @@ secretos ni ajustes).
     repository secret** y pegarlo desde el gestor.
   - **Misma página, pestaña Variables:** están `CAPTURA_HORARIA_ACTIVA` (en `true`), `SUPABASE_PLAN` (en `pro`, del
     paso 3) y `AVISO_GITHUB_USUARIO` (`ESTADO_SUPABASE_ACTIVO` hoy no existe y no hace falta: «Preparar Supabase» lo
-    deduce de la base). Editar esta última (lápiz) para que diga
+    deduce de la base). Editar `AVISO_GITHUB_USUARIO` (lápiz) para que diga
     exactamente `andresmmantilla, oscargarciaux-maker` (Andrés primero: es el contacto principal) → **Update
     variable**. Si falta alguna, **New repository variable**.
   - **Settings → Environments → `reloj`:** tiene **Wait timer** marcado con `30`. Si no existe o no lo tiene, seguir

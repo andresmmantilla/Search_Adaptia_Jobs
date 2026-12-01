@@ -12,7 +12,9 @@ name: Dependabot automático
 # `--match-head-commit` para no fusionar un commit distinto del que pasó las pruebas. Si con el tiempo se activan
 # «Allow auto-merge» y un ruleset con esas cinco suites, se puede pasar a `gh pr merge --auto` (docs/SI_ALGO_FALLA.md).
 # Un PR que cambie archivos de .github/workflows (actualizaciones de acciones) puede no poder fusionarse con
-# GITHUB_TOKEN: entonces deja un comentario y queda abierto, sin rojo.
+# GITHUB_TOKEN: entonces deja un comentario (una sola vez por PR) y queda abierto, sin rojo. Tras fusionar relanza
+# «Pruebas» sobre main: un merge con GITHUB_TOKEN no dispara `push` y así lo fusionado también pasa por CI.
+# Si una suite sale en rojo y alguien la relanza hasta verde, este flujo no vuelve a intentarlo: se fusiona a mano.
 on:
   pull_request:
     types: [opened, synchronize, reopened]
@@ -33,6 +35,7 @@ jobs:
       contents: write
       pull-requests: write
       checks: read
+      actions: write # solo para relanzar «Pruebas» sobre main tras fusionar
     steps:
       - name: Leer qué tipo de actualización es
         id: meta
@@ -69,9 +72,13 @@ jobs:
             if [ "$listo" = si ]; then
               if gh pr merge "$PR" --squash --match-head-commit "$SHA"; then
                 echo "Fusionado: $TIPO con las cinco suites en verde."
+                gh workflow run pruebas.yml --ref "${{ github.event.repository.default_branch }}"                   || echo "::warning::No se pudo relanzar «Pruebas» sobre la rama principal."
               else
                 echo "::warning::No se pudo fusionar solo; queda abierto."
-                gh pr comment "$PR" --body "No se pudo fusionar solo (puede que cambie flujos de GitHub o que la rama haya cambiado). Las cinco suites estaban en verde: fusionarlo a mano." || true
+                AVISO="No se pudo fusionar solo (puede que cambie flujos de GitHub o que la rama haya cambiado). Las cinco suites estaban en verde: fusionarlo a mano."
+                if ! gh pr view "$PR" --json comments --jq '.comments[].body' | grep -qF "No se pudo fusionar solo"; then
+                  gh pr comment "$PR" --body "$AVISO" || true
+                fi
               fi
               exit 0
             fi

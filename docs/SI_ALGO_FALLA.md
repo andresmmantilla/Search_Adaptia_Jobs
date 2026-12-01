@@ -690,7 +690,9 @@ Revisa en este orden:
   `auditoria`) terminaron en verde sobre ese mismo cambio. Espera hasta 60 minutos.
 - **Quedan abiertos, a propósito:** las versiones **mayores**, los que tienen alguna suite en rojo y los que tardaron
   más de 60 minutos. Si el PR cambia flujos de GitHub (actualizaciones de «actions»), GitHub puede no dejar que se
-  fusione solo: el flujo deja un comentario en el PR y lo deja abierto.
+  fusione solo: el flujo deja un comentario en el PR y lo deja abierto. Si una suite salió en rojo y alguien la
+  relanzó hasta verde, el flujo no vuelve a intentarlo: ese PR también se fusiona a mano. Tras cada fusión automática
+  vuelve a correr «Pruebas» sobre `main`: si esa corrida sale en rojo, [llama a un desarrollador](#llamar-desarrollador).
 - **Qué hacer:** no es urgente. Una vez al mes, mira GitHub → **Pull requests**. Un PR de Dependabot con todo en verde
   y el comentario «No se pudo fusionar solo» se puede fusionar a mano (**Squash and merge**). Uno en rojo o de versión
   mayor: [llama a un desarrollador](#llamar-desarrollador); no lo fusiones.
