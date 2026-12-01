@@ -4,9 +4,12 @@ import { useMemo, useState } from "react";
 import { api } from "./api";
 import type {
   CampoCargo,
+  Cargo,
+  Cliente,
   Configuracion,
   EstadoConfig,
   Notificar,
+  Perfil,
 } from "./types";
 import { LIMITE_TECNICO, conMetas } from "./perfiles";
 
@@ -206,13 +209,57 @@ export function useConfiguracion(notify: Notificar) {
     );
     return r.aplicado;
   }
+  // #166: un estado que llega del servidor pasa a ser lo editado, sin cambios pendientes.
+  function recibir(e: EstadoConfig) {
+    setEstado(e);
+    setDraft(e.borrador);
+    setDirty(false);
+  }
+  // #166: «Aplicar cambios» de los formularios de cargo y de cliente (contrato v49: guarda y deja en uso de verdad).
+  async function guardarCargo(c: Cargo) {
+    const nuevo = !draft.cargos.some((x) => x.id === c.id);
+    return aplicar(
+      {
+        ...draft,
+        cargos: nuevo
+          ? [...draft.cargos, c]
+          : draft.cargos.map((x) => (x.id === c.id ? c : x)),
+      },
+      (nuevo ? "Cargo añadido." : "Cargo actualizado.") +
+        " Cambios aplicados: la próxima búsqueda los usa.",
+    );
+  }
+  async function guardarCliente(c: Cliente, ps: Perfil[]) {
+    // Lista grande del 16 nov: un cargo archivado vuelve solo cuando se le asigna un perfil.
+    const usados = new Set(ps.filter((p) => p.activo).map((p) => p.cargo_id));
+    const nuevo = !draft.clientes.some((x) => x.id === c.id);
+    const r = await aplicar(
+      {
+        ...draft,
+        cargos: draft.cargos.map((x) =>
+          !x.activo && usados.has(x.id) ? { ...x, activo: true } : x,
+        ),
+        clientes: nuevo
+          ? [...draft.clientes, c]
+          : draft.clientes.map((x) => (x.id === c.id ? c : x)),
+        perfiles: [
+          ...draft.perfiles.filter((p) => p.cliente_id !== c.id),
+          ...ps,
+        ],
+      },
+      (nuevo ? "Cliente añadido." : "Cliente actualizado.") +
+        " Cambios aplicados: la próxima búsqueda los usa.",
+    );
+    return { ...r, nuevo };
+  }
   return {
     anadirTermino,
+    recibir,
+    guardarCargo,
+    guardarCliente,
     estado,
     setEstado,
     draft,
-    setDraft,
-    setDirty,
     dirty,
     busy,
     setBusy,

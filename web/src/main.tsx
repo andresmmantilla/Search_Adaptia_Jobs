@@ -72,8 +72,6 @@ function App() {
     estado,
     setEstado,
     draft,
-    setDraft,
-    setDirty,
     dirty,
     busy,
     setBusy,
@@ -83,6 +81,9 @@ function App() {
     cambiar,
     aplicar,
     anadirTermino,
+    recibir,
+    guardarCargo,
+    guardarCliente,
   } = useConfiguracion(notify);
   const resultados = useResultados(
     sesion,
@@ -102,9 +103,7 @@ function App() {
   const [importando, setImportando] = useState(false);
   const [aBorrar, setABorrar] = useState<Cliente | null>(null);
   function recibirEstado(e: EstadoConfig) {
-    setEstado(e);
-    setDraft(e.borrador);
-    setDirty(false);
+    recibir(e);
     setImportando(false);
     setABorrar(null);
     setSelectedClient(e.borrador.clientes.find((x) => x.activo)?.id || "");
@@ -168,10 +167,8 @@ function App() {
           api<EstadoConfig>("/config"),
           lasPideElResumen ? null : api<Ejecucion[]>("/ejecuciones"),
         ]);
-        setEstado(c);
-        setDraft(c.borrador);
+        recibir(c);
         if (e) setRuns(e);
-        setDirty(false);
         setSelectedClient(
           (v) => v || c.borrador.clientes.find((x) => x.activo)?.id || "",
         );
@@ -441,18 +438,7 @@ function App() {
           notify={notify}
           onClose={() => setModal(null)}
           onSave={async (c) => {
-            const nuevo = !draft.cargos.some((x) => x.id === c.id);
-            // Contrato v49: «Aplicar cambios» del formulario guarda y deja en uso de verdad.
-            const r = await aplicar(
-              {
-                ...draft,
-                cargos: nuevo
-                  ? [...draft.cargos, c]
-                  : draft.cargos.map((x) => (x.id === c.id ? c : x)),
-              },
-              (nuevo ? "Cargo añadido." : "Cargo actualizado.") +
-                " Cambios aplicados: la próxima búsqueda los usa.",
-            );
+            const r = await guardarCargo(c);
             if (r.guardado) setModal(null);
             return r.guardado;
           }}
@@ -469,29 +455,7 @@ function App() {
             cambiar({ ...draft, cargos: [...draft.cargos, nuevo] })
           }
           onSave={async (c, ps) => {
-            // Lista grande del 16 nov: un cargo archivado vuelve solo cuando se le asigna un perfil.
-            const usados = new Set(
-              ps.filter((p) => p.activo).map((p) => p.cargo_id),
-            );
-            const nuevo = !draft.clientes.some((x) => x.id === c.id);
-            // Contrato v49: «Aplicar cambios» del formulario guarda y deja en uso de verdad.
-            const r = await aplicar(
-              {
-                ...draft,
-                cargos: draft.cargos.map((x) =>
-                  !x.activo && usados.has(x.id) ? { ...x, activo: true } : x,
-                ),
-                clientes: nuevo
-                  ? [...draft.clientes, c]
-                  : draft.clientes.map((x) => (x.id === c.id ? c : x)),
-                perfiles: [
-                  ...draft.perfiles.filter((p) => p.cliente_id !== c.id),
-                  ...ps,
-                ],
-              },
-              (nuevo ? "Cliente añadido." : "Cliente actualizado.") +
-                " Cambios aplicados: la próxima búsqueda los usa.",
-            );
+            const { nuevo, ...r } = await guardarCliente(c, ps);
             if (!r.guardado) return r.motivo;
             setModal(null);
             // Contrato v49: al crear un cliente, ofrecer buscar ya para él (desde su detalle en el Resumen).
