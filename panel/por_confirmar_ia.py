@@ -27,8 +27,8 @@ from buscador import normalizar, paises
 from panel import revision
 from panel.repositorio import ErrorRepositorio, hoy
 
-TOPE = 40            # vacantes por corrida (las más útiles primero); lo que usa el botón del panel
-TOPE_MAXIMO = 80     # Oscar, 1 dic: a mano desde Actions se puede pedir hasta 80 (`tope` del flujo)
+TOPE = 40            # por defecto de `--listar` sin `--tope`
+TOPE_MAXIMO = 80     # Oscar, 1 dic: el botón del panel revisa hasta 80 (`tope` del flujo)
 LARGO_TEXTO = 900    # caracteres del texto de cada vacante: con 40, la entrada queda en ≈ 15-20 mil tokens
 AUTOR = "Claude (Andrés)"
 CLAVE_ESTADO = "por_confirmar_claude"  # panel_ajustes: la última corrida (el panel muestra cuántas resolvió/dejó)
@@ -184,7 +184,10 @@ def validar(repo, fecha, crudo, resolver_todo=False):
         elif d.decision in ("sirve", "solo_base") and not de_cargo and not codigos:
             errores.append(f"entrada {n}: falta «paises»")
         else:
-            listas.append({"id": d.id, "decision": d.decision, "confianza": d.confianza, "de_cargo": de_cargo,
+            decision = d.decision
+            if resolver_todo and decision == "sirve" and d.confianza == "baja":
+                decision = "descartar"  # Oscar, 1 dic: lo que no está probado no pasa a un cliente
+            listas.append({"id": d.id, "decision": decision, "confianza": d.confianza, "de_cargo": de_cargo,
                            "perfil_ids": {de_alias[a] for a in pedidos}, "paises": codigos, "motivo": d.motivo})
     if errores:
         raise ErrorRepositorio("La respuesta de Claude tiene errores; no se aplica nada: " + "; ".join(errores[:5]), 422)

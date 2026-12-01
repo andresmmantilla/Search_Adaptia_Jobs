@@ -21,8 +21,8 @@ Panorama para el operador: `docs/COMO_FUNCIONA_AHORA.md`. `docs/PLAN.md` es dise
   contratación. **Única excepción (Oscar, 1 dic, P-21.30):** «Revisar con Claude» en «Por confirmar», con la
   suscripción de Claude del cliente (`por_confirmar_claude.yml`): Claude solo lee las pendientes anónimas y
   `docs/POR_CONFIRMAR_CLAUDE.md`; Python valida y aplica solo las de confianza alta con las funciones de los botones
-  (cuentan como del operador también para el aprendizaje); lo dudoso queda para el operador. A mano desde Actions
-  (Oscar, 1 dic) se puede pedir `resolver_todo` (aplica toda decisión no «dudosa», con cualquier confianza), hasta 80.
+  (cuentan como del operador también para el aprendizaje). Desde el 1 dic (Oscar) el botón RESUELVE TODO (hasta 80):
+  se aplica toda decisión no «dudosa»; un «sirve» de confianza baja se descarta (no pasa a un cliente).
 - **Nada se envía solo.** WhatsApp solo con `wa.me` y a mano; no hay API de WhatsApp ni automatización de mensajes.
 - **LinkedIn nunca con la sesión ni la cookie de nadie** (`li_at` incluida), ni actores de Apify que la pidan.
 - **No modificar SQL ya registrado** en `supabase/migraciones/`: se añade una migración nueva (y se agrega a

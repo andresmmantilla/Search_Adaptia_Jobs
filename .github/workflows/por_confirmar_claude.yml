@@ -10,16 +10,16 @@ name: Por confirmar con Claude
 # se aplican las de confianza alta; las demás quedan en la bandeja.
 on:
   workflow_dispatch:
-    # Oscar, 1 dic: el botón del panel no manda entradas (usa lo de por defecto). A mano desde Actions se puede pedir
-    # una revisión más grande que lo resuelva todo.
+    # Oscar, 1 dic: el botón del panel no manda entradas, así que usa lo de por defecto: hasta 80 y RESOLVER TODO
+    # (la bandeja queda vacía; un «sirve» de confianza baja no pasa: se descarta).
     inputs:
       tope:
-        description: "Vacantes a revisar (máximo 80; el botón usa 40)"
-        default: "40"
+        description: "Vacantes a revisar (máximo 80)"
+        default: "80"
       resolver_todo:
-        description: "Resolver todo: aplicar toda decisión que no sea «dudosa», con cualquier confianza"
+        description: "Resolver todo (el botón del panel lo usa siempre): la bandeja queda vacía"
         type: boolean
-        default: false
+        default: true
       forzar:
         description: "Saltarse el máximo de 2 revisiones al día"
         type: boolean
@@ -86,7 +86,7 @@ jobs:
           TOPE: ${{ inputs.tope }}
         run: |
           mkdir -p por_confirmar
-          python -m panel.por_confirmar_ia --listar --tope "${TOPE:-40}" --salida por_confirmar/pendientes.json
+          python -m panel.por_confirmar_ia --listar --tope "${TOPE:-80}" --salida por_confirmar/pendientes.json
       - name: Claude decide (solo lee archivos)
         id: claude
         if: env.HAY_SUPABASE == 'true' && env.HAY_TOKEN == 'true' && env.TOPE_DIA != 'si'
@@ -98,7 +98,7 @@ jobs:
           prompt: |
             Lee docs/POR_CONFIRMAR_CLAUDE.md y sigue exactamente sus instrucciones con el archivo
             por_confirmar/pendientes.json. Responde solo con el JSON del esquema.
-            ${{ inputs.resolver_todo && 'MODO RESOLVER TODO: aplica además la sección «Modo resolver todo» de ese archivo.' || '' }}
+            ${{ inputs.resolver_todo != false && 'MODO RESOLVER TODO: aplica además la sección «Modo resolver todo» de ese archivo.' || '' }}
           claude_args: |
             --model claude-sonnet-5-5
             --max-turns 6
@@ -113,7 +113,7 @@ jobs:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
           DECISIONES: ${{ steps.claude.outputs.structured_output }} # por env: el texto de Claude nunca se ejecuta
-          RESOLVER_TODO: ${{ inputs.resolver_todo == true && 'si' || '' }}
+          RESOLVER_TODO: ${{ inputs.resolver_todo != false && 'si' || '' }}
         run: |
           printf '%s' "$DECISIONES" > por_confirmar/decisiones.json
           python -m panel.por_confirmar_ia --aplicar por_confirmar/decisiones.json ${RESOLVER_TODO:+--resolver-todo}

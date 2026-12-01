@@ -53,12 +53,17 @@ el aviso: no inventes datos ni supongas lo que no está escrito.
 
 En `motivo` escribe una frase corta con la prueba (por ejemplo: «Dice "remote within Colombia or Mexico"»).
 
-## Modo resolver todo (solo si el mensaje del flujo dice «MODO RESOLVER TODO»)
+## Modo resolver todo (si el mensaje del flujo dice «MODO RESOLVER TODO»; el botón del panel lo usa siempre)
 
 Oscar (1 dic) quiere que la revisión deje la bandeja vacía para ahorrarle el trabajo al operador. En este modo **se
 aplica toda decisión que no sea `dudosa`, con cualquier confianza**, así que:
 
 - Decide cada vacante como lo haría el operador con las reglas de arriba: `sirve`, `solo_base` o `descartar`.
+- **Revisa con cuidado cada `sirve`**: lugar (el perfil vive o puede trabajar en esos países y acepta la modalidad),
+  idioma (regla 2) y funciones del día a día del cargo del perfil (no basta una palabra parecida). Si alguna de las
+  tres no se puede probar con el texto, **no sirve**: `descartar` (o `solo_base` si es una oferta real para otros
+  países). Una pasantía o un cargo de otro nivel u oficio no sirve a un perfil profesional de ese cargo.
+- Un `sirve` con confianza `baja` **se descarta** al aplicar: si dudas, no lo marques como `sirve`.
 - Usa `dudosa` solo si el texto no permite decidir de ninguna forma (por ejemplo, viene vacío o cortado). Casi nunca.
 - «Remote» sin más pistas de dónde se postula: `descartar` (regla 1: no se puede saber desde dónde se postula). Si el
   aviso nombra una región o países, decide con eso.
