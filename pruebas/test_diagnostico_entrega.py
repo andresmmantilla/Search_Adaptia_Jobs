@@ -374,3 +374,40 @@ def test_post_apto_para_quien_ya_esta_en_su_tope_no_cuenta_como_sin_asignar():
     en_tope = de.embudo_posts(posts, raw, p, FECHA, set(), set(), bajo_tope=False)
     assert (bajo["post_apto"], bajo["post_sin_asignar"], bajo["post_en_su_tope"]) == (1, 1, 0)
     assert (en_tope["post_apto"], en_tope["post_sin_asignar"], en_tope["post_en_su_tope"]) == (1, 0, 1)
+
+
+def test_posts_reintenta_una_vez_y_avisa_sin_datos(monkeypatch, capsys):
+    """1 dic: la sección de posts falló una vez justo al terminar la búsqueda. Se reintenta y el aviso solo dice el
+    tipo de error y dónde saltó (el registro es público)."""
+    llamadas = []
+
+    def falla_una_vez(pedir, fecha):
+        llamadas.append(fecha)
+        if len(llamadas) == 1:
+            raise RuntimeError("dato-privado-que-no-debe-salir")
+        return []
+
+    monkeypatch.setattr(de, "ESPERA_REINTENTO", 0)
+    monkeypatch.setattr(de, "leer_posts", falla_una_vez)
+    de.medir(Repo(_cfg()), FECHA, AHORA)
+    salida = capsys.readouterr().out
+    assert len(llamadas) == 2
+    assert "::warning::Medición: la sección de posts no se pudo leer (intento 1 de 2): RuntimeError" in salida
+    assert "dato-privado" not in salida
+
+
+def test_un_post_raro_se_salta(monkeypatch, capsys):
+    from buscador import vacante
+    original = vacante.reetiquetar
+
+    def rompe_uno(datos, **kw):
+        if datos.get("titulo") == "roto":
+            raise KeyError("x")
+        return original(datos, **kw)
+
+    monkeypatch.setattr(vacante, "reetiquetar", rompe_uno)
+    filas = [{**_post(), "datos->>tipo": "post"}, {**_post(), "id": "f" * 16, "datos->>tipo": "post",
+                                                    "datos": {**_post()["datos"], "titulo": "roto"}}]
+    posts = de.leer_posts(Pedir({"catalogo_vacantes": filas}), FECHA)
+    assert len(posts) == 1
+    assert "un post del catálogo no se pudo releer (se salta): KeyError" in capsys.readouterr().out
