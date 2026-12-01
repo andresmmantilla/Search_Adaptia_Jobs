@@ -1,10 +1,12 @@
-# Países que cubre el buscador: LATAM y el mundo hispanohablante (España; decisión de Oscar, 5 nov 2026). Por cada uno:
+# Tabla curada de países (origen histórico: LATAM y el mundo hispanohablante, 5 nov 2026). Desde el objetivo mundial
+# (27 nov) el resto del mundo sale de datos/paises_mundo.yaml: estos países solo tienen más detalle. Por cada uno:
 # código ISO, nombre para la página, nombres con los que aparece en los avisos (español, inglés, portugués), gentilicios,
 # ciudades principales y zona horaria (UTC, hora estándar). `region: europa` marca a los que no son de LATAM.
 # Se puede agregar una ciudad o un nombre sin tocar código; las pruebas revisan el formato.
-# `cobertura: false` (contrato v12, decisión de Oscar del 12 nov 2026): el país se reconoce en los avisos («São Paulo» es
-# Brasil) pero no cuenta como cobertura. Una vacante local, híbrida o remota solo para ese país no se entrega; una remota
-# abierta a varios países se conserva para los demás.
+# `cobertura: false` (contrato v12): el país se reconoce en los avisos («São Paulo» es Brasil) pero no entra en los
+# «cubiertos». En modo panel eso ya no le quita vacantes: llegan por `paises_mundo`, como las de cualquier país de fuera
+# (P-21.32). Lo único que aún cambia: «Remote - LATAM» no incluye Brasil (cambiarlo es decisión de Oscar), y el modo
+# heredado no entrega lo que es solo de Brasil.
 paises:
   - codigo: AR
     nombre: Argentina
