@@ -27,7 +27,8 @@ RAIZ = Path(__file__).resolve().parent.parent
 # El código que interviene en lo que se resume (y lo que lee de `datos/`): si cambia, los resúmenes se rehacen.
 ARCHIVOS_REGLAS = ("buscador/vacante.py", "buscador/familias.py", "buscador/etiquetas.py", "buscador/normalizar.py",
                    "buscador/contrato.py", "buscador/paises.py", "buscador/calidad.py", "panel/contenido.py",
-                   "panel/terminos.py", "panel/resumen_asignacion.py")
+                   "panel/terminos.py", "panel/servicio.py", "panel/resumen_asignacion.py",
+                   "requirements.txt")  # las librerías (rapidfuzz, yaml…) también deciden
 # Lo que reemplaza a la descripción en una asignación que usa su resumen. Ninguna regla la lee en ese camino (lo
 # comprueban las pruebas cambiándola por un texto que cambiaría el resultado).
 SIN_TEXTO = ""
@@ -171,9 +172,14 @@ def completar(repo, ejecucion_id):
     filas = paginar(repo.pedir, "panel_asignaciones", "id", {
         "ejecucion_id": "eq." + str(ejecucion_id), "or": f"(resumen.is.null,resumen->>reglas.neq.{reglas()})",
         "select": "id,vacante_id,cargo_configuracion,resumen,catalogo_vacantes(datos,description_full)"}, 200)
+    from panel import servicio
     lote, total = [], 0
     for row in filas:
         nuevo = para_guardar(row)
+        if not nuevo and row.get("resumen") is None and servicio._mapa_de_siempre():
+            # Un post o una sin descripción no tiene resumen: una marca evita releer su texto en cada pasada del día.
+            # El panel la trata como un resumen que no vale (calcula como siempre).
+            nuevo = {"id": str(row["id"]), "resumen": {"v": VERSION, "reglas": reglas(), "sin_resumen": True}}
         if nuevo:
             lote.append(nuevo)
         if len(lote) >= LOTE_GUARDAR:

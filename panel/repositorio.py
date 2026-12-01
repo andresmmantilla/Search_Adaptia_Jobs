@@ -642,7 +642,10 @@ class RepositorioSupabase:
         filas = []
         # P-21.34: con SQL 026, sin la descripción completa (la mitad del peso): cada asignación trae su resumen y la
         # huella de la descripción; `servicio.resultados` pide aparte solo los textos que le faltan.
-        catalogo = "catalogo_vacantes(id,datos,status,reason,huella_descripcion)" if self.con_resumen_asignaciones()             else "catalogo_vacantes(id,datos,description_full,status,reason)"
+        if self.con_resumen_asignaciones():
+            catalogo = "catalogo_vacantes(id,datos,status,reason,huella_descripcion)"
+        else:
+            catalogo = "catalogo_vacantes(id,datos,description_full,status,reason)"
         if cliente_id:
             for inicio in range(0, 30000, 500):
                 lote = self.pedir("GET", "panel_asignaciones", params={"ejecucion_id": "eq." + e["id"],

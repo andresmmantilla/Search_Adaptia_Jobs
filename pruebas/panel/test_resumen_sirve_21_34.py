@@ -200,7 +200,9 @@ def test_completar_en_la_busqueda_guarda_lo_que_falta(monkeypatch):
         def guardar_resumenes_asignacion(self, lote):
             guardadas.extend(lote)
             return len(lote)
-    assert ra.completar(Repo(), "e1") == len([f for f in filas if f["catalogo_vacantes"]["datos"].get("tipo") != "post"])
+    assert ra.completar(Repo(), "e1") == len(filas)
+    posts = [g for g in guardadas if g["resumen"].get("sin_resumen")]
+    assert len(posts) == len([f for f in filas if f["catalogo_vacantes"]["datos"].get("tipo") == "post"])
     assert pedidas[0]["or"] == f"(resumen.is.null,resumen->>reglas.neq.{ra.reglas()})"
     assert "description_full" in pedidas[0]["select"]
 
