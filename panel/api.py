@@ -14,6 +14,7 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
+from starlette.middleware.gzip import GZipMiddleware
 from starlette.concurrency import run_in_threadpool
 from pydantic import ValidationError
 import requests
@@ -122,6 +123,14 @@ def a_v8(estado):
             except ValueError:
                 pass  # se devuelve tal cual: el panel lo marcará como incompleto
     return estado
+
+
+def _cache_control(ruta, estado=200):
+    """12.5: la API y los enlaces no se guardan; los archivos de `/assets/` llevan huella en el nombre (Vite), así que
+    el navegador los guarda un año sin preguntar; el resto (index.html) se revalida siempre."""
+    if ruta.startswith(("/api/", "/w/")):
+        return "no-store"
+    return "public, max-age=31536000, immutable" if ruta.startswith("/assets/") and estado in (200, 304) else "no-cache"
 
 
 def crear_app(demo=False, repositorio=None, origen=None, operadores=None, acciones=None):
@@ -469,11 +478,14 @@ def crear_app(demo=False, repositorio=None, origen=None, operadores=None, accion
         if renovada:
             _poner_cookies(response, renovada)
         response.headers.update({"X-Content-Type-Options": "nosniff", "Referrer-Policy": "same-origin",
-            "X-Frame-Options": "DENY", "Cache-Control": "no-store" if request.url.path.startswith(("/api/", "/w/")) else "no-cache",
+            "X-Frame-Options": "DENY", "Cache-Control": _cache_control(request.url.path, response.status_code),
             "Content-Security-Policy": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; font-src 'self' data:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"})
         if not demo:  # OWASP ASVS 14.4.5 (PR 1.5): el navegador usa siempre HTTPS con el panel real
             response.headers["Strict-Transport-Security"] = "max-age=31536000"
         return response
+
+    # 12.5 (panel barato): JSON y JS comprimidos (÷3–4 con mala red). Va por fuera de todo: comprime la respuesta final.
+    app.add_middleware(GZipMiddleware, minimum_size=1000)
 
     @app.exception_handler(ErrorRepositorio)
     async def error_repo(_, exc):
