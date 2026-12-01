@@ -335,7 +335,10 @@ título al cargo · *Comunidad* = el cliente que es el grupo de WhatsApp.
   caracteres (v50); **la ficha de Computrabajo leída en la búsqueda o en la relectura (con la descripción de la oferta)
   y la de las fuentes con `JobPosting` (Elempleo, Tecnoempleo, Hireline, Magneto, Trabajando, Tecoloco), también en el
   refuerzo: abierta = «verificada» («ficha leída hoy»), cerrada = «rechazada» («vacante cerrada»), destino = la propia
-  ficha (P-21.26)**. No cuentan así Get on Board ni Bumeran y portales hermanos (v42, v50).
+  ficha (P-21.26)**. Solo si es de verdad esa oferta: sin redirección a otra página, descripción de 200+ caracteres,
+  mismo título que el aviso (si se conocen los dos) y sin texto de cierre ni de cobro; lo dudoso no se anota y lo
+  decide la comprobación normal. En «Buscar ahora» las páginas siguientes se leen seguidas (no al final), para que las
+  vueltas repetidas no pidan dos veces la misma página. No cuentan así Get on Board ni Bumeran y portales hermanos (v42, v50).
 - LinkedIn se comprueba con su ficha pública, de una en una, con pausa, en su propia fila; tras 3 bloqueos descansa la
   ronda. Los demás sitios van en paralelo. Primero lo de quien va corto (`cola_por_necesidad`) (v39, v41, v49, v50).
   En la selección del día, la relectura y la cola sin descripción, «va corto» es `cobertura.sirve_a_corta` /

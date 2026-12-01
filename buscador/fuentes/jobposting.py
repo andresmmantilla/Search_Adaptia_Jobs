@@ -20,6 +20,29 @@ FICHAS = {}
 MOTIVO_FICHA = "ficha leída hoy"
 
 
+def _sin_parametros(url):
+    return str(url or "").split("#")[0].split("?")[0].rstrip("/")
+
+
+def anotar_leida(respuesta, enlace, descripcion, cerrada, titulo_aviso="", titulo_ficha=""):
+    """Anota la ficha como comprobación solo si es de verdad esa oferta: sin redirección a otra página, con la
+    descripción completa (200+), con el mismo título que el aviso (si ambos se conocen), sin texto de cierre ni cobro.
+    Cerrada por sus datos estructurados (`validThrough`) o por el portal → «rechazada». Lo dudoso no se anota: lo
+    decide la comprobación normal."""
+    from buscador import verificar_enlaces as ve
+    if _sin_parametros(getattr(respuesta, "url", None) or enlace) != _sin_parametros(enlace):
+        return
+    if cerrada:
+        anotar_ficha(enlace, True)
+        return
+    texto = " ".join(str(descripcion or "").split())
+    if len(texto) < ve.MIN_DESCRIPCION or ve._CERRADA.search(texto) or ve._COBRO.search(texto):
+        return
+    if titulo_aviso and titulo_ficha and not ve._coincide(titulo_aviso, titulo_ficha):
+        return
+    anotar_ficha(enlace, False)
+
+
 def anotar_ficha(enlace, cerrada, destino=""):
     FICHAS[enlace] = {"estado": "rechazada" if cerrada else "verificada",
                       "motivo": "vacante cerrada" if cerrada else MOTIVO_FICHA, "destino": destino or enlace,
@@ -138,7 +161,7 @@ def leer_fichas(cliente, avisos, hoy, fuente, max_fichas, reloj, inicio, limite_
             continue
         stats["con_descripcion"] += 1
         cerrada = datos.pop("cerrada")
-        anotar_ficha(enlace, cerrada)
+        anotar_leida(r, enlace, datos.get("descripcion"), cerrada, titulo, datos.get("titulo"))
         if cerrada:
             stats["cerradas"] += 1
             continue

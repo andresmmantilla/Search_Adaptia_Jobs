@@ -118,12 +118,21 @@ def test_computrabajo_ficha_leida_cuenta_como_comprobacion():
     assert cache[v["enlace"]]["estado"] == "verificada" and "linkedin" not in cache[v["enlace"]]["destino"]
 
 
-def test_ficha_cerrada_se_anota_rechazada_y_sin_descripcion_no_cuenta():
-    ct.anotar_comprobacion("https://a/1", "", True)
-    ct.anotar_comprobacion("https://a/2", "corta", False)
+def test_solo_cuenta_la_ficha_que_es_de_verdad_esa_oferta():
+    class Resp:
+        def __init__(self, url):
+            self.url = url
+    larga = "Buscamos persona para el equipo de producto. " * 10
+    jobposting.anotar_leida(Resp("https://a/1"), "https://a/1", "", True)
+    jobposting.anotar_leida(Resp("https://a/2"), "https://a/2", "corta", False)  # sin descripción completa
+    jobposting.anotar_leida(Resp("https://a/otra"), "https://a/3", larga, False)  # redirigió a otra página
+    jobposting.anotar_leida(Resp("https://a/4"), "https://a/4", larga, False, "Diseñador UX", "Contador público")
+    jobposting.anotar_leida(Resp("https://a/5"), "https://a/5", larga + " Esta oferta ya no está disponible.", False)
+    jobposting.anotar_leida(Resp("https://a/6?x=1"), "https://a/6", larga, False, "Diseñador UX", "Diseñador UX Senior")
     assert jobposting.FICHAS["https://a/1"]["estado"] == "rechazada"
     assert jobposting.FICHAS["https://a/1"]["motivo"] in verificar_enlaces.RECHAZOS
-    assert "https://a/2" not in jobposting.FICHAS
+    assert set(jobposting.FICHAS) == {"https://a/1", "https://a/6"}
+    assert jobposting.FICHAS["https://a/6"]["estado"] == "verificada"
 
 
 # ── Elempleo ────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -211,7 +220,8 @@ def test_el_refuerzo_suma_computrabajo_bumeran_y_elempleo(monkeypatch):
     def falsa(nombre):
         def f(*a, **k):
             llamadas[nombre] += 1
-            assert k.get("desfase_terminos", 0) == 4  # ronda 1: nombres que la noche no buscó
+            # ronda 1: nombres que la noche no buscó
+            assert k.get("desfase_terminos", 0) == 4 if nombre != "jobint" else k.get("ronda") == 1
             return [], {"busquedas": 0}
         return f
     monkeypatch.setattr(refuerzo.computrabajo, "buscar", falsa("ct"))
@@ -292,3 +302,16 @@ def test_de_noche_la_gravedad_viaja_en_la_persona_sin_cambiar_el_peso():
     for clave in ("indeed_busquedas", "computrabajo_busquedas", "elempleo_busquedas", "jobint_busquedas"):
         assert p[clave] > f[clave]  # la noche busca más hondo; «Buscar ahora» conserva sus presupuestos
     assert f["computrabajo_busquedas"] <= 90 and f["indeed_busquedas"] <= 72
+
+
+def test_buscar_ahora_no_pide_dos_veces_la_misma_pagina():
+    """Thermos (P-21.26): en «Buscar ahora» una combinación vuelve en varias vueltas; sus páginas siguientes se leen
+    seguidas para que la vuelta siguiente continúe donde quedó y no repita las mismas."""
+    cobertura.configurar_personas([{"familia": "cargo:a", "perfil": "p", "lugares": ["CO"], "peso": 10}])
+    cobertura.configurar_faltantes(True)
+    for nombres in (["Uno"], ["Uno", "Dos"]):
+        cliente = ClienteCT()
+        ct.buscar(cliente, [_familia("cargo:a", ["CO"], nombres)], [("CO", "Colombia")], {}, 90, hoy=HOY,
+                  max_fichas=0, barrido_paginas=0)
+        busquedas = [u for u in cliente.pedidas if "/trabajo-de-" in u]
+        assert len(busquedas) == len(set(busquedas)) > 2

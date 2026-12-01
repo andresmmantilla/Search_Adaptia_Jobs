@@ -102,13 +102,6 @@ def ficha(pagina, hoy):
     return descripcion[:30000], fecha, bool(CERRADA.search(pagina))
 
 
-def anotar_comprobacion(enlace, descripcion, cerrada):
-    """P-21.26 (punto 8): la ficha leída hoy cuenta como comprobación de 24 h (`jobposting.FICHAS`). Abierta solo si
-    trae la descripción de la oferta (una página sin ella puede ser un listado al que redirigió); cerrada, siempre."""
-    if cerrada or len(descripcion or "") >= 200:
-        jobposting.anotar_ficha(enlace, cerrada)
-
-
 def modalidad(texto):
     """(remoto para `vacante.crear`, sufijo de ubicación). «Presencial y remoto» es híbrido; no se inventa nada más."""
     t = (texto or "").lower()
@@ -308,6 +301,13 @@ def buscar(cliente, mapa, paises_activos, estado, presupuesto, hoy=None, max_fic
     def nombres_de(c):
         return min(len(c[1]), cobertura.nombres_por_visita(nombres_visita, graves.get(id(c), 0)))
 
+    def siguiente(dato, pagina):
+        filas, llena, _ = pedir(*dato, pagina)
+        return None if filas is None else llena
+
+    def seguir():
+        return hechas < presupuesto and seguidas < 4 and not sin_tiempo()
+    paginas_extra = 0
     for k in range(max(map(nombres_de, todas), default=0)):
         for c in todas:
             familia, consultas, lugar, _ = c
@@ -325,13 +325,14 @@ def buscar(cliente, mapa, paises_activos, estado, presupuesto, hoy=None, max_fic
                 cobertura.anotar_hecha(estado, b, hoy)
                 visitadas.add(id(c))
             if llena:
-                pendientes.append((graves.get(id(c), 0), b.desde + 2, b.desde + max_paginas, (b, familia, lugar)))
-
-    def siguiente(dato, pagina):
-        filas, llena, _ = pedir(*dato, pagina)
-        return None if filas is None else llena
-    paginas_extra = cobertura.paginas_siguientes(pendientes, siguiente,
-                                                 lambda: hechas < presupuesto and seguidas < 4 and not sin_tiempo())
+                item = (graves.get(id(c), 0), b.desde + 2, b.desde + max_paginas, (b, familia, lugar))
+            # En «Buscar ahora» la misma combinación vuelve en otras vueltas: sus páginas se leen seguidas, como
+            # antes (si quedaran para el final, la vuelta siguiente pediría otra vez las mismas).
+                if cobertura.modo_faltantes():
+                    paginas_extra += cobertura.paginas_siguientes([item], siguiente, seguir)
+                else:
+                    pendientes.append(item)
+    paginas_extra += cobertura.paginas_siguientes(pendientes, siguiente, seguir)
     # Contrato v49: solo se lee la ficha de un aviso cuyo título es de un cargo buscado (los demás se descartan después
     # por «sin familia» y gastaban las fichas: el 25 nov quedaron 554 de 739 avisos guardados sin descripción), y
     # primero las de cargos con personas cortas en ese país.
@@ -350,7 +351,7 @@ def buscar(cliente, mapa, paises_activos, estado, presupuesto, hoy=None, max_fic
                 descripcion, fecha, cerrada = ficha(r.text, hoy)
                 con_ficha += 1
                 seguidas = 0
-                anotar_comprobacion(a["enlace"], descripcion, cerrada)
+                jobposting.anotar_leida(r, a["enlace"], descripcion, cerrada)  # P-21.26: vale como comprobación
             elif r is not None and r.status_code in (403, 429):
                 seguidas += 1
         if cerrada:
@@ -397,7 +398,7 @@ def completar_descripciones(cliente, previas, max_fichas, hoy=None, max_dias=30,
             continue
         seguidas = 0
         descripcion, fecha, cerrada = ficha(r.text, hoy)
-        anotar_comprobacion(v["enlace"], descripcion, cerrada)
+        jobposting.anotar_leida(r, v["enlace"], descripcion, cerrada)  # P-21.26: vale como comprobación
         if cerrada:
             cerradas += 1
             continue

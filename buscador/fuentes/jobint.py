@@ -168,7 +168,7 @@ def _portales_remotos(mapa, nombres):
 
 def buscar(cliente, mapa, paises_activos, estado, presupuesto, hoy=None, max_dias=30, reloj=time.monotonic,
            limite_segundos=None, prioritarias=(), pausa=0.6, dormir=time.sleep, paginas_max=PAGINAS_MAX,
-           barrido_paginas=BARRIDO_PAGINAS, desfase_terminos=0):
+           barrido_paginas=BARRIDO_PAGINAS, ronda=0):
     """Recorre (cargo, país) menos recientes hasta gastar el presupuesto de búsquedas. `paises_activos`: [(código,
     nombre)]. Antes, el barrido remoto sin palabra clave de cada portal donde alguien acepta remoto (P-21.21). Devuelve
     (vacantes crudas, estadísticas)."""
@@ -183,7 +183,8 @@ def buscar(cliente, mapa, paises_activos, estado, presupuesto, hoy=None, max_dia
         return cobertura.nombres_por_visita(NOMBRES_ES if cobertura.es_espanol(c[2]) else NOMBRES, graves.get(id(c), 0))
     # La búsqueda es estricta (casi solo trae avisos con ese nombre) y barata: varios nombres por combinación, cada uno
     # con su clave. Primero el primer nombre de cada combinación, luego el segundo… P-21.21: un turno por portal del país.
-    turnos = [(desfase_terminos + cobertura.desfase_nombres(hoy, cuantos(c), k), k, c[0], c[1], c[2], portal)
+    # `ronda` (refuerzo, P-21.26): la ronda N toma los N-ésimos `cuantos` nombres siguientes a los de la noche.
+    turnos = [(cobertura.desfase_nombres(hoy, cuantos(c), k) + ronda * cuantos(c), k, c[0], c[1], c[2], portal)
               for c in todas for k in range(min(len(c[1]), cuantos(c))) for portal in portales_de(c[2].split(":")[0])]
     turnos.sort(key=lambda t: t[1])  # estable: dentro de cada vuelta, el orden del reparto
     turnos = [(d, familia, consultas, lugar, portal) for d, _, familia, consultas, lugar, portal in turnos]

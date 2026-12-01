@@ -252,7 +252,7 @@ def buscar(cliente, mapa, paises_activos, estado, presupuesto, hoy=None, max_fic
     hechas = fallidas = seguidas = seguidas_429 = 0
     por_familia, por_lugar = {}, {}
     graves = cobertura.gravedades(todas)
-    pendientes = []
+    pendientes, paginas_extra = [], 0
 
     def sin_tiempo():
         return limite_busqueda is not None and reloj() - inicio >= limite_busqueda
@@ -296,6 +296,9 @@ def buscar(cliente, mapa, paises_activos, estado, presupuesto, hoy=None, max_fic
         cobertura.anotar_paginas(estado, b, hoy, pagina + 1, len(filas) < POR_PAGINA)
         return len(filas) >= POR_PAGINA
 
+    def siguiente(dato, pagina):
+        return pedir(*dato, pagina)
+
     # P-21.26 (E-COB): en anchura. Primero la página 1 de TODAS las combinaciones (antes, las 3 páginas de cada una
     # antes de pasar a la siguiente: con los 429 no se llegaba a todas); después las páginas 2 y 3 de las que se
     # llenaron, primero las de quien va más grave. Mismas peticiones y mismo tiempo.
@@ -313,8 +316,14 @@ def buscar(cliente, mapa, paises_activos, estado, presupuesto, hoy=None, max_fic
             continue
         cobertura.anotar_hecha(estado, b, hoy)
         if llena:
-            pendientes.append((graves.get(id(c), 0), b.desde + 1, b.desde + max_paginas - 1, (b, familia, lugar, params)))
-    paginas_extra = cobertura.paginas_siguientes(pendientes, lambda dato, pagina: pedir(*dato, pagina), puede_seguir)
+            item = (graves.get(id(c), 0), b.desde + 1, b.desde + max_paginas - 1, (b, familia, lugar, params))
+        # En «Buscar ahora» la misma combinación vuelve en otras vueltas: sus páginas se leen seguidas, como
+        # antes (si quedaran para el final, la vuelta siguiente pediría otra vez las mismas).
+            if cobertura.modo_faltantes():
+                paginas_extra += cobertura.paginas_siguientes([item], siguiente, puede_seguir)
+            else:
+                pendientes.append(item)
+    paginas_extra += cobertura.paginas_siguientes(pendientes, siguiente, puede_seguir)
     segundos_busqueda = reloj() - inicio
     # Descripción completa y estado de los avisos: primero los de las familias prioritarias (la entrega diaria solo usa
     # avisos con descripción) y los remotos (ahí la descripción decide el país)

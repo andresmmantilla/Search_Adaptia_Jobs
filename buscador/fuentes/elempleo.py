@@ -104,6 +104,12 @@ def buscar(cliente, mapa, estado, presupuesto, hoy=None, max_fichas=80, reloj=ti
     def nombres_de(c):
         return min(len(c[1]), cobertura.nombres_por_visita(nombres_visita, graves.get(id(c), 0)))
 
+    def siguiente(dato, pagina):
+        return pedir(*dato, pagina)
+
+    def seguir():
+        return hechas < presupuesto and seguidas < 4 and not sin_tiempo()
+    paginas_extra = 0
     for k in range(max(map(nombres_de, todas), default=0)):
         for c in todas:
             familia, consultas, lugar, _ = c
@@ -120,9 +126,14 @@ def buscar(cliente, mapa, estado, presupuesto, hoy=None, max_fichas=80, reloj=ti
                 continue
             cobertura.anotar_hecha(estado, b, hoy)
             if llena:
-                pendientes.append((graves.get(id(c), 0), b.desde + 2, b.desde + max_paginas, (b, familia, lugar)))
-    paginas_extra = cobertura.paginas_siguientes(pendientes, lambda dato, pagina: pedir(*dato, pagina),
-                                                 lambda: hechas < presupuesto and seguidas < 4 and not sin_tiempo())
+                item = (graves.get(id(c), 0), b.desde + 2, b.desde + max_paginas, (b, familia, lugar))
+            # En «Buscar ahora» la misma combinación vuelve en otras vueltas: sus páginas se leen seguidas, como
+            # antes (si quedaran para el final, la vuelta siguiente pediría otra vez las mismas).
+                if cobertura.modo_faltantes():
+                    paginas_extra += cobertura.paginas_siguientes([item], siguiente, seguir)
+                else:
+                    pendientes.append(item)
+    paginas_extra += cobertura.paginas_siguientes(pendientes, siguiente, seguir)
     avisos.sort(key=lambda a: a["familia"] not in prioritarias)
     crudas, leidas = jobposting.leer_fichas(cliente, [(a["enlace"], a["titulo"], "CO") for a in avisos], hoy, NOMBRE,
                                             max_fichas, reloj, inicio, limite_segundos)

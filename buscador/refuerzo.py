@@ -48,7 +48,7 @@ def buscar(mapa, activos, estado, hoy, ronda, cfg, dias_maximos=30, ritmo=None):
             return [], {"omitida": "sin presupuesto"}
         return jobint.buscar(Cliente(), mapa, activos, estado.setdefault("jobint", {}), cfg["jobint_busquedas"],
                              hoy=hoy, max_dias=dias_maximos, limite_segundos=limite, prioritarias=prioritarias,
-                             barrido_paginas=0, desfase_terminos=desfase)
+                             barrido_paginas=0, ronda=ronda)
 
     def fuente_elempleo():
         if not cfg.get("elempleo_busquedas", 0):
