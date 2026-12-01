@@ -15,7 +15,7 @@ los citan, pero no se editan ni se crean nuevos.
 PR que el código, y se actualiza la fecha de arriba. Un campo nuevo se escribe aquí primero y después en el código.
 
 **Palabras que se usan aquí:** *perfil* = un cliente + un cargo con sus condiciones · *meta* = vacantes al día de un
-perfil · *techo* = máximo de vacantes nuevas del día · *lote* = las vacantes elegidas del día · *bodega* = todo lo
+perfil · *techo* = límite técnico interno de vacantes nuevas del día (600; P-21.37: ya no lo ajusta el operador) · *lote* = las vacantes elegidas del día · *bodega* = todo lo
 guardado de los últimos 30 días · *va corto* = está bajo su umbral de aviso · *umbral de aviso* = `cobertura.aviso_bajo` de
 `datos/config.yaml` (**10**, la meta) o la meta del perfil si es menor (min(meta, 10), `afinidad.umbral_aviso`; P-11.3b);
 para la **Comunidad**, min(su meta, `cobertura.comunidad_bajo`, **5**; opción A de Oscar, 29 nov; hasta la P-20.5 era la cifra del rescate):
@@ -218,18 +218,34 @@ título al cargo · *Comunidad* = el cliente que es el grupo de WhatsApp.
 - **Prioridades** (`sectores_preferidos`, `palabras_preferidas`) solo ordenan (v22).
 - Orden por calidad en Vacantes y WhatsApp: coincidencia del cargo, lo que no cumple, evidencia y fecha (v49).
 
-## 6. Metas, techo diario y Comunidad
+## 6. Metas y Comunidad
 
-- **Meta diaria por perfil** (0 a 120; un perfil nuevo empieza con 10; 0 = no busca) y **techo del día** editable (1 a
-  600, por defecto 120) que protege los consumos. El cupo por cargo no se edita: lo calcula el servidor con las metas
-  (v21).
-- Para aplicar, las metas de los clientes reales no pasan el techo y la suma del día va de 1 al techo; cada cargo con
-  cupo necesita un perfil activo (v21, SQL 015).
+- **Meta diaria por perfil** (0 a 120; un perfil nuevo empieza con 10; 0 = no busca). El cupo por cargo no se edita: lo
+  calcula el servidor con las metas (v21).
+- **Sin cupo/techo diario manual (P-21.37, Oscar 1 dic):** lo pedido del día es la **suma de las metas** de los perfiles
+  activos (clientes y Comunidad). El operador no ajusta ningún tope: crear o editar un cliente nunca falla por un «cupo
+  lleno» (UX A1). Solo queda un límite técnico **interno** de 600 vacantes al día (el lote de SQL 017; tarea 12.8):
+  aplicar falla únicamente si las metas de los clientes reales pasan de 600, y la Comunidad recibe lo que quepa hasta
+  ese límite. `techo_diario` se conserva en la configuración porque las funciones SQL ya registradas (015, 016, 019) lo
+  leen, pero el servidor siempre lo guarda en 600, sea cual sea lo que llegue. Aplicar exige un total de al menos 1 y
+  que cada cargo con cupo tenga un perfil activo (v21, SQL 015).
+- **Cada persona recibe su meta del día, ni una más (P-21.37):** la suma de **todas** las pasadas del día (la nocturna,
+  la segunda, las de cada hora, «Buscar ahora») y de todos los caminos (lote de su cargo, cruce desde otro cargo,
+  ampliadas, reutilizadas, rescate, posts, «Por confirmar» —también el «Sirve» del operador—) nunca pasa su meta; una
+  meta menor que 5 también es su tope (antes, nunca menos de 5). El número por persona y día es estable; lo que sobra
+  hoy queda para mañana (reutilización, §7). Antes, fuera de «Buscar ahora», el lote se asignaba sin tope por persona:
+  cada vacante de su cargo, y las de otro cargo que también la aceptaba (v43), le llegaba aunque ya tuviera su meta.
+  Con el tope, del lote va primero lo que ya era suyo hoy, después lo de su propio cargo y al final lo del cruce, cada
+  grupo por la coincidencia más fuerte. Si no se pudo leer lo asignado hoy, solo hasta min(meta, 5).
+- **Una sola regla de «bajo su meta»** en todo el panel (Resumen, detalle del cliente, «Buscar ahora»): recibió hoy
+  menos que su meta. Los avisos y prioridades del operador siguen con min(meta, 10) (P-11.3b), que el Historial muestra
+  como «Hoy / su meta (máx. 10)».
 - **Comunidad** (grupo de WhatsApp): recibe **después** de los clientes reales, primero lo que no llegó a ningún
-  cliente real, con lo que cabe bajo el techo y **hasta su meta**; puede recibir vacantes que también llegaron a
-  clientes (v21, v43).
-- Lo ya entregado hoy de un cargo que salió de la configuración se conserva en el lote y cuenta para lo que sobra del
-  techo; no recibe vacantes nuevas (v49).
+  cliente real, **hasta su meta del día** (también sumando las pasadas); puede recibir vacantes que también llegaron a
+  clientes (v21, v43). El lote del día no pasa de lo pedido: si los cargos no llenan su cupo, lo que sobra se completa
+  con vacantes que sirven a la Comunidad solo hasta la suma de las metas (antes, hasta el techo manual).
+- Lo ya entregado hoy de un cargo que salió de la configuración se conserva en el lote; no recibe vacantes nuevas
+  (v49).
 
 ## 7. Selección, completar y entrega
 
@@ -256,12 +272,13 @@ título al cargo · *Comunidad* = el cliente que es el grupo de WhatsApp.
   los últimos días solo id, fecha y título, y trae la ficha completa (en tandas de 50) solo de las que alguien que va
   corto podría recibir (título de su cargo y aún no vista); una ficha que no llega es un error y no se reutiliza.
   `/api/cobertura` va en una copia de 60 s que cualquier escritura del panel deja vieja.
-- **Completar a quien va corto:** hasta su **meta diaria**. Hasta 5 vacantes siempre cabe; del mínimo a la meta, una
-  vacante que hoy aún no usa nadie solo entra mientras lote + añadidas no pasen del techo del día. Orden: lote → reutilización de vacantes de otros días que esa persona nunca recibió → rescate con toda
+- **Completar a quien va corto:** hasta su **meta diaria** del día (§6, P-21.37). Hasta 5 vacantes siempre cabe; del
+  mínimo a la meta, una vacante que hoy aún no usa nadie solo entra mientras lote + añadidas no pasen del límite técnico
+  interno (600). Orden: lote → reutilización de vacantes de otros días que esa persona nunca recibió → rescate con toda
   la bodega (cargo, ubicación e idioma; 2 por empresa; enlace de 24 h) → ampliación como último recurso y **solo hasta 5**
   (`remota_cercana`, `empresa_4`; también al reutilizar y al rescatar: de 5 a la meta solo entra lo que cumple el
   perfil, decisión de Oscar 27 nov) → posts. La Comunidad se queda en el mínimo de 5; los posts completan hasta
-  min(su meta, `cobertura.posts_hasta` = 10), nunca menos de 5 (P-20.2, Oscar 29 nov; antes, 5); el techo del día no
+  min(su meta, `cobertura.posts_hasta` = 10) y nunca más que su meta (P-20.2, Oscar 29 nov; P-21.37); el techo no
   frena los posts: ya están pagados, no se comprueban ni ocupan cupo (P-21.5, Oscar 30 nov: «todo post apto para quien
   va corto se le asigna»); el tope de «sin confirmar» cuenta los recibidos en las pasadas anteriores de hoy (v11, v27, v36, v49).
 - **Las ampliadas van marcadas:** `remota_cercana` da a un perfil sin «remoto» (presencial o híbrido) las remotas que
@@ -269,7 +286,7 @@ título al cargo · *Comunidad* = el cliente que es el grupo de WhatsApp.
   cerrada a otros países. El panel las marca «Ampliada: …» en la lista de Vacantes y en la ficha; el WhatsApp las
   incluye después de las demás vacantes formales (si caben en las 10), con su modalidad y sin la marca (v9, v27, v49).
 - Lo asignado en pasadas anteriores del mismo día cuenta para la meta y el techo; si no se puede leer, se completa
-  solo hasta el mínimo (v49).
+  solo hasta min(meta, 5) (v49, P-21.37).
 - Las rescatadas no cuentan en el cupo ni van a `ofertas` (marca `rescatada`) (v36).
 - Turnos de búsqueda por persona: peso = meta, ×2 si va corta o es nueva, ×2 si su país no tiene fuentes propias, ×2
   si solo acepta español; una búsqueda compartida cuenta para todas; sus lugares principales y los de quien va corto
@@ -763,7 +780,7 @@ puede comprobar (v50). Presupuestos en `datos/config.yaml`.
     reglas duras —lo entregable del contrato (empresa, descripción, idioma es/en, lugar confirmado), cargo por el título
     (nunca solo por funciones ni con señal de otro oficio), lugar y modalidad, idioma y plazo del perfil, enlace
     comprobado abierto en 24 h, que nunca la recibió— se le asigna sola con los topes de «Completar a quien va corto»
-    (§7: hasta su meta; del mínimo de 5 a la meta, solo si la vacante ya la usa alguien hoy o cabe en el techo del día;
+    (§7: hasta su meta del día; del mínimo de 5 a la meta, solo si la vacante ya la usa alguien hoy o cabe en el límite técnico;
     Comunidad no recibe por aquí). Quien la recibe sale de su lista; la fila sale como «confirmada sola» cuando ya no
     queda nadie de su lista en duda o con sitio pendiente, y si no, sigue para los demás. No queda como aprobada por el
     operador: si después deja de encajar, se retira (7.G). Si el catálogo ya la resolvió y nadie la recibe hoy, sale como

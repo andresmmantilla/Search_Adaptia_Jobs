@@ -47,11 +47,16 @@ def test_cupos_se_validan_por_cargo_y_no_por_numero_de_clientes(cfg):
     c = Configuracion.model_validate(cfg)
     assert c.total == 120 and len(c.perfiles_activos(c.cargos[0].id)) == 3
     assert c.validar_publicacion()
-    cfg["perfiles"][0]["meta_diaria"] += 1  # contrato v21: el borrador puede pasar el techo; programar, no
-    with pytest.raises(ValueError, match="suman 121 y el techo diario es 120"):
-        Configuracion.model_validate(cfg).validar_publicacion()
-    cfg["techo_diario"] = 121
+    # P-21.37: ya no hay techo manual que bloquee (un borrador anterior con 120 se ignora): el total es la suma de metas.
+    cfg["perfiles"][0]["meta_diaria"] += 1
+    cfg["techo_diario"] = 120
     assert Configuracion.model_validate(cfg).validar_publicacion().total == 121
+    # Solo el límite técnico interno (600 al día entre todos los clientes) impide aplicar.
+    for p in cfg["perfiles"]:
+        p["meta_diaria"] = 120
+    cfg["perfiles"].extend(dict(cfg["perfiles"][0], id=str(uuid4())) for _ in range(2))
+    with pytest.raises(ValueError, match="hasta 600 vacantes al día"):
+        Configuracion.model_validate(cfg).validar_publicacion()
 
 
 def test_configuracion_anterior_reparte_el_cupo_del_cargo_entre_sus_perfiles(cfg):
@@ -59,7 +64,7 @@ def test_configuracion_anterior_reparte_el_cupo_del_cargo_entre_sus_perfiles(cfg
     cfg["cargos"][0]["cupo"] = 50  # tres perfiles: 17, 17 y 16
     c = Configuracion.model_validate(cfg)
     metas = [p.meta_diaria for p in c.perfiles_activos(c.cargos[0].id)]
-    assert sorted(metas) == [16, 17, 17] and c.cargos[0].cupo == 50 and c.techo_diario == 120
+    assert sorted(metas) == [16, 17, 17] and c.cargos[0].cupo == 50 and c.techo_diario == 600
 
 
 def test_borrador_incompleto_no_se_publica(cfg):
@@ -73,16 +78,22 @@ def test_borrador_incompleto_no_se_publica(cfg):
 
 
 def test_comunidad_recibe_solo_lo_que_cabe_bajo_el_techo(cfg):
+    """P-21.37: el total del día es la suma de metas (clientes + Comunidad); la Comunidad solo queda fuera si los
+    clientes llenan el límite técnico interno (600)."""
     cfg["clientes"][4]["comunidad"] = True  # su perfil es el de QA
     for p in cfg["perfiles"]:
         p["meta_diaria"] = 30
-    c = Configuracion.model_validate(cfg)  # reales: 4 × 30 = 120; a Comunidad no le cabe nada
-    assert c.metas() == {"techo": 120, "reales": 120, "comunidad": 30, "comunidad_cabe": 0, "libre": 0}
-    assert c.cargos[2].cupo == 0  # sin cupo propio, pero su perfil sigue activo para recibir lo que sobre
-    assert len(c.perfiles_activos(c.cargos[2].id)) == 1
-    cfg["techo_diario"] = 140
+    c = Configuracion.model_validate(cfg)  # reales: 4 × 30 = 120; Comunidad: 30, cabe entera
+    assert c.metas() == {"techo": 600, "reales": 120, "comunidad": 30, "comunidad_cabe": 30, "libre": 450}
+    assert c.cargos[2].cupo == 30 and c.total == 150
+    for p in cfg["perfiles"]:
+        p["meta_diaria"] = 120
+    c = Configuracion.model_validate(cfg)  # reales: 4 × 120 = 480; a Comunidad le caben 120
+    assert c.metas()["comunidad_cabe"] == 120 and c.cargos[2].cupo == 120
+    cfg["perfiles"].append(dict(cfg["perfiles"][0], id=str(uuid4())))  # reales: 600; a Comunidad no le cabe nada
     c = Configuracion.model_validate(cfg)
-    assert c.metas()["comunidad_cabe"] == 20 and c.cargos[2].cupo == 20
+    assert c.metas()["comunidad_cabe"] == 0 and c.cargos[2].cupo == 0
+    assert len(c.perfiles_activos(c.cargos[2].id)) == 1  # sin cupo propio, pero su perfil sigue activo
 
 
 def test_no_programar_un_cargo_sin_cliente_activo(cfg):
@@ -1035,8 +1046,8 @@ def test_con_cinco_anos_entra_un_aviso_de_ocho_y_no_uno_de_nueve(cfg):
 
 
 def test_lo_que_sobra_del_techo_va_a_comunidad(cfg):
-    """Contrato v21: los clientes reales piden 10; el techo es 30. Las 9 vacantes que nadie tomó y sirven a Comunidad
-    no se pierden: completan el día hasta el techo."""
+    """Contrato v21: los clientes reales piden 10 y Comunidad 1. P-21.37: sin techo manual, el lote del día es lo
+    pedido (11): ya no se rellena hasta un techo que nadie pidió (antes, hasta 30 con este borrador)."""
     cfg["clientes"][1]["comunidad"] = True
     for i, p in enumerate(cfg["perfiles"]):
         p.update(meta_diaria=[10, 1, 0, 0, 0][i], vive_en="CO", experiencia_min=None, experiencia_max=None,
@@ -1052,8 +1063,8 @@ def test_lo_que_sobra_del_techo_va_a_comunidad(cfg):
         solo_cupo, _ = entrega.elegir(ofertas, {}, hoy(), sin_comunidad)
     rid = "cargo:" + cfg["cargos"][0]["id"]
     assert len(solo_cupo[rid]) == 11  # meta real (10) + lo que cabe de Comunidad (1)
-    assert len(elegidas[rid]) == 20  # y el sobrante del techo completa con lo que sirve a Comunidad
-    assert len({v["id"] for v, _ in elegidas[rid]}) == 20
+    assert len(elegidas[rid]) == 11  # P-21.37: lo pedido, ni una más
+    assert len({v["id"] for v, _ in elegidas[rid]}) == 11
 
 
 def test_sin_sql_015_se_explica_como_instalarla(monkeypatch):
@@ -1065,7 +1076,7 @@ def test_sin_sql_015_se_explica_como_instalarla(monkeypatch):
         repo.pedir("POST", "rpc/panel_publicar", json={})
     assert e.value.estado == 422
     cuerpo["message"] = "Las metas superan el techo diario"
-    with pytest.raises(ErrorRepositorio, match="más que el techo diario: baja algunas metas"):  # v49: qué hacer
+    with pytest.raises(ErrorRepositorio, match="más de 600 vacantes al día.*baja algunas metas"):  # P-21.37
         repo.pedir("POST", "rpc/panel_publicar", json={})
 
 

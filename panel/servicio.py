@@ -13,7 +13,7 @@ import time
 from buscador import contrato, enlaces, familias, normalizar, paises, registro, tiempos, vacante
 from buscador.normalizar import titulo_base
 from panel.afinidad import (AMPLIACIONES, AVISO_BAJO, ETIQUETAS_AMPLIACION, MINIMO_POR_PERFIL, MOTIVO_OTRO_PAIS,
-                            encaja_asignada, enlace_utilizable,
+                            encaja_asignada, enlace_utilizable, tope_del_dia,
                             evaluar, evaluar_ampliada, evaluar_asignada, post_ubicacion,
                             titulo_del_cargo, umbrales_aviso)
 from panel.modelos import Perfil
@@ -1038,7 +1038,7 @@ def cobertura(repo, fecha=None):
             seguidos += 1
         # Contrato v44: qué hacer, con cifras, para quien no llega a su meta.
         ajustes = []
-        objetivo = max(MINIMO_POR_PERFIL, int(p.meta_diaria or 0))
+        objetivo = tope_del_dia(p.meta_diaria)  # P-21.37: su meta del día, también si es menor que 5
         recibidas_dias = [conteo.get((str(e["id"]), pid), 0) for e in dias]
         if hoy_n < objetivo:
             if cargo.id not in ampliaciones:

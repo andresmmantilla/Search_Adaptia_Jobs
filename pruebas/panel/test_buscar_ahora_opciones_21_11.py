@@ -134,10 +134,10 @@ def test_en_buscar_ahora_el_lote_no_pasa_la_meta_del_perfil(cfg):  # noqa: F811
     repo = ConPasadas({"entregas_diarias": [_del_lote(cfg, v) for v in vacantes]})
     _registrar_enfocado(repo, cfg, [], {p["id"]}, nuevas={v["id"] for v in vacantes})
     assert len(_de(repo, p["id"])) == 5
-    # Fuera de «Buscar ahora», el lote se asigna como siempre (sin este tope).
+    # P-21.37: fuera de «Buscar ahora» tampoco (antes el lote se asignaba sin tope y llegaba a 8).
     repo = ConPasadas({"entregas_diarias": [_del_lote(cfg, v) for v in vacantes]})
     ejecutor.registrar(repo, {"revision": 1, "configuracion": cfg}, hoy(), vacantes=[], cache_enlaces={})
-    assert len(_de(repo, p["id"])) == 8
+    assert len(_de(repo, p["id"])) == 5
 
 
 # ── Torre, Hireline y Magneto en español en el modo enfocado ─────────────────────────────────────────────────────

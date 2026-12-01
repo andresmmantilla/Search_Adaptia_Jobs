@@ -90,8 +90,9 @@ _SIN_015 = ("Reparte exactamente 120 vacantes", "Los cupos superan 120")
 _NO_APLICA = {
     "Cada cargo necesita un perfil activo": "Hay un cargo activo sin ningún perfil activo de un cliente activo: dale un "
                                             "perfil o archívalo en «Cargos y metas», y vuelve a pulsar «Aplicar cambios».",
-    "Las metas superan el techo diario": "Las metas suman más que el techo diario: baja algunas metas o sube el techo en "
-                                         "«Cargos y metas», y vuelve a pulsar «Aplicar cambios».",
+    # P-21.37: ya no hay cupo que subir; la base solo lo dice si las metas pasan del límite técnico (600 al día).
+    "Las metas superan el techo diario": "Las metas suman más de 600 vacantes al día, lo máximo que prepara el sistema: "
+                                         "baja algunas metas y vuelve a pulsar «Aplicar cambios».",
     "Da una meta diaria a algún perfil": "Ningún perfil activo tiene meta diaria: da una meta a algún perfil y vuelve a "
                                          "pulsar «Aplicar cambios».",
 }

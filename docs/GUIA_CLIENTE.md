@@ -6,10 +6,12 @@ El acceso real requiere configurar inicio de sesión más adelante; la demostrac
 Las claves y accesos (qué es cada una, dónde se guardan y cómo se entregan al propietario) están en
 [Credenciales y accesos](CREDENCIALES_Y_ACCESOS.md); la guía no contiene valores privados.
 
-Cada perfil tiene su «Meta diaria» (cuántas vacantes al día busca; 10 por defecto) y en «Cargos y metas» se define el
-«Techo del día» (120 por defecto), el máximo para cuidar los consumos. El cupo de cada cargo es la suma de las metas de
-sus perfiles. Se puede programar cuando las metas de los clientes caben en el techo. Un cliente marcado «Comunidad»
-(grupo de WhatsApp) recibe después de los clientes reales, con lo que sobre del techo. Los filtros pertenecen a cada perfil y pueden producir cantidades diferentes por cliente.
+Cada perfil tiene su «Meta diaria» (cuántas vacantes al día recibe; 10 por defecto). **Desde el 1 dic ya no hay un
+«cupo diario» que ajustar:** lo pedido del día es la suma de las metas, y crear o editar un cliente nunca falla por un
+cupo lleno (el sistema prepara hasta 600 vacantes al día entre todos; solo si las metas de los clientes pasan de ahí
+pide bajarlas). **Cada persona recibe su meta al día, no más**, aunque la búsqueda corra varias veces: lo que sobra
+queda para mañana. El cupo de cada cargo es la suma de las metas de sus perfiles. Un cliente marcado «Comunidad»
+(grupo de WhatsApp) recibe después de los clientes reales, hasta su meta. Los filtros pertenecen a cada perfil y pueden producir cantidades diferentes por cliente.
 Mientras se edita un perfil, el panel estima (la cifra se actualiza sola en uno o dos segundos) cuántas vacantes ya
 guardadas y aún no entregadas lo cumplirían hoy y qué ajuste de ubicación o idioma añadiría más; «Buscar en internet
 ahora» lo comprueba en LinkedIn público y Get on Board. En «Cargos y metas» cada cargo indica si alcanza para su meta. En cada perfil se puede elegir el margen de años (±3 o ±4;
@@ -49,8 +51,12 @@ sirvan, o «Añadir todas».
 
 **Tu día en el Resumen (17 nov).** Arriba están los 3 pasos de cada mañana: 1) revisa las dudosas en «Por confirmar»,
 2) envía los mensajes y 3) ajusta clientes y cargos solo cuando haga falta. El paso que tiene algo pendiente se ve
-resaltado. «Cupo diario» es el máximo de vacantes al día entre todos (antes «Techo del día») e «Historial» es lo que
-antes se llamaba «Actividad».
+resaltado. «Metas del día» (antes «Cupo diario») dice cuántas vacantes recibieron hoy los clientes de lo pedido (la
+suma de las metas), por ejemplo «84 de 130 recibidas hoy de lo pedido»; en cada cliente, «7 de 10» son las recibidas
+hoy de su meta. Un cliente está **«bajo su meta»** si hoy recibió menos que su meta: es la misma regla en el Resumen, en
+su detalle y en «Buscar ahora». «3 listas para enviar por WhatsApp» son las vacantes de su mensaje de hoy aún sin
+enviar. «Historial» es lo que antes se llamaba «Actividad»; su columna «Hoy / su meta (máx. 10)» es el umbral de los
+avisos al operador.
 
 **Copiar a WhatsApp por partes (18 nov).** En Vacantes, escribe en «Cuántas» el número de vacantes y pulsa «Copiar
 WhatsApp». Van 2 por empresa como máximo; las demás se mencionan con «Tengo N más…». Si eliges más de 10, el mensaje
@@ -93,7 +99,7 @@ cuántos de sus últimos días lo logró, cuántas vacantes tiene listas y por q
 que todavía hay pocas búsquedas con ese perfil. Quien queda corto tiene turno primero en la búsqueda siguiente. Si un
 cargo dice «Solo busca …», ábrelo y pulsa «Buscar denominaciones afines» para sumar nombres en inglés y parecidos.
 
-**Panel (17 nov).** El Resumen muestra arriba el techo del día (dona), vacantes, «por confirmar» y mensajes, después
+**Panel (17 nov).** El Resumen muestra arriba las metas del día (dona), vacantes, «por confirmar» y mensajes, después
 Actividad y al final a todos los clientes a lo ancho; toca un cliente para ver su detalle. En Cargos y metas cada cargo
 dice para cuántos días alcanza lo guardado, y los archivados se reactivan desde sus fichas. En Clientes, toca cualquier
 parte de la tarjeta para editarla. Los mensajes se ven de dos en dos. Si deshaces un cambio, el panel ya no pide guardar.
@@ -121,8 +127,8 @@ confirmar» muestra todas las pendientes por páginas de 25, con el total real, 
 **Cargos y metas (16 nov).** Los cargos activos van en tres columnas, ordenados de mayor a menor meta; cada uno
 muestra «Meta del día», «Llegaron hoy» y «Para mañana» (vacantes guardadas sin entregar). La cuarta columna es
 «Archivados»: se archiva arrastrando un cargo ahí o con su botón, y desde ahí se reactiva. Un cargo archivado también
-aparece al editar un perfil y se reactiva solo al guardarlo. El techo del día se escribe como número (de 1 a 600) y se
-aplica al salir del campo o con Enter. Arriba, junto a los botones, se lee si la configuración está «Lista: se usa
+aparece al editar un perfil y se reactiva solo al guardarlo. Arriba de los cargos se lee «Lo pedido hoy» (la suma de
+las metas; ya no hay un número que escribir). Arriba, junto a los botones, se lee si la configuración está «Lista: se usa
 desde la búsqueda de mañana», «En uso desde el …» o si hay cambios sin guardar o sin programar. «Cerrar sesión» está
 junto al botón de tema.
 

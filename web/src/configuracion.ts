@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import { api } from "./api";
 import type { CampoCargo, Configuracion, EstadoConfig } from "./types";
-import { conMetas } from "./perfiles";
+import { LIMITE_TECNICO, conMetas } from "./perfiles";
 
 const vacio: Configuracion = { clientes: [], cargos: [], perfiles: [] };
 // Compara dos configuraciones por su contenido, sin importar el orden de las claves.
@@ -78,8 +78,8 @@ export function useConfiguracion(notify: (s: string, error?: boolean) => void) {
   }
   // Contrato v49 (pedido de Oscar, 26 nov): un solo «Aplicar cambios» que guarda (PUT /config) y deja en uso
   // (POST /config/publicar, rige desde hoy: la próxima búsqueda ya lo usa; lo entregado no cambia). Si guardar
-  // falla, nada cambia y se dice por qué. Si guarda pero no se puede dejar en uso (p. ej. metas por encima del
-  // techo), los cambios quedan guardados, el motivo queda a la vista y el botón de la cabecera sigue pendiente.
+  // falla, nada cambia y se dice por qué. Si guarda pero no se puede dejar en uso (p. ej. un cargo sin perfil
+  // activo), los cambios quedan guardados, el motivo queda a la vista y el botón de la cabecera sigue pendiente.
   async function aplicar(
     config: Configuracion = draft,
     exito = "Cambios aplicados: la próxima búsqueda los usa.",
@@ -91,7 +91,12 @@ export function useConfiguracion(notify: (s: string, error?: boolean) => void) {
     // 8.1: países nuevos sin fuente local (solo para el operador; no bloquea el guardado).
     let riesgo = "";
     try {
-      if (!mismoContenido(config, estado.borrador)) {
+      // P-21.37: un borrador guardado antes de quitar el cupo manual trae su techo viejo (p. ej. 120), que las
+      // funciones SQL ya registradas todavía comparan: se vuelve a guardar para que el servidor lo deje en 600.
+      if (
+        !mismoContenido(config, estado.borrador) ||
+        (estado.borrador.techo_diario ?? LIMITE_TECNICO) !== LIMITE_TECNICO
+      ) {
         const r = await api<
           Partial<EstadoConfig> & {
             revision: number;
@@ -122,9 +127,9 @@ export function useConfiguracion(notify: (s: string, error?: boolean) => void) {
     try {
       // Lo que se sabe sin preguntar al servidor (el mismo cálculo que `validar_publicacion`).
       const m = conMetas(actual.borrador);
-      if (m.reales > m.techo)
+      if (m.reales > LIMITE_TECNICO)
         throw new Error(
-          `Las metas suman ${m.reales} y el cupo diario es ${m.techo}: baja algunas metas o sube el cupo diario en «Cargos y metas», y vuelve a pulsar «Aplicar cambios».`,
+          `Las metas de los clientes suman ${m.reales} y el sistema prepara hasta ${LIMITE_TECNICO} vacantes al día: baja algunas metas y vuelve a pulsar «Aplicar cambios».`,
         );
       if (m.total < 1)
         throw new Error(

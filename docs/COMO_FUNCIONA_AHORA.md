@@ -36,7 +36,7 @@ derecha, el botón con el sol o la luna cambia entre modo claro y oscuro (por de
   las tarjetas pasan a dos columnas.
   - Al tocar un cliente se abre su detalle: últimos 7 días, sus perfiles, lo que más corta en su cargo, sus vacantes,
     su CSV de hoy y sus «por confirmar» para decidir ahí mismo.
-  - A la derecha están el techo del día, las vacantes de la última búsqueda, lo pendiente, los mensajes y la
+  - A la derecha están las metas del día (recibidas hoy de lo pedido), las vacantes de la última búsqueda, lo pendiente, los mensajes y la
     actividad.
 - **Clientes.** Cada cliente tiene uno o más **perfiles** (un perfil = un cargo con sus condiciones). En cada perfil
   se define:
@@ -47,9 +47,9 @@ derecha, el botón con el sol o la luna cambia entre modo claro y oscuro (por de
   - prioridades: sectores y palabras que solo ordenan;
   - «Este perfil NO acepta…»: salario menor (comparado en cualquier moneda), palabras o tipo de contrato.
 
-  Un cliente marcado **«Comunidad»** (el grupo de WhatsApp) recibe después de los reales, con lo que sobre del techo
-  y hasta su meta.
-- **Cargos y metas.** Aquí se define el **techo del día** (120 por defecto), que protege los consumos. Cada cargo
+  Un cliente marcado **«Comunidad»** (el grupo de WhatsApp) recibe después de los reales, hasta su meta.
+- **Cargos y metas.** Arriba se lee **lo pedido hoy** (la suma de las metas; desde el 1 dic no hay cupo diario que
+  ajustar y cada persona recibe su meta al día, no más). Cada cargo
   tiene una lista de «Nombres del cargo». En «Opciones avanzadas» están las funciones del cargo (con «Proponer
   funciones»), los cargos cercanos y los términos excluidos.
 - **Vacantes.** Lo que recibió cada cliente, con «Por qué coincide», y la descarga del **CSV**: general o de un
@@ -77,7 +77,7 @@ Resumen corto; la regla exacta de cada punto está en [CONTRATO_VIGENTE.md](CONT
 2. **Solo descartan la ubicación, el idioma y las reglas del sistema** (abierta, enlace comprobado, sin repetir, fecha
    confirmada, 30 días). Si el aviso nombra un país, manda ese país; presencial e híbrida exigen ciudad en el perfil.
 3. **Lo demás solo ordena y deja etiqueta:** años, nivel, inglés exigido, salario, restricciones y antigüedad.
-4. **Cuántas:** primero las metas de los clientes reales sin pasar el techo; después Comunidad, hasta su meta.
+4. **Cuántas:** cada persona, su meta del día y no más (sumando todas las pasadas); después Comunidad, hasta su meta.
 5. **Si alguien no llega a su meta:** se le completa hasta ella con vacantes que nunca recibió (otros días y toda la
    bodega) y, como último recurso, posts etiquetados «Post». Nunca se repite una vacante a la misma persona.
 

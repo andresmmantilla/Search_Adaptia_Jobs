@@ -223,9 +223,9 @@ export function ImportarClientes({
             )}
             {previa.excede_techo && previa.metas && (
               <p className="importar-aviso">
-                Las metas suman {previa.metas.reales} y el cupo diario es{" "}
-                {previa.metas.techo}: antes de aplicar, sube el cupo o baja
-                metas.
+                Las metas de los clientes suman {previa.metas.reales} y el
+                sistema prepara hasta {previa.metas.techo} vacantes al día:
+                antes de aplicar, baja algunas metas.
               </p>
             )}
             {previa.columnas_desconocidas.length > 0 && (

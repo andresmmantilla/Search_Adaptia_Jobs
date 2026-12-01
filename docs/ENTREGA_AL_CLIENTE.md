@@ -141,8 +141,8 @@ vacantes también tarda unos segundos mientras lee el catálogo. Detalle técnic
 
 **Cómo cambiar las vacantes que llegan**
 
-1. **Cargos y metas**: crear los cargos que quieres (revisar sus nombres) y fijar el techo del día (120 por defecto).
-2. **Clientes**: cada perfil tiene su meta diaria y sus filtros; las metas de los clientes reales deben caber en el techo. Mira la estimación
+1. **Cargos y metas**: crear los cargos que quieres (revisar sus nombres). No hay cupo diario que fijar: lo pedido es la suma de las metas.
+2. **Clientes**: cada perfil tiene su meta diaria (recibe eso al día, no más) y sus filtros. Mira la estimación
    «≈ N vacantes guardadas aún no entregadas» o **Estimar con búsqueda en vivo** y usa «Aplicar» si un filtro deja muy pocas.
 3. **Aplicar cambios**. La configuración rige desde la próxima búsqueda (contrato v49); desde el detalle de un cliente,
    «Buscar ahora» la lanza para sus perfiles.

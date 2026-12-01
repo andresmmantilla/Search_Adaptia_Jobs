@@ -475,7 +475,7 @@ export function DistintivoComunidad() {
   return (
     <span
       className="distintivo-comunidad"
-      title="Grupo de WhatsApp: recibe solo lo que sobra del cupo diario, después de los clientes"
+      title="Grupo de WhatsApp: recibe hasta su meta, después de los clientes"
     >
       <Users size={11} aria-hidden="true" />
       Comunidad

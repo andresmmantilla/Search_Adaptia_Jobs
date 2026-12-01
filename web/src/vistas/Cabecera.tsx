@@ -72,7 +72,7 @@ export function Cabecera({
               : tab === "Clientes"
                 ? "Configura los criterios que hacen útil una vacante para cada cliente."
                 : tab === "Cargos y metas"
-                  ? "Cada perfil tiene su meta diaria; aquí defines el cupo diario y los cargos."
+                  ? "Cada perfil tiene su meta diaria; el total del día es la suma de las metas."
                   : tab === "Vacantes"
                     ? "Revisa las coincidencias de cada cliente y prepara su mensaje."
                     : tab === "Por confirmar"

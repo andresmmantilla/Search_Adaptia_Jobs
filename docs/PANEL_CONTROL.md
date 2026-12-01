@@ -25,10 +25,9 @@ Mensajes de hoy y Actividad; cada una abre su sección y «Volver al resumen» r
 claro/oscuro (por defecto sigue al computador; `?tema=oscuro|claro` en la dirección lo fija sin guardarlo). Cada sección tiene su dirección (`#clientes`, `#cargos`, `#vacantes`,
 `#por-confirmar`, `#mensajes`, `#actividad`), así que el botón atrás del navegador funciona y se puede enlazar directo.
 
-1. Abrir **Cargos y metas**. Definir el **techo del día** (120 por defecto, el máximo para cuidar los consumos) y
-   añadir los cargos necesarios. Ya no se reparten cupos: el cupo de cada cargo es la suma de las metas diarias de sus
-   perfiles (contrato v21). Se puede programar cuando las metas de los clientes reales caben en el techo; el cliente
-   «Comunidad» recibe después, con lo que sobre.
+1. Abrir **Cargos y metas** y añadir los cargos necesarios. Ya no se reparten cupos ni hay techo que ajustar
+   (P-21.37): el cupo de cada cargo es la suma de las metas diarias de sus perfiles y lo pedido del día, la suma de
+   todas. El cliente «Comunidad» recibe después, hasta su meta.
 2. En cada cargo, revisar sus «Nombres del cargo» y, en «Opciones avanzadas», las funciones del cargo (con
    «Proponer funciones», contrato v25), los cargos cercanos y las exclusiones. **Buscar denominaciones afines** ofrece
    variantes y vocabulario disponible. Al guardar un cargo nuevo sin términos, primero se muestran sugerencias para
@@ -67,7 +66,7 @@ claro/oscuro (por defecto sigue al computador; `?tema=oscuro|claro` en la direcc
 5. **Aplicar cambios** (26 nov, contrato v49) guarda y deja la configuración vigente: la próxima búsqueda la usa. Es
    el único botón; «Guardar borrador» y «Programar para mañana» se retiraron. El botón de los formularios de cliente y
    de cargo aplica de verdad. Si otra ventana aplicó antes, se rechaza la revisión antigua: recargar y volver a aplicar.
-6. Si no se puede aplicar (las metas pasan del techo, o un cargo con meta no tiene un perfil activo), los cambios
+6. Si no se puede aplicar (las metas de los clientes pasan de 600 al día, o un cargo con meta no tiene un perfil activo), los cambios
    quedan guardados y el panel dice qué corregir. En el detalle de cada cliente, **Buscar ahora** lanza la búsqueda
    solo para sus perfiles que no llegan a su meta (o la búsqueda completa del día si hoy aún no corrió).
 7. **Mensajes**: cada mañana cada cliente con WhatsApp y aceptación tiene su mensaje (al menos 5 vacantes cuando existen, sin repetir). «Abrir en WhatsApp» abre su chat con el texto escrito; se revisa, se envía y se marca «enviado». El número y el nombre para saludar se añaden en la ficha del cliente.
@@ -100,7 +99,7 @@ no primera detección: encontrada hoy no significa publicada hoy. Todas las fuen
 Entre resultados pertinentes se priorizan remotos. Dentro del mismo grado y prioridad remota, se favorece a los
 clientes menos cubiertos y se diversifican empresas, idiomas y fuentes. No existe un mínimo individual garantizado.
 Una vacante válida para tres clientes cuenta una sola vez en el cupo del cargo; cada cliente puede ver un subconjunto
-diferente. El techo del día cuenta oportunidades distintas, no vacantes por persona ni enlaces repetidos.
+diferente. Cada persona recibe su meta al día, no más (P-21.37).
 
 ## 3. Cómo revisar y compartir
 

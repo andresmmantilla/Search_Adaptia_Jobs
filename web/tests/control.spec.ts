@@ -181,12 +181,12 @@ test("gestión completa: clientes, términos abiertos, cupos, programación y Wh
   await expect(
     tarjetaCliente.getByRole("button", { name: "Vacantes" }),
   ).toBeVisible();
-  // Contrato v49: «Añadir cliente» guarda y aplica. Con 130 de metas y techo 120 se guarda pero no queda en uso:
-  // el panel dice por qué y qué hacer, y la cabecera queda con «Aplicar cambios».
-  await expect(page.locator(".aviso-no-aplica")).toContainText(
-    /guardados, pero la búsqueda aún no los usa.*baja algunas metas o sube el cupo diario/,
+  // Contrato v49: «Añadir cliente» guarda y aplica. P-21.37 (UX A1): ya no hay cupo diario manual; con 130 de metas
+  // (antes pasaba el techo de 120 y no quedaba en uso) el cliente nuevo queda en uso al momento.
+  await expect(page.locator(".aviso-no-aplica")).toHaveCount(0);
+  await expect(page.locator(".flow-pill")).toHaveText(
+    "En uso desde la próxima búsqueda",
   );
-  await expect(page.locator(".flow-pill")).toHaveText("Cambios sin aplicar");
   await page.reload();
   await ir(page, "Clientes");
   await expect(
@@ -194,7 +194,7 @@ test("gestión completa: clientes, términos abiertos, cupos, programación y Wh
   ).toBeVisible();
   await expect(
     page.getByRole("button", { name: "Aplicar cambios", exact: true }),
-  ).toBeVisible();
+  ).toHaveCount(0);
   await page
     .getByRole("button", { name: "Archivar Prueba operadora", exact: true })
     .click();
@@ -208,15 +208,12 @@ test("gestión completa: clientes, términos abiertos, cupos, programación y Wh
   await page.getByRole("button", { name: "Ver archivados (1)" }).click();
   await page.getByRole("button", { name: "Reactivar", exact: true }).click();
   await ir(page, "Cargos y metas");
-  // La operadora suma 10 a los 120 de los demás: con techo 120 no se puede aplicar; con 130, sí.
-  await expect(page.getByText(/pasan el cupo diario/)).toBeVisible();
-  // Lista grande del 16 nov: el techo se puede borrar del todo y se valida al salir del campo.
-  const techo = page.getByLabel("Cupo diario", { exact: true });
-  await techo.fill("");
-  await expect(techo).toHaveValue("");
-  await techo.fill("130");
-  await techo.blur();
-  await expect(page.getByText(/pasan el cupo diario/)).toHaveCount(0);
+  // P-21.37: la operadora suma 10 a los 120 de los demás: lo pedido hoy es la suma de las metas, sin cupo que subir.
+  await expect(page.getByText("Lo pedido hoy: 130")).toBeVisible();
+  await expect(page.locator("#techo-diario")).toHaveCount(0);
+  await expect(page.getByText(/lo máximo que prepara el sistema/)).toHaveCount(
+    0,
+  );
   await expect(page.locator(".cifras-cargo").first()).toContainText(
     "Meta del día",
   );
@@ -266,7 +263,7 @@ test("gestión completa: clientes, términos abiertos, cupos, programación y Wh
   await expect(
     page.getByRole("heading", { name: "Bioacoustics Analyst", exact: true }),
   ).toBeVisible();
-  // Contrato v49: «Añadir cargo» también aplica, con el techo de 130 que estaba sin aplicar.
+  // Contrato v49: «Añadir cargo» también aplica (con el cliente reactivado).
   await expect(
     page.getByText("Cambios aplicados: la próxima búsqueda los usa", {
       exact: false,
@@ -285,7 +282,7 @@ test("gestión completa: clientes, términos abiertos, cupos, programación y Wh
       0,
     ),
   ).toBe(130);
-  expect(cfg.publicada.configuracion.techo_diario).toBe(130);
+  expect(cfg.publicada.configuracion.techo_diario).toBe(600); // P-21.37: solo el límite técnico interno
   await ir(page, "Vacantes");
   await expect(page.locator(".item-vacante")).toHaveCount(50);
   // Contrato v29: a 1366 px, la lista y la ficha de la vacante elegida, lado a lado; «Recargar lista» y las ayudas
@@ -1485,14 +1482,13 @@ test("lista grande 16 nov: detalle en dos paneles, editar perfil y archivar carg
   });
   if (await aplicarCabecera.count()) await aplicarCabecera.click(); // lo que dejaron pendiente otras pruebas
   await expect(aplicarCabecera).toHaveCount(0);
-  const techoCampo = page.locator("#techo-diario");
-  const original = await techoCampo.inputValue();
-  await techoCampo.fill(String(Number(original) + 5));
-  await techoCampo.blur();
+  // P-21.37: ya no hay cupo diario que editar; el cambio en línea es archivar un cargo y reactivarlo.
+  const archivado = await archivarUnCargo(page);
   await expect(aplicarCabecera).toBeVisible();
   await expect(page.locator(".flow-pill")).toHaveText("Cambios sin aplicar");
-  await techoCampo.fill(original);
-  await techoCampo.blur();
+  await page
+    .getByRole("button", { name: "Reactivar " + archivado, exact: true })
+    .click();
   await expect(aplicarCabecera).toHaveCount(0);
   await expect(page.locator(".flow-pill")).toHaveText(
     "En uso desde la próxima búsqueda",
@@ -1811,13 +1807,17 @@ test("18 nov: al editar un cargo los grupos en español aparecen solos y el cont
   await page.keyboard.press("Escape");
 });
 
-test("18 nov: Cupo diario en una línea y «Ver historial» al pie de su tarjeta", async ({
+test("18 nov: Metas del día en una línea y «Ver historial» al pie de su tarjeta", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/");
   const cabeza = page.locator(".cupos-cabeza");
-  await expect(cabeza).toContainText(/Cupo diario\s*· \d+ a clientes/);
+  // P-21.37: sin cupo diario manual; lo pedido es la suma de las metas.
+  await expect(cabeza).toContainText(/Metas del día\s*· \d+ para clientes/);
+  await expect(page.locator(".tarjeta-cupos")).toContainText(
+    /(Lo pedido hoy \(suma de las metas\): \d+|\d+ de \d+ recibidas hoy de lo pedido \(suma de las metas\))/,
+  );
   const alto = (await cabeza.boundingBox())!.height;
   expect(alto).toBeLessThan(30); // una sola línea
   const pie = async (texto: string) => {
@@ -1832,6 +1832,24 @@ test("18 nov: Cupo diario en una línea y «Ver historial» al pie de su tarjeta
     Math.abs((await pie("Ver historial")) - (await pie("Ver vacantes"))),
   ).toBeLessThan(6);
 });
+
+// P-21.37: un cambio en línea que se puede deshacer (antes se usaba el cupo diario, que ya no existe).
+async function archivarUnCargo(page: Page) {
+  const archivar = page
+    .locator(".role-card")
+    .getByRole("button", { name: /^Archivar / })
+    .first();
+  const nombre = (await archivar.getAttribute("aria-label"))!.replace(
+    /^Archivar /,
+    "",
+  );
+  await archivar.click();
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Archivar", exact: true })
+    .click();
+  return nombre;
+}
 
 // ── Contrato v49 (26 nov, pedido de Oscar): un solo «Aplicar cambios», «Buscar ahora» por cliente y ciudad ─────────
 async function sinPendientes(page: Page) {
@@ -1874,15 +1892,13 @@ test("contrato v49: «Aplicar cambios» del formulario de cliente deja la config
   ).toHaveCount(0);
   const cfg = await (await request.get("/api/config")).json();
   expect(cfg.publicada.revision).toBe(cfg.revision);
-  // Un cambio en línea (el cupo diario) deja el botón de la cabecera pendiente hasta aplicarlo.
+  // Un cambio en línea (P-21.37: archivar un cargo; antes, el cupo diario) deja el botón de la cabecera pendiente
+  // hasta aplicarlo.
   await ir(page, "Cargos y metas");
-  const techo = page.locator("#techo-diario");
-  const original = await techo.inputValue();
-  await techo.fill(String(Number(original) + 1));
-  await techo.blur();
+  const archivado = await archivarUnCargo(page);
   await expect(page.locator(".flow-pill")).toHaveText("Cambios sin aplicar");
   await page
-    .getByRole("button", { name: "Aplicar cambios", exact: true })
+    .getByRole("button", { name: "Reactivar " + archivado, exact: true })
     .click();
   await expect(page.locator(".flow-pill")).toHaveText(
     "En uso desde la próxima búsqueda",

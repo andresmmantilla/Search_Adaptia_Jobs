@@ -9,7 +9,9 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_valida
 from buscador import paises
 
 
-TECHO_MAXIMO = 600  # contrato v21: techo diario editable; protege los consumos (Apify, tiempo de búsqueda)
+# P-21.37 (Oscar, 1 dic): ya no hay un cupo/techo diario que el operador ajuste. El total del día es la suma de las metas
+# (clientes y Comunidad); 600 es solo el límite técnico interno del lote del día (SQL 017, tarea 12.8).
+TECHO_MAXIMO = 600
 
 
 class Modelo(BaseModel):
@@ -20,8 +22,7 @@ class Cliente(Modelo):
     id: UUID
     nombre: str = Field(min_length=1, max_length=100)
     activo: bool = True
-    # Contrato v21: el cliente «Comunidad» (grupo de WhatsApp) recibe después de los clientes reales, con lo que sobra
-    # del techo diario.
+    # Contrato v21: el cliente «Comunidad» (grupo de WhatsApp) recibe después de los clientes reales, hasta su meta.
     comunidad: bool = False
 
     @field_validator("nombre")
@@ -351,8 +352,15 @@ class Configuracion(Modelo):
     clientes: list[Cliente] = Field(default_factory=list, max_length=250)
     cargos: list[Cargo] = Field(default_factory=list, max_length=100)
     perfiles: list[Perfil] = Field(default_factory=list, max_length=1000)
-    # Contrato v21: máximo de vacantes del día. Los clientes reales se llenan primero; lo que sobra va a Comunidad.
-    techo_diario: int = Field(default=120, ge=1, le=TECHO_MAXIMO)
+    # P-21.37: ya no se edita. Se conserva el campo para leer configuraciones anteriores y porque las funciones SQL ya
+    # registradas (015, 016, 019) lo leen; siempre vale el límite técnico interno (`TECHO_MAXIMO`), sea cual sea lo que
+    # llegue (un borrador anterior traía 120).
+    techo_diario: int = TECHO_MAXIMO
+
+    @field_validator("techo_diario", mode="before")
+    @classmethod
+    def techo_interno(cls, _v):
+        return TECHO_MAXIMO
 
     @model_validator(mode="after")
     def coherencia(self):
@@ -365,7 +373,6 @@ class Configuracion(Modelo):
         nombres = [" ".join(c.nombre.casefold().replace("-", " ").split()) for c in self.cargos if c.activo]
         if len(nombres) != len(set(nombres)):
             raise ValueError("Usa un solo cargo compartido para los clientes del mismo oficio.")
-        # Un borrador puede pasar el techo mientras se edita; aplicar no (`validar_publicacion`).
         return self.aplicar_metas()
 
     def _activos(self):
@@ -376,7 +383,8 @@ class Configuracion(Modelo):
     def aplicar_metas(self):
         """Contrato v21. 1) Perfil sin meta (configuración anterior): reparte el cupo antiguo de su cargo entre los
         perfiles activos de ese cargo que no tienen meta. 2) El cupo de cada cargo pasa a ser la suma de las metas de
-        sus perfiles reales más la parte de Comunidad que cabe bajo el techo. El motor sigue eligiendo por cargo."""
+        sus perfiles reales más la parte de Comunidad que cabe bajo el límite técnico (P-21.37: con menos de 600 entre
+        todos, toda su meta). El motor sigue eligiendo por cargo."""
         activos, clientes = self._activos()
         ids_activos = {p.id for p in activos}
         for c in self.cargos:
@@ -420,17 +428,15 @@ class Configuracion(Modelo):
                 and (cargo_id is None or str(p.cargo_id) == str(cargo_id))]
 
     def validar_publicacion(self):
-        reales = self.metas()["reales"]
-        if reales > self.techo_diario:
-            raise ValueError(f"Las metas de los clientes suman {reales} y el techo diario es {self.techo_diario}: "
-                             "baja algunas metas o sube el techo en «Cargos y metas» y vuelve a pulsar "
-                             "«Aplicar cambios».")
         if self.total <= 0:
             raise ValueError("Ningún perfil activo tiene meta diaria: da una meta a algún perfil y vuelve a pulsar "
                              "«Aplicar cambios».")
-        if self.total > self.techo_diario:
-            raise ValueError(f"Las metas suman {self.total} y el techo diario es {self.techo_diario}: baja algunas metas "
-                             "o sube el techo en «Cargos y metas» y vuelve a pulsar «Aplicar cambios».")
+        # P-21.37: solo el límite técnico interno (600 al día entre todos los clientes). La Comunidad nunca lo hace
+        # fallar: recibe lo que cabe (`aplicar_metas`).
+        reales = self.metas()["reales"]
+        if reales > TECHO_MAXIMO:
+            raise ValueError(f"Las metas de los clientes suman {reales} y el sistema prepara hasta {TECHO_MAXIMO} "
+                             "vacantes al día: baja algunas metas y vuelve a pulsar «Aplicar cambios».")
         return self
 
 
@@ -442,7 +448,6 @@ _MOTIVOS_CAMPO = {
     ("perfiles", "restricciones"): "Revisa las restricciones del perfil: monto mayor que 0, moneda y al menos una palabra o tipo.",
     ("perfiles", "sectores_preferidos"): "Cada sector preferido debe tener entre 2 y 60 caracteres.",
     ("perfiles", "palabras_preferidas"): "Cada palabra preferida debe tener entre 2 y 60 caracteres.",
-    ("techo_diario",): "El techo diario va de 1 a 600 vacantes.",
     ("perfiles", "modalidades"): "Elige al menos una modalidad: remoto, híbrido o presencial.",
     ("perfiles", "idiomas"): "Elige al menos un idioma de los avisos: español o inglés.",
     ("perfiles", "experiencia_min"): "Los años de experiencia van de 0 a 40.",
@@ -516,10 +521,8 @@ def parcial(datos):
         perfiles[pid] = p
     if not perfiles:
         return None, incompletos
-    techo = datos.get("techo_diario")
     cfg = Configuracion.model_construct(clientes=list(clientes.values()), cargos=list(cargos.values()),
-                                        perfiles=list(perfiles.values()),
-                                        techo_diario=techo if isinstance(techo, int) and 1 <= techo <= TECHO_MAXIMO else 120)
+                                        perfiles=list(perfiles.values()), techo_diario=TECHO_MAXIMO)
     return cfg.aplicar_metas(), incompletos
 
 
