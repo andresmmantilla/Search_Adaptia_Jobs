@@ -20,6 +20,11 @@ import { Dialog, REGIONES, diaCorto, fecha, nombrePais } from "../comunes";
 import { TarjetaPorConfirmar } from "./TarjetaPorConfirmar";
 import type { ResumenCliente } from "./TarjetasResumen";
 import { useDeshacer } from "../deshacer";
+import {
+  copiarCuandoLlegue,
+  pedirMensaje,
+  type MensajeWhatsApp,
+} from "../whatsapp";
 import { bajoSuMeta } from "../perfiles";
 
 // Paso 8 (variante B): el detalle de un cliente desde el Resumen, con sus 7 días, lo que más le corta, su CSV y sus
@@ -75,59 +80,53 @@ export function ClienteDetalle({
   // P-21.40 (R4, Oscar): al tocar la barra de un día se copia de una vez su mensaje de WhatsApp con las vacantes de ese
   // día (el mismo de «Copiar WhatsApp» en Vacantes; de un día anterior, el servidor comprueba antes los enlaces).
   // Copiar no envía ni marca nada como enviado. Antes había un botón «Ver y copiar las de…» por día.
-  const [copiando, setCopiando] = useState("");
+  const [copiando, setCopiando] = useState<string | null>(null);
+  const [copia, setCopia] = useState<{
+    dia: string;
+    texto: string;
+    error?: boolean;
+    respaldo?: boolean;
+  } | null>(null);
   async function copiarDia(dia: string, n: number) {
     if (copiando) return;
     setCopiando(dia);
-    const consulta = new URLSearchParams({
-      cuantas: String(Math.min(500, Math.max(1, n))),
-      fecha: dia,
-    });
-    let texto = "";
-    let nota = "";
-    let vacantes = 0;
-    // El texto se pide al servidor y se entrega al portapapeles como promesa (ClipboardItem): así Safari no pierde el
-    // permiso del clic mientras espera la respuesta. Sin ClipboardItem, se copia al llegar.
-    const pedido = api<{ texto: string; vacantes: number; nota?: string }>(
-      "/whatsapp/" + encodeURIComponent(c.id) + "?" + consulta.toString(),
-    ).then((r) => {
-      if (!r.texto)
-        throw new Error(
-          r.nota || "Ese día no tiene vacantes con el enlace comprobado.",
-        );
-      texto = r.texto;
-      nota = r.nota || "";
-      vacantes = r.vacantes;
-      return r.texto;
-    });
+    setCopia(null);
+    let llego: MensajeWhatsApp | null = null;
+    const texto = pedirMensaje(c.id, Math.min(500, Math.max(1, n)), dia).then(
+      (r) => {
+        if (!r.texto)
+          throw new Error(
+            r.nota || "Ese día no tiene vacantes con el enlace comprobado.",
+          );
+        llego = r;
+        return r.texto;
+      },
+    );
+    // El resultado se dice dentro del diálogo (Thermos): el aviso general queda detrás del velo del modal.
     try {
-      try {
-        if (typeof ClipboardItem === "undefined" || !navigator.clipboard?.write)
-          throw new Error("sin ClipboardItem");
-        await navigator.clipboard.write([
-          new ClipboardItem({
-            "text/plain": pedido.then(
-              (t) => new Blob([t], { type: "text/plain" }),
-            ),
-          }),
-        ]);
-      } catch {
-        await navigator.clipboard.writeText(await pedido);
-      }
-      notify(
-        `Mensaje del ${fecha(dia)} copiado (${vacantes} ${vacantes === 1 ? "vacante" : "vacantes"}). Pégalo en WhatsApp.` +
-          (nota ? " " + nota : ""),
-      );
+      await copiarCuandoLlegue(texto);
+      const r = llego as MensajeWhatsApp | null;
+      const v = r?.vacantes ?? 0;
+      setCopia({
+        dia,
+        texto:
+          `Mensaje del ${fecha(dia)} copiado (${v} ${v === 1 ? "vacante" : "vacantes"}). Pégalo en WhatsApp.` +
+          (r?.nota ? " " + r.nota : ""),
+      });
     } catch (e) {
-      if (!texto) notify((e as Error).message, true);
-      else
-        notify(
-          "El navegador no dejó copiar el mensaje. Ábrelo en Vacantes para copiarlo desde ahí.",
-          true,
-          { texto: "Abrir en Vacantes", hacer: () => onVacantes(dia) },
-        );
+      setCopia(
+        llego
+          ? {
+              dia,
+              error: true,
+              respaldo: true,
+              texto:
+                "El navegador no dejó copiar el mensaje. Ábrelo en Vacantes para copiarlo desde ahí.",
+            }
+          : { dia, error: true, texto: (e as Error).message },
+      );
     } finally {
-      setCopiando("");
+      setCopiando(null);
     }
   }
   const tope = Math.max(c.meta, 1, ...serie.map((d) => d.n));
@@ -270,17 +269,36 @@ export function ClienteDetalle({
                       {barra}
                     </button>
                   ) : (
-                    <div key={d.fecha} className="dia-barra vacio">
+                    <div key={d.fecha} className="dia-barra">
                       {barra}
                     </div>
                   );
                 })}
               </div>
               {serie.some((d) => d.n > 0) && (
-                <p className="field-help" aria-live="polite">
+                <p
+                  className={
+                    "field-help" + (copia?.error ? " copia-error" : "")
+                  }
+                  aria-live="polite"
+                >
                   {copiando
                     ? `Preparando el mensaje del ${fecha(copiando)}…`
-                    : "Pulsa la barra de un día para copiar su mensaje de WhatsApp."}
+                    : copia
+                      ? copia.texto
+                      : "Pulsa la barra de un día para copiar su mensaje de WhatsApp."}
+                  {!copiando && copia?.respaldo && (
+                    <>
+                      {" "}
+                      <button
+                        type="button"
+                        className="text-button"
+                        onClick={() => onVacantes(copia.dia)}
+                      >
+                        Abrir en Vacantes
+                      </button>
+                    </>
+                  )}
                 </p>
               )}
             </section>

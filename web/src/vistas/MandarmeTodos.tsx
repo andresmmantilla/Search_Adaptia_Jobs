@@ -18,6 +18,27 @@ export function MandarmeTodos({
 }) {
   const [paraMi, setParaMi] = useState<ParaOperador | null>(null);
   const [error, setError] = useState("");
+  // Se vuelve a pedir al volver a la pestaña del panel (como mucho una vez por minuto): los mensajes pudieron cambiar y
+  // los enlaces cortos valen solo hoy (Thermos).
+  const [vuelta, setVuelta] = useState(0);
+  useEffect(() => {
+    let ultima = Date.now();
+    const alVolver = () => {
+      if (
+        document.visibilityState === "visible" &&
+        Date.now() - ultima > 60_000
+      ) {
+        ultima = Date.now();
+        setVuelta((n) => n + 1);
+      }
+    };
+    document.addEventListener("visibilitychange", alVolver);
+    window.addEventListener("focus", alVolver);
+    return () => {
+      document.removeEventListener("visibilitychange", alVolver);
+      window.removeEventListener("focus", alVolver);
+    };
+  }, []);
   useEffect(() => {
     let vigente = true;
     // Primero «Mi número» (como en Mensajes): sin él, /borradores/para-mi respondería 422 en cada visita al Resumen.
@@ -42,11 +63,11 @@ export function MandarmeTodos({
     return () => {
       vigente = false;
     };
-  }, []);
+  }, [vuelta]);
   if (paraMi?.enlace)
     return (
       <a
-        className="button secondary mandarme-todos"
+        className="button secondary"
         href={paraMi.enlace}
         target="_blank"
         rel="noreferrer"
@@ -65,7 +86,7 @@ export function MandarmeTodos({
   return (
     <button
       type="button"
-      className="button secondary mandarme-todos"
+      className="button secondary"
       aria-disabled="true"
       title={motivo}
       onClick={() =>

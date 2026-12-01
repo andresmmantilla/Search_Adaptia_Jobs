@@ -13,7 +13,7 @@ import {
 import { api } from "../api";
 import { delSistema, guardarTema, temaElegido, type Tema } from "../tema";
 import type { EstadoConfig, Sesion, Notificar } from "../types";
-import { BuscarAhora } from "./BuscarAhora";
+import { BuscarAhora, olvidarEstadoBusqueda } from "./BuscarAhora";
 import { MandarmeTodos } from "./MandarmeTodos";
 
 export function Cabecera({
@@ -136,6 +136,7 @@ export function Cabecera({
               title="Cerrar sesión"
               onClick={async () => {
                 await api("/auth/logout", { method: "POST" });
+                olvidarEstadoBusqueda();
                 setSesion({ ...sesion, sesion: false });
                 setEstado(null);
               }}

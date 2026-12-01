@@ -1130,34 +1130,14 @@ h1 {
   color: var(--osc-text-ambar-medio, #7c653e);
   margin-top: 12px;
 }
-.results-control {
-  display: flex;
-  gap: 25px;
-  align-items: center;
-  padding: 22px 25px;
-  margin-bottom: 22px;
-}
-.results-control .field {
-  flex: 1;
-  max-width: 420px;
-  margin: 0;
-}
-.results-control .field > label {
-  font-size: 12px;
-  letter-spacing: 1px;
-  margin-bottom: 8px;
-}
-.results-control .field select {
-  font-size: 13px;
-  color: var(--osc-text-verde-medio, #526c46);
-  font-weight: 600;
-}
+
+/* P-21.40 (R7): la cifra y su texto en una línea, dentro de la tarjeta de Vacantes. */
 .results-count {
   display: flex;
-  flex-direction: column;
-  align-items: center;
+  align-items: baseline;
   margin-left: auto;
-  gap: 4px;
+  gap: 8px;
+  max-width: 340px;
 }
 .results-count strong {
   font-size: 27px;
@@ -1165,6 +1145,7 @@ h1 {
   color: var(--osc-text-verde-medio, #487047);
 }
 .results-count span {
+  line-height: 1.4;
   font-size: 12px;
   color: var(--osc-text-neutro-medio, #626c58);
 }
@@ -1920,20 +1901,11 @@ h1 {
   .vacancy-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  .results-control {
-    gap: 15px;
-    flex-wrap: wrap;
-  }
+
   .results-count {
     margin-left: 0;
   }
-  .results-control .field {
-    max-width: none;
-    flex-basis: 100%;
-  }
-  .results-control .whatsapp {
-    margin-left: auto;
-  }
+
   .settings-grid {
     grid-template-columns: 1fr;
   }
@@ -2131,13 +2103,7 @@ h1 {
   .info-line {
     font-size: 12px;
   }
-  .results-control {
-    padding: 20px;
-    gap: 18px;
-  }
-  .results-control .whatsapp {
-    font-size: 12px;
-  }
+
   .results-count strong {
     font-size: 24px;
   }
@@ -2348,30 +2314,7 @@ h1 {
   }
 }
 
-.results-tools {
-  display: flex;
-  gap: 10px;
-  align-items: center;
-}
-.results-tools select {
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  background: var(--osc-bg-neutro-1, #fff);
-  color: var(--osc-text-neutro-medio, #5f6d57);
-  padding: 10px;
-  font-size: 12px;
-  min-width: 130px;
-}
 @media (max-width: 720px) {
-  .results-tools {
-    gap: 6px;
-  }
-  .results-tools select {
-    min-width: 0;
-    max-width: 120px;
-    font-size: 12px;
-    padding: 10px 7px;
-  }
   .toolbar {
     flex-wrap: wrap;
   }
@@ -3377,7 +3320,11 @@ button.tarjeta-resumen:hover {
   height: 100%;
   min-width: 0;
 }
-/* P-21.40 (R4): la barra de un día es el botón que copia su mensaje de WhatsApp. */
+/* P-21.40 (R4): la barra de un día es el botón que copia su mensaje de WhatsApp; el resultado se dice debajo. */
+.field-help.copia-error {
+  color: var(--osc-text-ambar-medio, #9a4f06);
+  font-style: normal;
+}
 .dias-barras > button.dia-barra {
   padding: 2px 0;
   border: 1px solid transparent;
@@ -3742,27 +3689,7 @@ legend .ayuda-texto,
   color: var(--muted);
   overflow-wrap: anywhere;
 }
-/* Reunión del 14 nov: CSV general o por cliente, de un día o de toda la base. */
-.csv-descarga {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  gap: 12px 16px;
-  margin-top: 12px;
-  padding: 14px 18px;
-}
-.csv-descarga .field {
-  margin: 0;
-  min-width: 170px;
-}
-.csv-titulo {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  min-height: 40px;
-  flex-basis: 100%;
-  color: var(--ink);
-}
+
 .csv-todo {
   display: flex;
   align-items: center;
@@ -4176,26 +4103,6 @@ select.margen {
   margin-top: 2px;
 }
 
-/* Contrato v29 (lista grande, PR 3): Vacantes y «Por confirmar» en vista dividida, como LinkedIn. */
-.vacantes-cabecera {
-  display: grid;
-  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
-  gap: 14px;
-  align-items: stretch;
-  margin-bottom: 14px;
-}
-.vacantes-cabecera .results-control,
-.vacantes-cabecera .csv-descarga {
-  margin: 0;
-}
-.vacantes-cabecera .results-control {
-  flex-wrap: wrap;
-  gap: 12px 16px;
-  padding: 16px 18px;
-}
-.vacantes-cabecera .results-control .field {
-  flex: 1 1 180px;
-}
 /* P-21.40 (R7, Oscar): Vacantes con una sola tarjeta a todo lo ancho: cliente, cuántas, WhatsApp y CSV arriba; la
    búsqueda y el calendario debajo. El CSV abre sus opciones en un desplegable. */
 .vacantes-panel {
@@ -4224,16 +4131,6 @@ select.margen {
 .vacantes-panel .vacantes-cliente select {
   font-size: 13px;
   font-weight: 600;
-}
-.vacantes-panel .results-count {
-  flex-direction: row;
-  align-items: baseline;
-  gap: 8px;
-  margin-left: auto;
-  max-width: 340px;
-}
-.vacantes-panel .results-count span {
-  line-height: 1.4;
 }
 .vacantes-panel .search-input {
   flex: 1 1 260px;
@@ -4318,6 +4215,7 @@ select.margen {
   font-size: 12px;
 }
 
+/* Contrato v29 (lista grande, PR 3): Vacantes y «Por confirmar» en vista dividida, como LinkedIn. */
 .dividida {
   display: grid;
   grid-template-columns: minmax(260px, 2fr) minmax(0, 3fr);
@@ -4534,11 +4432,6 @@ select.margen {
 }
 .solo-movil {
   display: none;
-}
-@media (max-width: 1100px) {
-  .vacantes-cabecera {
-    grid-template-columns: 1fr;
-  }
 }
 /* En el celular: primero la lista; al tocar una vacante, su ficha a pantalla completa con «Volver a la lista». */
 @media (max-width: 900px) {

@@ -32,12 +32,13 @@ export function useResultados(
   const clave = selectedClient + "|" + resultDate;
   const results = guardada?.clave === clave ? guardada.datos : null;
   const ultimaLectura = useRef(0);
-  async function cargarResultados(sola = false) {
+  // `sinAviso`: las lecturas solas (P-21.40) no avisan ni marcan error si fallan; las pedidas por el operador, sí.
+  async function leer(sinAviso: boolean) {
     const turno = ++peticionResultados.current;
     if (!sesion?.sesion) return;
     ultimaLectura.current = Date.now();
     setConsultando(true);
-    if (!sola) setErrorResultados(false);
+    if (!sinAviso) setErrorResultados(false);
     try {
       const r = await api<Resultados>(
         "/resultados?" +
@@ -53,7 +54,7 @@ export function useResultados(
         if (enfocarWhatsApp.current) setFocoWhatsApp((n) => n + 1);
       }
     } catch (e) {
-      if (turno === peticionResultados.current && !sola) {
+      if (turno === peticionResultados.current && !sinAviso) {
         setErrorResultados(true);
         notify((e as Error).message, true);
       }
@@ -64,6 +65,7 @@ export function useResultados(
       }
     }
   }
+  const cargarResultados = () => leer(false);
   // Contrato v46 (velocidad): las vacantes solo se piden en su pestaña; antes, entrar por #mensajes también las pedía.
   const enVacantes = tab === "Vacantes";
   useEffect(() => {
@@ -73,9 +75,9 @@ export function useResultados(
     if (focoWhatsApp) botonWhatsApp.current?.focus();
   }, [focoWhatsApp]);
   // P-21.40 (R7): lecturas solas (ver arriba). La función más reciente se guarda en una ref para los temporizadores.
-  const releer = useRef(cargarResultados);
+  const releer = useRef(leer);
   useEffect(() => {
-    releer.current = cargarResultados;
+    releer.current = leer;
   });
   const vueltas = useRef(0);
   useEffect(() => {
@@ -85,6 +87,7 @@ export function useResultados(
     enVacantes && results?.vacantes.some((v) => v.estado === "comprobando"),
   );
   useEffect(() => {
+    if (!comprobando) vueltas.current = 0; // un «Sirve» nuevo vuelve a tener sus 4 min
     if (!comprobando || vueltas.current >= 30) return;
     const t = window.setTimeout(() => {
       vueltas.current += 1;

@@ -245,14 +245,10 @@ function ClaveVacante({ id, numero }: { id: string; numero?: number | null }) {
         En Supabase (tabla <code>catalogo_vacantes</code>):{" "}
         {numero ? (
           <>
-            <code>numero</code> = {numero} · <code>id</code> ={" "}
+            <code>numero</code> = {numero} ·{" "}
           </>
-        ) : (
-          <>
-            <code>id</code> ={" "}
-          </>
-        )}
-        <code className="ficha-clave-id">{id}</code>
+        ) : null}
+        <code>id</code> = <code className="ficha-clave-id">{id}</code>
       </span>
       <button
         type="button"
@@ -269,7 +265,7 @@ function ClaveVacante({ id, numero }: { id: string; numero?: number | null }) {
         <Copy size={13} aria-hidden="true" />
         Copiar id
       </button>
-      <span className="ficha-clave-estado" role="status">
+      <span role="status">
         {copiada === true
           ? "Copiado"
           : copiada === false

@@ -185,7 +185,7 @@ export function SeccionVacantes({
           icon={BriefcaseBusiness}
           title="No se pudieron cargar las vacantes"
           texto="El panel no recibió respuesta del servidor. Revisa tu conexión y vuelve a intentarlo; tu configuración no cambió."
-          action={() => cargarResultados()}
+          action={cargarResultados}
           actionIcon={RefreshCw}
           label="Reintentar"
         />
@@ -199,7 +199,7 @@ export function SeccionVacantes({
 
 // P-21.40 (R7): «Descargar CSV» como botón pequeño que abre sus opciones de siempre (fecha, clientes, toda la base).
 // Es un desplegable con campos (no un menú de opciones): el foco entra al primer campo; Escape o un clic fuera lo
-// cierran y Escape devuelve el foco al botón.
+// cierran (también salir con Tab) y Escape devuelve el foco al botón.
 function MenuCsv({
   clientes,
   csv,
@@ -225,7 +225,7 @@ function MenuCsv({
     if (!abierto) return;
     caja.current
       ?.querySelector<HTMLElement>(
-        ".menu-csv-panel input, .menu-csv-panel select",
+        ".menu-csv-panel input:not(:disabled), .menu-csv-panel select",
       )
       ?.focus();
     const fuera = (e: MouseEvent) => {
@@ -238,11 +238,18 @@ function MenuCsv({
       setAbierto(false);
       boton.current?.focus();
     };
+    // Salir con Tab también lo cierra (el foco fue a otra parte de la página).
+    const foco = (e: FocusEvent) => {
+      if (caja.current && !caja.current.contains(e.target as Node))
+        setAbierto(false);
+    };
     document.addEventListener("mousedown", fuera);
     document.addEventListener("keydown", tecla);
+    document.addEventListener("focusin", foco);
     return () => {
       document.removeEventListener("mousedown", fuera);
       document.removeEventListener("keydown", tecla);
+      document.removeEventListener("focusin", foco);
     };
   }, [abierto]);
   return (

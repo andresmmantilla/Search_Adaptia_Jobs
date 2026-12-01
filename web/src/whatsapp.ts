@@ -4,6 +4,46 @@ import { useState } from "react";
 import { api } from "./api";
 import type { Notificar } from "./types";
 
+export type MensajeWhatsApp = {
+  texto: string;
+  vacantes: number;
+  partes?: string[];
+  nota?: string;
+};
+
+// El mensaje de un cliente y un día (sin día: el de la última búsqueda). Lo usan «Copiar WhatsApp» de Vacantes y las
+// barras de los 7 días del detalle del cliente (P-21.40, R4).
+export function pedirMensaje(clienteId: string, cuantas: number, fecha = "") {
+  const consulta = new URLSearchParams({
+    cuantas: String(cuantas),
+    ...(fecha ? { fecha } : {}),
+  });
+  return api<MensajeWhatsApp>(
+    "/whatsapp/" + encodeURIComponent(clienteId) + "?" + consulta.toString(),
+  );
+}
+
+// P-21.40 (R4): copia un texto que todavía está llegando del servidor. Se entrega al portapapeles como promesa
+// (ClipboardItem): así Safari no pierde el permiso del clic mientras espera. Sin ClipboardItem, se copia al llegar.
+// Si `texto` falla, el error sale tal cual (es el del servidor).
+export async function copiarCuandoLlegue(texto: Promise<string>) {
+  if (!navigator.clipboard) {
+    await texto; // primero el error del servidor, si lo hay
+    throw new Error("Este navegador no deja copiar desde el panel.");
+  }
+  try {
+    if (typeof ClipboardItem === "undefined" || !navigator.clipboard?.write)
+      throw new Error("sin ClipboardItem");
+    await navigator.clipboard.write([
+      new ClipboardItem({
+        "text/plain": texto.then((t) => new Blob([t], { type: "text/plain" })),
+      }),
+    ]);
+  } catch {
+    await navigator.clipboard.writeText(await texto);
+  }
+}
+
 export function useWhatsApp(
   selectedClient: string,
   resultDate: string,
@@ -22,16 +62,11 @@ export function useWhatsApp(
     // 18 nov: la carga se ve en el botón; el resto de la página sigue usable.
     setAbriendoWhatsApp(true);
     try {
-      const consulta = new URLSearchParams({
-        cuantas: String(Math.max(1, Math.round(Number(cuantasWhats)) || 10)),
-        ...(resultDate ? { fecha: resultDate } : {}),
-      });
-      const r = await api<{
-        texto: string;
-        vacantes: number;
-        partes?: string[];
-        nota?: string;
-      }>("/whatsapp/" + selectedClient + "?" + consulta.toString());
+      const r = await pedirMensaje(
+        selectedClient,
+        Math.max(1, Math.round(Number(cuantasWhats)) || 10),
+        resultDate,
+      );
       if (!r.texto) {
         notify(
           r.nota || "No hay vacantes con comprobación vigente para copiar.",
