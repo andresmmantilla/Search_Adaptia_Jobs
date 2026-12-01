@@ -893,15 +893,18 @@ def crear_app(demo=False, repositorio=None, origen=None, operadores=None, accion
         viejas las copias de «Vacantes» de esos clientes (pasan de «comprobando» a lista, o a «por confirmar» con el
         motivo) y, si quedó verificada, pide rehacer su mensaje de WhatsApp (antes no entra en él)."""
         def correr():
-            for tarea in tareas:
+            from panel import revision as revision_mod
+            for tarea in tareas:  # una tarea que falla no deja a las demás «comprobando»
                 anotada = _DecisionAnotada(repo)
                 anotada.clientes |= set(tarea.get("clientes") or ())
                 anotada.vacantes.add(tarea["vacante_id"])
-                from panel import revision as revision_mod
-                ok = revision_mod.comprobar_asignada(anotada, tarea, comprobar)
-                _renovar_resultados(anotada)
-                if ok:
-                    pedir_borradores(anotada)
+                try:
+                    ok = revision_mod.comprobar_asignada(anotada, tarea, comprobar)
+                    _renovar_resultados(anotada)
+                    if ok:
+                        pedir_borradores(anotada)
+                except Exception as e:  # noqa: BLE001 — la asignación ya quedó; la Captura horaria la comprueba
+                    registro.aviso("api:comprobar-sirve", e)
         hilo = threading.Thread(target=correr, name="comprobar-sirve", daemon=True)
         app.state.hilo_comprobar = hilo
         hilo.start()

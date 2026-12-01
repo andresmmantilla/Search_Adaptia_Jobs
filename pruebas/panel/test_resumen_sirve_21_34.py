@@ -256,7 +256,7 @@ def test_sirve_responde_sin_esperar_la_comprobacion():
     duracion = time.monotonic() - t0
     try:
         assert r.status_code == 200 and r.json()["asignadas"] >= 1
-        assert duracion < 0.5 + 0.5  # margen de la máquina de pruebas; sin diferir tardaría los 10 s
+        assert duracion < 5  # el comprobador sigue bloqueado (10 s): sin diferir, la respuesta esperaría por él
         assert r.json()["comprobando"] == 1
         assert revision.estado_comprobacion(vid)["estado"] == "comprobando"
     finally:

@@ -68,7 +68,13 @@ export function PorConfirmar({
     reenfocar.current = false;
     panel.current?.focus();
   }, [datos, elegida]);
+  // P-21.34: una decisión diferida recarga la página y el filtro de ESE momento, y una respuesta vieja no pisa a una
+  // más nueva (dos envíos seguidos recargan a la vez).
+  const vista = useRef({ pagina, cliente });
+  vista.current = { pagina, cliente };
+  const peticion = useRef(0);
   async function cargar(p = pagina, c = cliente, indice = -1) {
+    const n = ++peticion.current;
     try {
       const q = new URLSearchParams({
         pagina: String(p),
@@ -82,6 +88,7 @@ export function PorConfirmar({
         r = await api<Revisiones>("/revisiones?" + q);
         p -= 1;
       }
+      if (n !== peticion.current) return;
       setDatos(r);
       setPagina(p);
       onCambio(r.en_espera ?? r.total);
@@ -194,7 +201,9 @@ export function PorConfirmar({
       },
       enviar: async () => {
         try {
-          await enviar(() => cargar(pagina, cliente));
+          await enviar(() =>
+            cargar(vista.current.pagina, vista.current.cliente),
+          );
         } catch (e) {
           notify((e as Error).message, true);
         } finally {
