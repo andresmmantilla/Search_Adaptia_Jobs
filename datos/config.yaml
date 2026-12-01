@@ -145,8 +145,8 @@ apify:
   build_publicaciones: "0.0.117"  # P-20.4: build fijado de harvestapi/linkedin-post-search (la ultima el 27 nov; las pruebas del 29 nov corrieron con ella)
   ofertas_por_busqueda: 10
   tope_consulta_usd: 0.025
-  tope_mensual_usd: 19         # TEMPORAL 1 dic (Oscar): solo la 2.ª pasada de hoy; vuelve a 5. P-21.38 (Oscar, 1 dic): PLAN GRATIS, no se compra Starter (con Starter: 19)
-  ritmo_diario_usd: 0.61       # TEMPORAL 1 dic: vuelve a 0.16. 5/31; además, nunca más que lo que queda del mes ÷ sus días (`apify.Control.repartir`)
+  tope_mensual_usd: 5          # P-21.38 (Oscar, 1 dic): PLAN GRATIS, no se compra Starter (con Starter: 19)
+  ritmo_diario_usd: 0.16       # 5/31; además, nunca más que lo que queda del mes ÷ sus días (`apify.Control.repartir`)
   actor_linkedin_respaldo: ""
   tope_por_corrida_usd: 3
   # P-20.3: seguimiento diario de los reclutadores y empresas del registro PRIVADO (Supabase, SQL 025): sus posts de
