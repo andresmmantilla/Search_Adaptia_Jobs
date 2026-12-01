@@ -25,7 +25,7 @@ from buscador import registro
 from panel import servicio
 from panel.acciones import (AVISA_LLAVE, CLAVE_PEDIDA, ENFOQUE_COMPLETO, ENFOQUE_FALTANTES, ENFOQUE_PEDIDO,
                             desde_entorno as conexion_github)
-from panel.modelos import AjusteOperador, BorrarCliente, ImportarClientes, CambioBorrador, Configuracion, Contacto, DecisionRevision, EstadoRegla, SubirRevision, Credenciales, EnVivo, Expansion, Guardar, Perfil, PedirBusqueda, Publicar, VistaPrevia, explicar, parcial, solo_perfil
+from panel.modelos import AjusteOperador, BorrarCliente, ImportarClientes, CambioBorrador, Configuracion, Contacto, DecisionRevision, EstadoRegla, SubirRevision, Credenciales, EnVivo, Expansion, Guardar, Perfil, PedirBusqueda, PlantillaMensajes, Publicar, VistaPlantilla, VistaPrevia, explicar, parcial, solo_perfil
 from panel.repositorio import ErrorRepositorio, RepositorioDemo, RepositorioSupabase, hoy, nombres
 from panel.terminos import sugerir
 
@@ -58,7 +58,8 @@ def _ciudades_por_pais():
 # editar Cargos y metas, obligaba a recalcular Vacantes y la bandeja).
 SOLO_LECTURA = frozenset({"/api/vista-previa", "/api/estimacion-en-vivo", "/api/cargos/expandir", "/api/cargos/funciones",
                           "/api/clientes/importar/previa", "/api/auth/login", "/api/auth/logout",
-                          "/api/por-confirmar/claude"})  # P-21.30: solo lanza el flujo
+                          "/api/por-confirmar/claude",  # P-21.30: solo lanza el flujo
+                          "/api/borradores/plantilla/vista-previa"})  # P-21.42: solo arma un ejemplo
 VIGENCIA_PENDIENTES = 300  # s; la búsqueda escribe la bandeja en otro proceso y 5 min bastan para verla
 VIGENCIA_COBERTURA = 60  # s; P-12.4: la cobertura por persona lee todo el historial de cada persona
 ESPERA_BORRADORES = 60     # s sin decisiones nuevas antes de rehacer los mensajes tras «Sirve»…
@@ -785,6 +786,55 @@ def crear_app(demo=False, repositorio=None, origen=None, operadores=None, accion
         return b.para_operador(repo, base, fecha, contactos=_copia("contactos", "", 30, repo.contactos),
                                borradores=_copia("borradores", fecha, 20, lambda: repo.borradores(fecha=fecha)),
                                nombres=nombres(_copia("operativa", fecha, 30, lambda: repo.operativa(fecha))))
+
+    # P-21.42 (R16 de Oscar): plantilla editable del mensaje, guardada en `panel_ajustes`.
+    @app.get("/api/borradores/plantilla")
+    def leer_plantilla():
+        from panel import borradores as b
+        guardada = b.leer_plantilla(repo)
+        texto = guardada.get("texto") or b.PLANTILLA_DEFECTO
+        return {"texto": texto, "defecto": b.PLANTILLA_DEFECTO, "personalizada": texto != b.PLANTILLA_DEFECTO,
+                "variables": [{"nombre": k, "descripcion": v} for k, v in b.VARIABLES.items()]}
+
+    @app.post("/api/borradores/plantilla/vista-previa")
+    def vista_previa_plantilla(body: VistaPlantilla):
+        from panel import borradores as b
+        try:
+            return {"texto": b.vista_previa(body.texto), "error": ""}
+        except ValueError as e:
+            return {"texto": "", "error": str(e)}
+
+    @app.put("/api/borradores/plantilla")
+    def guardar_plantilla(body: PlantillaMensajes):
+        from panel import borradores as b
+        try:
+            nueva = b.validar_plantilla(body.texto)
+        except ValueError as e:
+            raise HTTPException(422, str(e)) from e
+        fecha = hoy()
+        _mensajes_al_dia()  # lo que una decisión dejó por rehacer, con la plantilla de antes
+        guardada = b.leer_plantilla(repo)
+        de_hoy = repo.borradores(fecha=fecha)
+        if body.aplicar == "siguientes":
+            # Los mensajes que ya existen hoy siguen con la plantilla que les tocaba, aunque se rehagan.
+            previas = {str(x["cliente_id"]): b.plantilla_para(guardada, fecha, x["cliente_id"]) for x in de_hoy}
+            distintas = {c for c, t in previas.items() if t != nueva}
+            viejas = {previas[c] for c in distintas}
+            # Una sola plantilla anterior por día: si los de hoy tenían dos distintas, gana la más usada.
+            vieja = max(viejas, key=lambda t: sum(previas[c] == t for c in distintas)) if viejas else ""
+            clientes = sorted(c for c in distintas if previas[c] == vieja)
+            valor = {"texto": nueva, **({"anterior": {"texto": vieja, "fecha": fecha, "clientes": clientes}}
+                                       if clientes else {})}
+            repo.guardar_ajuste(b.CLAVE_PLANTILLA, valor)
+            sello_mensajes[0] += 1
+            return {"texto": nueva, "aplicar": "siguientes", "rehechos": 0, "conservados": 0}
+        repo.guardar_ajuste(b.CLAVE_PLANTILLA, {"texto": nueva})
+        # Solo los de hoy que nadie tocó: abiertos, enviados, descartados o editados a mano no cambian (contrato v10).
+        libres = {str(x["cliente_id"]) for x in de_hoy if x.get("estado") == "pendiente" and not x.get("editado")}
+        r = b.generar(repo, resultados=_resultados, clientes=libres, hilos=1) if libres else {"generados": 0}
+        sello_mensajes[0] += 1
+        return {"texto": nueva, "aplicar": "hoy", "rehechos": r.get("generados", 0),
+                "conservados": len(de_hoy) - len(libres)}
 
     @app.post("/api/borradores/generar")
     def generar_borradores():

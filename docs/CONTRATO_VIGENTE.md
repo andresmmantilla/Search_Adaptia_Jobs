@@ -876,6 +876,18 @@ puede comprobar (v50). Presupuestos en `datos/config.yaml`.
   solo hoy y mientras el mensaje esté pendiente o abierto, redirige a `wa.me` con el texto actual; sin sesión, sin la
   ficha en los registros, `Cache-Control: no-store` (v46).
 - Mensajes dice cuántas vacantes son de hoy y cuántas de días anteriores (v46).
+- **Plantilla del mensaje (P-21.42, R16 de Oscar):** el operador la edita en «Mensajes → Editar plantilla»; se guarda en
+  `panel_ajustes.plantilla_mensajes` (sin SQL nuevo). Piezas: `{saludo}`, `{nombre}`, `{intro}`, `{cargo}`,
+  `{cantidad}`, `{vacantes}` (obligatoria), `{mas}` y `{cierre}`; saludo, intro y cierre siguen rotando por día y la
+  intro sigue sin decir «hoy» si hay vacantes anteriores. Sin plantilla guardada (o vacía) se usa la de siempre
+  (`{saludo}`, `{intro}`, `{vacantes}`, `{mas}`, `{cierre}`), que da el mismo texto que antes. Al guardar se valida
+  (piezas desconocidas, llaves sueltas, falta `{vacantes}`, más de 1500 caracteres) y una pieza sin dato queda vacía
+  sin dejar líneas de más; se llena sin `str.format`. Si hoy hay mensajes, pregunta: «Aplicar a los de hoy» rehace solo
+  los pendientes no editados (abiertos, enviados, descartados o editados nunca cambian: no se envía dos veces); «Solo a
+  los siguientes» deja los de hoy con su plantilla aunque se rehagan ese día. La copia desde Vacantes usa la misma.
+- Mensajes se ve como un chat: personas a la izquierda (nombre, cargo, estado y copiar) y el mensaje elegido a la
+  derecha; en el celular, una pantalla y luego la otra. Un mensaje enviado no se ofrece para abrir ni copiar otra vez
+  («No lo envié» lo devuelve a abierto) (P-21.42).
 
 ## 13. «Buscar ahora»
 

@@ -358,18 +358,15 @@ test("gestión completa: clientes, términos abiertos, cupos, programación y Wh
   // Mensajes: se preparan, se abren en WhatsApp con el texto y se marcan como enviados.
   await ir(page, "Mensajes");
   await page.getByRole("button", { name: "Preparar mensajes" }).click();
-  const abrir = page.getByRole("link", { name: "Abrir en WhatsApp" }).first();
+  // P-21.42: como un chat; el mensaje de la persona elegida, a la derecha.
+  const abrir = page.getByRole("link", { name: "Abrir en WhatsApp" });
   await expect(abrir).toHaveAttribute("href", /^https:\/\/wa\.me\/\d+\?text=/);
-  const antes = await page
-    .getByRole("link", { name: "Abrir en WhatsApp" })
-    .count();
-  await page
-    .getByRole("button", { name: "Marcar como enviado" })
-    .first()
-    .click();
-  await expect(
-    page.getByRole("link", { name: "Abrir en WhatsApp" }),
-  ).toHaveCount(antes - 1);
+  const personas = page
+    .getByRole("list", { name: "Personas con mensaje" })
+    .getByRole("listitem");
+  const antes = await personas.count();
+  await page.getByRole("button", { name: "Marcar como enviado" }).click();
+  await expect(personas).toHaveCount(antes - 1);
   await ir(page, "Historial");
   // Sin avisos por correo: el operador no quiere servicios externos (13 nov).
   await expect(page.getByText("Avisos por correo")).toHaveCount(0);
@@ -1713,16 +1710,105 @@ test("contrato v31: mi número, mandarme todos a mi WhatsApp y lista de enviados
   ).replace(/\r\n/g, "\n");
   expect(copiado).toBe(decodeURIComponent(href.split("text=")[1]));
   expect(copiado).toContain("\n\n");
-  // Lista de enviados: marcar uno sube la cuenta.
-  const enviados = page.locator("fieldset.enviados");
-  const total = await enviados.locator("input").count();
-  const antes = await enviados.locator("input:checked").count();
-  const libre = enviados.locator("input:not(:checked)").first();
-  await libre.check();
-  await expect(enviados.locator("legend")).toHaveText(
-    `Enviados hoy: ${antes + 1} de ${total}`,
+  // Cuenta de enviados: marcar uno la sube.
+  const cuenta = page.locator(".mensajes-cuenta");
+  const [, antes, total] = (await cuenta.textContent())!.match(
+    /(\d+) de (\d+)/,
+  )!;
+  await page.getByRole("button", { name: "Marcar como enviado" }).click();
+  await expect(cuenta).toHaveText(
+    `Enviados hoy: ${Number(antes) + 1} de ${total}`,
   );
   expect(await page.evaluate(revisarContraste)).toEqual([]);
+  expect(errores).toEqual([]);
+});
+
+test("P-21.42: Mensajes como un chat y «Editar plantilla»", async ({
+  page,
+}) => {
+  const errores: string[] = [];
+  page.on("pageerror", (e) => errores.push(e.message));
+  await page.goto("/");
+  await ir(page, "Mensajes");
+  await page.getByRole("button", { name: "Preparar mensajes" }).click();
+  const lista = page.getByRole("list", { name: "Personas con mensaje" });
+  const personas = lista.getByRole("listitem");
+  await expect(personas.first()).toBeVisible();
+  // Elegir una persona muestra su mensaje a la derecha.
+  const ultima = personas.last();
+  const quien = (await ultima.locator("strong").textContent())!;
+  await ultima.locator(".chat-elegir").click();
+  await expect(ultima.locator(".chat-elegir")).toHaveAttribute(
+    "aria-current",
+    "true",
+  );
+  await expect(page.locator("#chat-titulo")).toHaveText(quien);
+  // El botón de copiar de la lista deja el mismo mensaje en el portapapeles.
+  await ultima
+    .getByRole("button", { name: /^Copiar el mensaje de .* para WhatsApp$/ })
+    .click();
+  const copiado = (
+    await page.evaluate(() => navigator.clipboard.readText())
+  ).replace(/\r\n/g, "\n");
+  expect(copiado).toBe(await page.locator(".chat-panel textarea").inputValue());
+
+  // Editar plantilla: validación, vista previa y la pregunta al guardar.
+  await page.getByRole("button", { name: "Editar plantilla" }).click();
+  const dialogo = page.getByRole("dialog");
+  const campo = dialogo.getByLabel("Plantilla", { exact: true });
+  await expect(campo).toHaveValue(/\{saludo\}[\s\S]*\{vacantes\}/);
+  await campo.fill("Hola {nombre}");
+  await expect(dialogo.getByRole("alert")).toContainText("Falta {vacantes}");
+  await expect(dialogo.getByRole("button", { name: "Guardar" })).toBeDisabled();
+  await campo.fill("Buenas, {nombre}. Mira estas:");
+  await dialogo.getByRole("button", { name: /^Insertar \{vacantes\}/ }).click();
+  await expect(campo).toHaveValue("Buenas, {nombre}. Mira estas:{vacantes}");
+  await campo.fill("Buenas, {nombre}. Mira estas:\n\n{vacantes}");
+  await expect(dialogo.getByLabel("Vista previa (ejemplo)")).toHaveValue(
+    /^Buenas, Ana\. Mira estas:\n\n1\. Diseñadora UX Senior/,
+  );
+  expect(await page.evaluate(revisarContraste)).toEqual([]);
+  await dialogo.getByRole("button", { name: "Guardar" }).click();
+  await expect(
+    dialogo.getByRole("heading", {
+      name: "¿Cambiar también los mensajes de hoy?",
+    }),
+  ).toBeVisible();
+  await dialogo.getByRole("button", { name: "Aplicar a los de hoy" }).click();
+  await expect(page.getByText(/^Plantilla guardada\./)).toBeVisible();
+  await expect(dialogo).toHaveCount(0);
+  // Los mensajes pendientes que nadie editó ya usan la plantilla nueva.
+  await personas.first().locator(".chat-elegir").click();
+  await expect(page.locator(".chat-panel textarea")).toHaveValue(
+    /^Buenas, .*\. Mira estas:\n\n1\. /,
+  );
+  // Vuelve a la de siempre (para las demás pruebas).
+  await page.getByRole("button", { name: "Editar plantilla" }).click();
+  await dialogo.getByRole("button", { name: "Usar la de siempre" }).click();
+  await dialogo.getByRole("button", { name: "Guardar" }).click();
+  await dialogo.getByRole("button", { name: "Aplicar a los de hoy" }).click();
+  await expect(page.locator(".chat-panel textarea")).not.toHaveValue(
+    /Mira estas/,
+  );
+
+  // Celular: la lista y el mensaje en pantallas separadas, sin desbordar.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(lista).toBeHidden(); // sigue en el mensaje elegido
+  await page.getByRole("button", { name: "Volver a la lista" }).click();
+  await expect(lista).toBeVisible();
+  await expect(page.locator(".chat-panel")).toBeHidden();
+  await personas.first().locator(".chat-elegir").click();
+  await expect(page.locator(".chat-panel")).toBeVisible();
+  await expect(lista).toBeHidden();
+  await expect(page.locator("#chat-titulo")).toBeFocused();
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  ).toBe(true);
+  await page.getByRole("button", { name: "Volver a la lista" }).click();
+  await expect(lista).toBeVisible();
+  await page.setViewportSize({ width: 1440, height: 1000 });
   expect(errores).toEqual([]);
 });
 

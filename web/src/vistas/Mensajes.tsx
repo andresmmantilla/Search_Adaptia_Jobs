@@ -1,16 +1,20 @@
-// Mensajes de WhatsApp del día (contratos v10 y v31): nada se envía solo.
-import React, { useEffect, useState } from "react";
+// Mensajes de WhatsApp del día (contratos v10 y v31): nada se envía solo. P-21.42: vista de chat y plantilla.
+import { useEffect, useRef, useState } from "react";
 import {
+  ArrowLeft,
   Check,
   Copy,
   Loader2,
   MessageCircle,
+  PencilLine,
   RefreshCw,
   Send,
+  Undo2,
 } from "lucide-react";
 import { api } from "../api";
 import { Ayuda, Empty, origenMensaje } from "../comunes";
 import type { Cliente, Borrador, Notificar } from "../types";
+import { EditarPlantilla } from "./EditarPlantilla";
 
 export const estadosMensaje: Record<Borrador["estado"], string> = {
   pendiente: "Por enviar",
@@ -29,6 +33,11 @@ export function Mensajes({
   const [lista, setLista] = useState<Borrador[] | null>(null);
   const [soloPendientes, setSoloPendientes] = useState(true);
   const [ocupado, setOcupado] = useState(false);
+  const [plantilla, setPlantilla] = useState(false);
+  // P-21.42 (R16): como un chat. La persona elegida y, en el celular, qué pantalla se ve (lista o mensaje).
+  const [elegido, setElegido] = useState<string | null>(null);
+  const [vistaMovil, setVistaMovil] = useState<"lista" | "mensaje">("lista");
+  const tituloMensaje = useRef<HTMLHeadingElement>(null);
   // Sube cuando el servidor ya guardó un cambio: «Mandarme todos» se rehace con lo guardado (no antes).
   const [guardados, setGuardados] = useState(0);
   async function cargar() {
@@ -113,6 +122,31 @@ export function Mensajes({
     (b) =>
       !soloPendientes || b.estado === "pendiente" || b.estado === "abierto",
   );
+  // Si la persona elegida sale de la lista (p. ej. al marcarla enviada con «Solo pendientes»), se muestra la primera.
+  const actual = visibles.find((b) => b.id === elegido) || visibles[0];
+  const creados = (lista || []).filter((b) => b.estado !== "descartado");
+  const enviados = creados.filter((b) => b.estado === "enviado").length;
+  function elegir(b: Borrador) {
+    setElegido(b.id);
+    setVistaMovil("mensaje");
+    // En el celular el mensaje ocupa la pantalla: el foco va a su título para leerlo y volver con un toque.
+    if (window.matchMedia("(max-width: 720px)").matches)
+      requestAnimationFrame(() => tituloMensaje.current?.focus());
+  }
+  async function copiar(b: Borrador) {
+    // Regla de no enviar dos veces: un mensaje ya enviado no se vuelve a copiar desde aquí.
+    if (b.estado === "enviado")
+      return notify(
+        `El mensaje de ${nombre(b.cliente_id)} ya está marcado como enviado. Si no lo enviaste, pulsa «No lo envié».`,
+        true,
+      );
+    try {
+      await navigator.clipboard.writeText(b.texto);
+      notify(`Mensaje de ${nombre(b.cliente_id)} copiado: pégalo en WhatsApp.`);
+    } catch {
+      notify("No se pudo copiar; selecciona el texto.", true);
+    }
+  }
   return (
     <section className="card activity mensajes">
       <div className="section-title">
@@ -121,8 +155,9 @@ export function Mensajes({
           <Ayuda etiqueta="mensajes">
             Para que una persona reciba su mensaje, en «Clientes» añade su
             WhatsApp y marca que aceptó recibir vacantes. Nada se envía solo:
-            «Abrir en WhatsApp» abre su chat con el mensaje escrito para que lo
-            revises y lo envíes.
+            elige a la persona en la lista, revisa su mensaje y pulsa «Abrir en
+            WhatsApp» (o copia el mensaje y pégalo). Después, «Marcar como
+            enviado».
           </Ayuda>
         </h2>
         <div className="alerts-actions">
@@ -134,6 +169,13 @@ export function Mensajes({
             />
             Solo pendientes
           </label>
+          <button
+            type="button"
+            className="button secondary"
+            onClick={() => setPlantilla(true)}
+          >
+            <PencilLine size={14} /> Editar plantilla
+          </button>
           <button
             type="button"
             className="button secondary"
@@ -150,57 +192,41 @@ export function Mensajes({
           guardados + ":" + (lista || []).map((b) => b.id + b.estado).join()
         }
       />
-      {!!lista?.some((b) => b.estado !== "descartado") && (
-        <fieldset className="enviados">
-          <legend>
-            Enviados hoy: {lista.filter((b) => b.estado === "enviado").length}{" "}
-            de {lista.filter((b) => b.estado !== "descartado").length}
-          </legend>
-          {lista
-            .filter((b) => b.estado !== "descartado")
-            .map((b) => (
-              <label key={b.id} className="check-line">
-                <input
-                  type="checkbox"
-                  checked={b.estado === "enviado"}
-                  onChange={(e) =>
-                    cambiar(b, {
-                      estado: e.target.checked ? "enviado" : "abierto",
-                    })
-                  }
-                />
-                {nombre(b.cliente_id)}
-              </label>
-            ))}
-        </fieldset>
+      {!!creados.length && (
+        <p className="mensajes-cuenta" role="status">
+          Enviados hoy: {enviados} de {creados.length}
+        </p>
       )}
       {lista === null ? (
         <p className="muted">
           <Loader2 size={14} className="spin" /> Cargando mensajes…
         </p>
-      ) : !visibles.length ? (
+      ) : !visibles.length || !actual ? (
         <Empty
           icon={MessageCircle}
           title="No hay mensajes por enviar"
           texto="Los mensajes se preparan solos cada mañana tras la búsqueda. También puedes pulsar «Preparar mensajes»."
         />
       ) : (
-        // Lista grande (17 nov, opción B): las tarjetas de mensaje de dos en dos, para ver más clientes a la vez.
-        <div className="mensajes-columnas">
-          {visibles.map((b) => (
-            <article className="mensaje" key={b.id}>
-              <div className="mensaje-lado">
-                <div className="mensaje-top">
-                  <div>
-                    <h3>{nombre(b.cliente_id)}</h3>
-                    <p className="muted">
-                      {b.cargos.join(" · ")} · {b.vacantes.length}{" "}
-                      {b.vacantes.length === 1 ? "vacante" : "vacantes"}
-                      {/* Contrato v46: de qué día son (caso Juan: «0 de 10» en el Resumen y 7 aquí). */}
-                      {origenMensaje(b) && ` · ${origenMensaje(b)}`}
-                      {b.pocas && !b.anteriores && " · hoy hubo menos de 5"}
-                    </p>
-                  </div>
+        <div className="chat" data-vista={vistaMovil}>
+          <ul className="chat-lista" aria-label="Personas con mensaje">
+            {visibles.map((b) => (
+              <li
+                key={b.id}
+                className={
+                  "chat-persona" + (b.id === actual.id ? " elegida" : "")
+                }
+              >
+                <button
+                  type="button"
+                  className="chat-elegir"
+                  aria-current={b.id === actual.id ? "true" : undefined}
+                  onClick={() => elegir(b)}
+                >
+                  <strong>{nombre(b.cliente_id)}</strong>
+                  <span className="muted">
+                    {b.cargos.join(" · ") || "Sin cargo"}
+                  </span>
                   <span
                     className={
                       "pill " + (b.estado === "enviado" ? "green" : "amber")
@@ -208,67 +234,126 @@ export function Mensajes({
                   >
                     {estadosMensaje[b.estado]}
                   </span>
-                </div>
+                </button>
+                <button
+                  type="button"
+                  className="icon chat-copiar"
+                  aria-label={`Copiar el mensaje de ${nombre(b.cliente_id)} para WhatsApp`}
+                  title="Copiar para WhatsApp"
+                  aria-disabled={b.estado === "enviado" || undefined}
+                  onClick={() => copiar(b)}
+                >
+                  <Copy size={16} />
+                </button>
+              </li>
+            ))}
+          </ul>
+          <article className="chat-panel mensaje" aria-labelledby="chat-titulo">
+            <button
+              type="button"
+              className="text-button chat-volver"
+              onClick={() => setVistaMovil("lista")}
+            >
+              <ArrowLeft size={14} /> Volver a la lista
+            </button>
+            <div className="mensaje-top">
+              <div>
+                <h3 id="chat-titulo" ref={tituloMensaje} tabIndex={-1}>
+                  {nombre(actual.cliente_id)}
+                </h3>
+                <p className="muted">
+                  {actual.cargos.join(" · ")} · {actual.vacantes.length}{" "}
+                  {actual.vacantes.length === 1 ? "vacante" : "vacantes"}
+                  {/* Contrato v46: de qué día son (caso Juan: «0 de 10» en el Resumen y 7 aquí). */}
+                  {origenMensaje(actual) && ` · ${origenMensaje(actual)}`}
+                  {actual.pocas &&
+                    !actual.anteriores &&
+                    " · hoy hubo menos de 5"}
+                </p>
               </div>
-              <label className="sr-only" htmlFor={"texto-" + b.id}>
-                Mensaje para {nombre(b.cliente_id)}
-              </label>
-              <textarea
-                id={"texto-" + b.id}
-                defaultValue={b.texto}
-                rows={8}
-                onBlur={(e) =>
-                  e.target.value !== b.texto &&
-                  cambiar(b, { texto: e.target.value })
+              <span
+                className={
+                  "pill " + (actual.estado === "enviado" ? "green" : "amber")
                 }
-              />
-              <div className="alerts-actions">
-                <button
-                  type="button"
-                  className="text-button"
-                  onClick={() => cambiar(b, { estado: "descartado" })}
-                >
-                  Descartar
-                </button>
+              >
+                {estadosMensaje[actual.estado]}
+              </span>
+            </div>
+            <label className="sr-only" htmlFor={"texto-" + actual.id}>
+              Mensaje para {nombre(actual.cliente_id)}
+            </label>
+            <textarea
+              // Se rehace si el servidor cambia el texto (p. ej. al aplicar una plantilla nueva).
+              key={actual.id + ":" + actual.texto}
+              id={"texto-" + actual.id}
+              defaultValue={actual.texto}
+              rows={14}
+              readOnly={actual.estado === "enviado"}
+              onBlur={(e) =>
+                e.target.value !== actual.texto &&
+                cambiar(actual, { texto: e.target.value })
+              }
+            />
+            <div className="alerts-actions">
+              {actual.estado === "enviado" ? (
+                // Ya enviado: no se ofrece abrirlo ni copiarlo otra vez (no enviar dos veces).
                 <button
                   type="button"
                   className="button secondary"
-                  onClick={async () => {
-                    try {
-                      await navigator.clipboard.writeText(b.texto);
-                      notify("Mensaje copiado.");
-                    } catch {
-                      notify("No se pudo copiar; selecciona el texto.", true);
-                    }
-                  }}
+                  onClick={() => cambiar(actual, { estado: "abierto" })}
                 >
-                  <Copy size={14} /> Copiar
+                  <Undo2 size={14} /> No lo envié
                 </button>
-                <button
-                  type="button"
-                  className="button secondary"
-                  onClick={() => cambiar(b, { estado: "enviado" })}
-                >
-                  <Check size={14} /> Marcar como enviado
-                </button>
-                {b.enlace && (
-                  <a
-                    className="button primary"
-                    href={b.enlace}
-                    target="_blank"
-                    rel="noreferrer"
-                    onClick={() =>
-                      b.estado === "pendiente" &&
-                      cambiar(b, { estado: "abierto" })
-                    }
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    className="text-button"
+                    onClick={() => cambiar(actual, { estado: "descartado" })}
                   >
-                    <MessageCircle size={14} /> Abrir en WhatsApp
-                  </a>
-                )}
-              </div>
-            </article>
-          ))}
+                    Descartar
+                  </button>
+                  <button
+                    type="button"
+                    className="button secondary"
+                    onClick={() => copiar(actual)}
+                  >
+                    <Copy size={14} /> Copiar
+                  </button>
+                  <button
+                    type="button"
+                    className="button secondary"
+                    onClick={() => cambiar(actual, { estado: "enviado" })}
+                  >
+                    <Check size={14} /> Marcar como enviado
+                  </button>
+                  {actual.enlace && (
+                    <a
+                      className="button primary"
+                      href={actual.enlace}
+                      target="_blank"
+                      rel="noreferrer"
+                      onClick={() =>
+                        actual.estado === "pendiente" &&
+                        cambiar(actual, { estado: "abierto" })
+                      }
+                    >
+                      <MessageCircle size={14} /> Abrir en WhatsApp
+                    </a>
+                  )}
+                </>
+              )}
+            </div>
+          </article>
         </div>
+      )}
+      {plantilla && (
+        <EditarPlantilla
+          mensajesHoy={creados.length}
+          notify={notify}
+          onClose={() => setPlantilla(false)}
+          onGuardada={cargar}
+        />
       )}
     </section>
   );
