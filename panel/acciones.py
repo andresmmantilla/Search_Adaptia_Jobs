@@ -34,6 +34,7 @@ ENFOQUES = (ENFOQUE_COMPLETO, ENFOQUE_FALTANTES, ENFOQUE_PEDIDO)
 CLAVE_PEDIDA = "busqueda_pedida"
 FLUJO = "bodega.yml"
 # P-21.36 (E-UX A7): los errores de GitHub que ve el operador no nombran variables ni archivos; dicen a quién avisar.
+_RECHAZA = "GitHub rechazó la llave del panel para lanzar la búsqueda (caducó o no tiene permiso). "
 _NO_ENCUENTRA = "GitHub no encuentra el repositorio o la búsqueda. "
 _NO_ACEPTA = "GitHub no aceptó el pedido de la búsqueda. "
 AVISA_LLAVE = "Avisa a quien administra Adaptia (guía «Si algo falla», apartado «Buscar ahora» no aparece o da error)."
@@ -157,8 +158,7 @@ class AccionesGitHub:
         if r.status_code == 429 or (r.status_code == 403 and getattr(r, "headers", {}).get("x-ratelimit-remaining") == "0"):
             raise ErrorRepositorio("GitHub pide esperar unos minutos antes de volver a preguntar.", 503)
         if r.status_code in (401, 403):
-            raise ErrorRepositorio("GitHub rechazó la llave del panel para lanzar la búsqueda (caducó o no tiene "
-                                   "permiso). " + AVISA_LLAVE, 502)
+            raise ErrorRepositorio(_RECHAZA + AVISA_LLAVE, 502)
         if r.status_code == 404:
             raise ErrorRepositorio(_NO_ENCUENTRA + AVISA_LLAVE, 502)
         if r.status_code == 422:
@@ -207,6 +207,9 @@ class AccionesGitHub:
             if e.mensaje.startswith((_NO_ENCUENTRA, _NO_ACEPTA)):  # un 404/422, no la llave rechazada (401/403)
                 raise ErrorRepositorio("GitHub no encuentra o no acepta «Revisar con Claude». Avisa a quien administra "
                                        "Adaptia.", e.estado) from None
+            if e.mensaje.startswith(_RECHAZA):  # la misma llave: el aviso habla de Claude, no de «Buscar ahora»
+                raise ErrorRepositorio("GitHub rechazó la llave del panel para «Revisar con Claude» (caducó o no tiene "
+                                       "permiso). Avisa a quien administra Adaptia.", e.estado) from None
             raise
 
     def resumen_claude(self):

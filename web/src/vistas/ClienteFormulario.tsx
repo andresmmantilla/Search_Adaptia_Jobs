@@ -1,5 +1,5 @@
 // Formulario del cliente y sus perfiles de búsqueda (contrato v30: ubicaciones en filas).
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { Check, Loader2, Plus } from "lucide-react";
 import { Ayuda, Dialog } from "../comunes";
 import type { Cargo, Cliente, Configuracion, Perfil, Contacto } from "../types";
@@ -81,20 +81,21 @@ export function ClienteDialog({
   // Reunión del 14 nov: lo escrito se guarda solo en este navegador mientras se edita. Si algo falla (pantalla en
   // blanco, conexión), al volver a abrir el formulario se ofrece recuperarlo. Nada sale del navegador hasta guardar.
   const claveBorrador = "adaptia:borrador-cliente:" + (cliente?.id ?? "nuevo");
-  const inicial = useRef(JSON.stringify({ c, ps, ct: contactoInicial }));
+  const [inicial] = useState(() =>
+    JSON.stringify({ c, ps, ct: contactoInicial }),
+  );
   const [recuperable, setRecuperable] = useState<BorradorCliente | null>(() => {
     const guardado = leerLocal<BorradorCliente>(claveBorrador);
     return guardado &&
       JSON.stringify({ c: guardado.c, ps: guardado.ps, ct: guardado.ct }) !==
-        inicial.current
+        inicial
       ? guardado
       : null;
   });
+  const sucio = JSON.stringify({ c, ps, ct }) !== inicial;
   useEffect(() => {
-    const actual = JSON.stringify({ c, ps, ct });
-    if (actual !== inicial.current)
-      guardarLocal(claveBorrador, { c, ps, ct, guardado: Date.now() });
-  }, [c, ps, ct, claveBorrador]);
+    if (sucio) guardarLocal(claveBorrador, { c, ps, ct, guardado: Date.now() });
+  }, [sucio, c, ps, ct, claveBorrador]);
   function recuperar(b: BorradorCliente) {
     const activos = new Set(config.cargos.map((x) => x.id));
     setC(b.c);
@@ -636,7 +637,8 @@ export function ClienteDialog({
                 className="button secondary"
                 type="button"
                 onClick={() => {
-                  if (JSON.stringify({ c, ps, ct }) !== inicial.current) {
+                  // Escape y la X cierran sin preguntar a propósito: conservan el borrador (se ofrece recuperarlo).
+                  if (sucio) {
                     setConfirmarCancelar(true);
                     return;
                   }

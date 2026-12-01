@@ -1405,7 +1405,8 @@ h1 {
 }
 .field input:not([type="checkbox"]),
 .field select,
-.field textarea {
+.field textarea,
+.fecha-resultados input {
   border: 1px solid var(--osc-line-verde, #dfe7d8);
   border-radius: 6px;
   background: var(--osc-bg-neutro-1, #fcfdfa);
@@ -2963,7 +2964,12 @@ button.tarjeta-resumen:hover {
   border-color: var(--foco);
   box-shadow: 0 10px 24px #0a192f1f;
 }
-.tarjeta-resumen:focus-visible,
+/* P-21.36 (E-UI A1): las tarjetas grandes usan el foco del tema (el cian no se ve en modo claro); el cian queda
+   solo para lo que va sobre la banda azul oscuro. */
+.tarjeta-resumen:focus-visible {
+  outline: 3px solid var(--foco);
+  outline-offset: 3px;
+}
 .cliente-mini:focus-visible,
 .tarjeta-clientes .ver-todos:focus-visible {
   outline: 3px solid #00d4ff;
@@ -4606,7 +4612,6 @@ select.margen {
 
 /* Contrato v35 (PR C): formulario del cliente y controles con el mismo estilo en todo el panel. */
 .cliente-cabecera {
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   align-items: end;
 }
 .cliente-cabecera .casilla-comunidad {
@@ -5198,11 +5203,10 @@ input[type="date"]::-webkit-calendar-picker-indicator:hover {
   column-gap: 12px;
   row-gap: 2px;
 }
+/* P-21.36 (E-UI A3): solo el nombre del cargo se corta con puntos suspensivos; la cifra nunca. */
 .resumen-b .cupos-leyenda > span {
+  display: flex;
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 @media (max-width: 1280px) {
   .resumen-arriba {
@@ -5988,11 +5992,7 @@ select,
   border: 0;
 }
 
-/* P-21.36: arreglos pequeños de la auditoría E-UI (carriles/UI.md, A1–A7) y E-UX A5. */
-/* A1: en las tarjetas grandes del Resumen el foco usa el color de foco del tema (el cian no se ve en modo claro). */
-.tarjeta-resumen:focus-visible {
-  outline-color: var(--foco);
-}
+/* P-21.36: arreglos pequeños de la auditoría E-UI (carriles/UI.md) y E-UX A5. A1, A3, A4 y A5 están en sus reglas. */
 /* A2: las tablas de Historial se recorren con teclado y en móvil no parten los nombres palabra por palabra. */
 .tabla-cobertura:focus-visible,
 .tabla-huecos:focus-visible {
@@ -6007,18 +6007,13 @@ select,
   .tabla-cobertura .causa {
     min-width: 200px;
   }
-  .tabla-huecos td:nth-child(4) {
+  .tabla-huecos .fuentes {
     min-width: 180px;
   }
+  .tabla-huecos td .button {
+    white-space: nowrap;
+  }
 }
-/* A3: en la leyenda del Cupo, el punto y la cifra no se encogen; solo el nombre se corta con puntos suspensivos. */
-.cupos-leyenda > span,
-.resumen-b .cupos-leyenda > span {
-  display: flex;
-  min-width: 0;
-  overflow: visible;
-}
-.cupos-leyenda i,
 .cupos-leyenda b {
   flex: none;
 }
@@ -6028,29 +6023,23 @@ select,
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-/* A4: el calendario de Vacantes con el mismo estilo que los demás campos. */
-.fecha-resultados input {
-  border: 1px solid var(--osc-line-verde, #dfe7d8);
-  border-radius: 6px;
-  background: var(--osc-bg-neutro-1, #fcfdfa);
-  padding: 8px 11px;
-  font-size: 12px;
-  color: var(--ink);
-  min-height: 39px;
-}
-/* A5: «Nuevo cliente» a una columna en pantallas estrechas. */
-@media (max-width: 560px) {
-  .cliente-cabecera {
-    grid-template-columns: 1fr;
-  }
-}
 /* A6: la barra de acciones de los formularios queda fija abajo mientras se desplaza. */
+/* Baja hasta el borde del diálogo (cubre su relleno de abajo: 25 px, 21 px en pantallas de 720 px o menos) para
+   que el contenido no asome por debajo de la barra. Mismo fondo que el diálogo. */
 .dialog[open] .dialog-actions {
   position: sticky;
-  bottom: 0;
+  bottom: -25px;
+  margin-bottom: -25px;
+  padding-bottom: 25px;
   background: var(--osc-bg-neutro-1, #fff);
-  padding-bottom: 4px;
   z-index: 2;
+}
+@media (max-width: 720px) {
+  .dialog[open] .dialog-actions {
+    bottom: -21px;
+    margin-bottom: -21px;
+    padding-bottom: 21px;
+  }
 }
 /* E-UX A5: la confirmación de «Cancelar» ocupa la misma barra. */
 .dialog-actions.confirmar-cancelar {

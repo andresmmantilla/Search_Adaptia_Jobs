@@ -1497,7 +1497,7 @@ test("auditoría axe: sin fallos serios de accesibilidad en ninguna pantalla", a
   await page.goto("/#historial");
   await page.getByRole("heading", { level: 1 }).waitFor();
   await expect(
-    page.getByRole("region", { name: "Cobertura por persona" }),
+    page.getByRole("region", { name: "Cobertura por persona", exact: true }),
   ).toBeVisible();
   await page.waitForTimeout(300);
   await graves("historial a 390 px");

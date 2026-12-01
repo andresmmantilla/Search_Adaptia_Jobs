@@ -102,7 +102,7 @@ cargo dice «Solo busca …», ábrelo y pulsa «Buscar denominaciones afines» 
 **Panel (17 nov).** El Resumen muestra arriba las metas del día (dona), vacantes, «por confirmar» y mensajes, después
 Actividad y al final a todos los clientes a lo ancho; toca un cliente para ver su detalle. En Cargos y metas cada cargo
 dice para cuántos días alcanza lo guardado, y los archivados se reactivan desde sus fichas. En Clientes, toca cualquier
-parte de la tarjeta para editarla. Al crear un cliente o añadirle un perfil, el cargo no viene elegido: elígelo tú. Si pulsas «Cancelar» con cambios, el panel pregunta antes de descartarlos. Los mensajes se ven de dos en dos. Si deshaces un cambio, el panel ya no pide guardar.
+parte de la tarjeta para editarla. Al crear un cliente o añadirle un perfil, el cargo no viene elegido: elígelo tú. Si pulsas «Cancelar» con cambios, el panel pregunta antes de descartarlos (cerrar con la X o con Escape los guarda para recuperarlos). Los mensajes se ven de dos en dos. Si deshaces un cambio, el panel ya no pide guardar.
 
 **Formulario del cliente (16 nov, contrato v35).** El WhatsApp se llena en una fila: elige el país en la lista y
 escribe solo el número. En «Otras zonas horarias en las que puede trabajar» añade las zonas que acepta (por ejemplo
