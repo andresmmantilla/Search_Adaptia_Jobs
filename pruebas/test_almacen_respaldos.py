@@ -229,16 +229,30 @@ def _paso(texto, nombre):
     return texto[inicio:fin if fin != -1 else len(texto)]
 
 
-@pytest.mark.parametrize("flujo,tipo", [("respaldo.yml", "semanal"), ("limpiar_fuera_objetivo.yml", "antes-de-limpiar")])
-def test_workflows_suben_a_storage_y_el_artefacto_dura_un_dia(flujo, tipo):
+def _paso_storage(flujo, tipo):
     texto = (RAIZ / ".github" / "workflows" / flujo).read_text(encoding="utf-8")
     paso = _paso(texto, "Guardar la copia en Storage privado")
     assert f"python -m buscador.almacen_respaldos subir --tipo {tipo}" in paso
     assert "SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}" in paso
     assert "SUPABASE_BACKUP_KEY" not in paso  # subir no necesita descifrar
+    assert "retention-days: 90" not in texto
+    return texto, paso
+
+
+def test_respaldo_semanal_sube_a_storage_con_el_plan_y_sin_artefacto_publico():
+    """9.5 (P-21.28): la subida semanal se confirmó en real (27 y 29 nov): ya no hay artefacto público. El plan decide
+    cuántas semanales quedan (8 en Pro)."""
+    texto, paso = _paso_storage("respaldo.yml", "semanal")
+    assert "upload-artifact" not in texto and "Red de seguridad" not in texto
+    assert "SUPABASE_PLAN: ${{ vars.SUPABASE_PLAN }}" in paso
+
+
+def test_antes_de_limpiar_sube_a_storage_y_su_artefacto_dura_un_dia():
+    """Sin corrida real desde el 27 nov: conserva la red de seguridad de 1 día (9.5)."""
+    texto, _ = _paso_storage("limpiar_fuera_objetivo.yml", "antes-de-limpiar")
     assert texto.index("--fase respaldo") < texto.index("almacen_respaldos subir") < texto.index("upload-artifact")
     red = _paso(texto, "Red de seguridad temporal")
-    assert "retention-days: 1\n" in red + "\n" and "retention-days: 90" not in texto
+    assert "retention-days: 1\n" in red + "\n"
 
 
 def test_reintento_tras_un_5xx_repite_las_cabeceras_y_acepta_el_trozo_ya_guardado(tmp_path):
@@ -314,7 +328,24 @@ def test_listar_marca_los_incompletos(tmp_path, monkeypatch, capsys):
     assert lineas[0] == "semanal/2026-11-23_0  INCOMPLETO (no sirve)" and lineas[1].startswith("semanal/2026-11-30_1  ")
 
 
-def test_retencion_por_tipo_dos_semanales_una_de_instalacion_y_el_resto_no_se_borra(tmp_path):
+@pytest.mark.parametrize("plan,semanales", [("pro", 8), ("PRO", 8), ("free", 2), ("", 2), ("enterprise", 2)])
+def test_con_supabase_pro_quedan_8_semanales_y_en_el_gratuito_2(tmp_path, monkeypatch, plan, semanales):
+    """P-21.28 (Oscar, 1 dic): en Pro quedan las 8 últimas semanales; vacío o desconocido = gratuito (2), que cabe."""
+    monkeypatch.setenv("SUPABASE_PLAN", plan)
+    storage = StorageFalso()
+    almacen = _almacen(storage)
+    _cifrado_ficticio(tmp_path / "a.enc", filas=5)
+    inicio = datetime(2026, 10, 4, tzinfo=timezone.utc)
+    for semana in range(10):
+        ar.subir(almacen, tmp_path / "a.enc", "semanal", str(semana), inicio + timedelta(weeks=semana))
+        ar.podar(almacen, "semanal")
+    quedan = [c.rsplit("_", 1)[1] for c, _ in ar.validos(almacen, "semanal")]
+    assert quedan == [str(s) for s in range(10 - semanales, 10)]
+    assert ar.retencion("pro") == {"semanal": 8, "instalacion": 1} and ar.retencion("free") == ar.CONSERVAR
+
+
+def test_retencion_por_tipo_dos_semanales_una_de_instalacion_y_el_resto_no_se_borra(tmp_path, monkeypatch):
+    monkeypatch.delenv("SUPABASE_PLAN", raising=False)
     storage = StorageFalso()
     almacen = _almacen(storage)
     _cifrado_ficticio(tmp_path / "a.enc", filas=5)
@@ -359,14 +390,14 @@ def test_subir_cli_con_archivo_exacto_y_trabajo_en_la_carpeta(tmp_path, monkeypa
 
 def test_preparar_supabase_guarda_en_storage_antes_de_migrar_y_solo_si_hay_copia():
     texto = (RAIZ / ".github" / "actions" / "preparar-supabase" / "action.yml").read_text(encoding="utf-8")
-    paso = texto[texto.index("- name: Guardar respaldo antes de cambiar SQL"):texto.index("- name: Red de seguridad")]
+    paso = texto[texto.index("- name: Guardar respaldo antes de cambiar SQL"):texto.index("- name: Aplicar")]
     assert "if: ${{ steps.respaldo.outputs.respaldo != '' }}" in paso  # sin migración, Storage ni se consulta
     assert "almacen_respaldos subir --tipo instalacion" in paso and '--archivo "$COPIA"' in paso
     assert "SUPABASE_SECRET_KEY: ${{ inputs.clave_rest }}" in paso and "SUPABASE_URL: ${{ inputs.url }}" in paso
     assert "SUPABASE_BACKUP_KEY" not in paso and "continue-on-error" not in texto
     assert texto.index("--fase respaldo") < texto.index("almacen_respaldos subir") < texto.index("--fase aplicar")
-    red = texto[texto.index("- name: Red de seguridad"):texto.index("- name: Aplicar")]
-    assert "retention-days: 1\n" in red and "retention-days: 14" not in texto
+    # 9.5 (P-21.28): la subida de «instalacion» se confirmó en real (28 nov ×2 y 30 nov): ya no hay artefacto público.
+    assert "upload-artifact" not in texto and "Red de seguridad" not in texto
 
 
 def test_traspaso_yml_pasa_la_clave_del_destino_y_el_artefacto_dura_un_dia():

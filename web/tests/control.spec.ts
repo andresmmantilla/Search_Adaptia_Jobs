@@ -2317,3 +2317,27 @@ test("P-19.2: «Para que le lleguen más» añade el término al cargo con un bo
     ),
   ).toBe(true);
 });
+
+test("12.5: el arranque pide cada dato una vez y el JS llega comprimido y guardado", async ({
+  page,
+}) => {
+  const pedidas: string[] = [];
+  page.on("request", (r) => {
+    const u = new URL(r.url());
+    if (u.pathname.startsWith("/api/") && r.method() === "GET")
+      pedidas.push(u.pathname + u.search);
+  });
+  const js = page.waitForResponse((r) => /\/assets\/.+\.js$/.test(r.url()));
+  await page.goto("/");
+  const respuesta = await js;
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Resumen" }),
+  ).toBeVisible();
+  await page.waitForLoadState("networkidle");
+  const repetidas = pedidas.filter((p, i) => pedidas.indexOf(p) !== i);
+  expect(repetidas).toEqual([]);
+  expect(pedidas.filter((p) => p.startsWith("/api/busqueda"))).toHaveLength(1);
+  const cabeceras = await respuesta.allHeaders();
+  expect(cabeceras["cache-control"]).toContain("immutable");
+  expect(cabeceras["content-encoding"]).toBe("gzip");
+});

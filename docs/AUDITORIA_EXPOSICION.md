@@ -25,7 +25,7 @@ dato real**: solo dice qué tipo de dato hay y dónde.
 | 7 | Resúmenes de corrida (`GITHUB_STEP_SUMMARY`) | Revisado el código que los escribe (`inventario`, `diagnostico`, `limpiar_fuera_objetivo`, `validacion`, `preparar`, `traspaso`): solo cifras, nombres de objetos de la base y tablas por cargo; ninguna fila de clientes. | Baja | Ninguno. |
 | 8 | Artefacto `listado-para-revisar` (30 días) | Vacantes propuestas para borrar: título, empresa, ubicación, enlace, si se entregó. Sin clientes. | Baja | Ninguno. |
 | 9 | Historial de git (396 commits, todas las ramas) | Sin claves (JWT, `sb_secret_`, URL de Postgres con contraseña, tokens de GitHub/Apify, `li_at`, claves privadas). Solo teléfonos y `wa.me` **ficticios** de pruebas (`pruebas/panel/`, `web/tests/`, ejemplos en `panel/`). `panel/.env.example` siempre vacío. Los correos encontrados están solo en el commit único de `publicado` y son de reclutadores (#5). | Baja | Ninguno. |
-| 10 | `claude.yml` (se dispara con «@claude» en issues/comentarios) y `claude-code-review.yml` (PR) | En repo público cualquiera puede abrir un issue con «@claude». La acción de Claude por defecto rechaza a quien no tiene permiso de escritura y los PR de forks no reciben secretos, así que el riesgo es de abuso o ruido, no de fuga. No se comprobó en una corrida. | Baja | Opcional: añadir en el `if:` un filtro por `author_association` (OWNER/MEMBER/COLLABORATOR). |
+| 10 | `claude.yml` (se dispara con «@claude» en issues/comentarios) y `claude-code-review.yml` (PR) | En repo público cualquiera puede abrir un issue con «@claude». La acción de Claude por defecto rechaza a quien no tiene permiso de escritura y los PR de forks no reciben secretos, así que el riesgo es de abuso o ruido, no de fuga. No se comprobó en una corrida. | Baja | Opcional: añadir en el `if:` un filtro por `author_association` (OWNER/MEMBER/COLLABORATOR). **Cerrado el 1 dic (P-21.28): los dos flujos se quitaron del repositorio.** |
 | 11 | Código y `datos/` (estrategia) | Fuentes usadas, actores de Apify, reglas de afinidad y ubicación, `empresas_ats.csv` (empresas y su sistema de postulación), mapa de cargos, contrato completo. Alguien podría copiar el método. | Baja | Riesgo aceptable: el valor está en la operación y los clientes, no en la lista de fuentes, que son portales públicos. |
 
 ## Artefactos: qué se sube y cuánto dura
@@ -88,5 +88,6 @@ arreglos, en este orden:
 3. Sacar las copias cifradas de la base de los artefactos públicos o acortar su retención, y dejar escrita la custodia
    de `SUPABASE_BACKUP_KEY` (#1).
 
-Opcionales: filtrar quién puede disparar `claude.yml` (#10) y recortar contactos de reclutadores de la bodega
+Opcionales: ~~filtrar quién puede disparar `claude.yml` (#10)~~ (cerrado el 1 dic, P-21.28: los flujos de Claude se
+quitaron) y recortar contactos de reclutadores de la bodega
 publicada (#5).

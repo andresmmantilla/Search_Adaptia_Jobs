@@ -222,11 +222,20 @@ export function PorConfirmar({
       );
     }
   }
+  // 12.5: al salir de la pantalla se deja de consultar el avance (la carga sigue en el servidor y se retoma al volver).
+  const montada = useRef(true);
+  useEffect(() => {
+    montada.current = true;
+    return () => {
+      montada.current = false;
+    };
+  }, []);
   // Contrato v19: la carga corre en segundo plano en el servidor; aquí solo se consulta su avance.
   async function esperarCarga() {
     setOcupado("todas");
     try {
       for (;;) {
+        if (!montada.current) return;
         const e = await api<EstadoCarga>("/revisiones/cargar");
         if (e.estado === "en_curso") {
           setAvanceCarga(
@@ -237,6 +246,7 @@ export function PorConfirmar({
                 : "Cargando…",
           );
           await new Promise((listo) => setTimeout(listo, 2000));
+          if (!montada.current) return;
           continue;
         }
         if (e.estado === "error") notify(e.error, true);

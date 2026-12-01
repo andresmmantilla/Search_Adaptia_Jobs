@@ -1,6 +1,7 @@
 # Dónde guardar los accesos y qué significa cada clave
 
-Actualizada el 16 nov 2026 (escrita el 6 nov; se añadió el panel en Render y se quitaron Brave y Cloudflare).
+Actualizada el 1 dic 2026 (escrita el 6 nov; 16 nov: panel en Render, sin Brave ni Cloudflare; 1 dic: tabla
+de credenciales y accesos con su dueño para el traspaso).
 
 Para Oscar y el propietario que recibe el proyecto. **Este documento es un índice: no se rellena con contraseñas.**
 Los valores privados se guardan en un gestor de contraseñas y se copian a la configuración del programa cuando corresponda.
@@ -48,38 +49,68 @@ La web antigua de Cloudflare y la búsqueda con Brave se retiraron: sus claves y
 **La contraseña PostgreSQL y `SUPABASE_DB_URL` no son dos contraseñas diferentes:** la segunda es una dirección que lleva
 la primera dentro. `SUPABASE_SECRET_KEY` y `SUPABASE_BACKUP_KEY` sí son claves diferentes, con funciones independientes.
 
-## Tabla de secretos: quién los crea, si caducan y qué falla (28 nov 2026)
+## Tabla de credenciales y accesos
 
-**Nunca se escriben valores aquí.** «Dónde» es donde el programa los lee. «Renovar» es el único paso para sustituirlo
-(guardar primero en el gestor y después pegar en GitHub o Render).
+Actualizada el 1 dic 2026 (P-21.28, día del traspaso). **Nunca se escriben valores aquí.** Tras el traspaso **el dueño
+de todo es Andrés** (cuenta de GitHub `andresmmantilla`); Oscar conserva solo accesos limitados
+([TRASPASO_PASO_A_PASO.md](TRASPASO_PASO_A_PASO.md) §10). «Dónde se cambia» es el sitio donde vive el valor: se guarda
+primero en el gestor y después se pega allí. Los menús de GitHub, Render, Supabase y Apify pueden cambiar un poco.
 
-| Secreto | Para qué sirve | Dónde | Quién lo crea | Caduca | Qué falla si caduca o falta | Renovar en 1 paso |
-|---|---|---|---|---|---|---|
-| `SUPABASE_URL` | Dirección de la API del proyecto | Actions y Render | Supabase, al crear el proyecto | No | Todo el programa y el panel quedan sin base | Copiar la URL del proyecto nuevo a Actions y Render |
-| `SUPABASE_SECRET_KEY` | Clave de API del servidor (lee y escribe vacantes y estado) | Actions y Render | Supabase → Settings → API Keys (cuenta del cliente) | Las claves *legacy* `service_role` se retiran a principios de 2027 (el Vigía avisa desde dic 2026 solo si la clave es de ese tipo); una `sb_secret_…` no caduca | Actions y panel sin base | Crear una clave `sb_secret_…` y pegarla en Actions y en Render (las dos, siempre juntas) |
-| `SUPABASE_DB_URL` | Conexión directa a PostgreSQL (migraciones, copias, diagnóstico) | Actions | Quien tiene la contraseña de la base | No, salvo que se cambie la contraseña | Bodega, copias y migraciones en rojo | Restablecer la contraseña en Supabase y regenerar la URI (ver abajo) |
-| `SUPABASE_BACKUP_KEY` | Cifra y descifra las copias de seguridad | Actions | Quien entrega, una sola vez (32 bytes aleatorios) | No | Las copias dejan de poder restaurarse; sin la clave guardada fuera de GitHub no se pueden descifrar | No se renueva: se **custodia** en el gestor. Si se cambia, conservar la anterior mientras existan copias con ella |
-| `APIFY_TOKEN` | Búsquedas pagadas de refuerzo en LinkedIn (tope mensual) | Actions | Cuenta de Apify del cliente | No (Apify admite caducidad opcional al crearlo) | El rescate con Apify se salta; el programa sigue sin él | Crear un token nuevo en Apify → Settings → Integrations y pegarlo en Actions |
-| `INFOJOBS_CLIENT_ID` e `INFOJOBS_CLIENT_SECRET` (optativos; **hoy no existen**) | API oficial de InfoJobs | Actions | developer.infojobs.net, con la cuenta del dueño (el registro de aplicaciones está cerrado desde al menos el 29 nov 2026) | No | InfoJobs se lee por su página, con menos datos | Si InfoJobs reabre el registro: `docs/ACTIVAR_INFOJOBS_API.md` |
-| `AVISO_NOCTURNA_URL`, `AVISO_CAPTURA_URL`, `AVISO_RESPALDO_URL` (optativos) | Direcciones de Healthchecks para los avisos | Actions | Healthchecks del cliente | **Sí: Healthchecks borra la cuenta si no se entra al menos 1 vez al año** | Se acaban los avisos y nadie se entera de las caídas | Entrar a Healthchecks 1 vez al año; si se borró, crear los 3 chequeos y pegar las URL nuevas |
-| `AVISO_GITHUB_USUARIO` (variable, no secreto) | Usuarios de GitHub a los que el Vigía de avisos menciona en el issue «Atención: Adaptia», separados por coma (tras el traspaso: `andresmmantilla, oscargarciaux-maker`, el dueño primero) | Actions → Variables | Quien atiende los avisos | No | El issue se abre sin mención: nadie recibe el correo | Poner el usuario de quien atiende los avisos (docs/OPERACION_Y_RECUPERACION.md §1) |
-| `SUPABASE_PLAN` (variable, no secreto) | Plan de Supabase contra el que el Vigía y el inventario miden la base y las copias: `free` (o vacía) o `pro` | Actions → Variables | El dueño, al pasar a Pro | No | Sin ella se mide contra el plan gratuito: en Pro avisaría antes de tiempo (nunca calla un aviso) | Poner `pro` (o borrarla si se vuelve al plan gratuito) |
-| `CLAUDE_CODE_OAUTH_TOKEN` | Flujos «Claude» y «Claude Code Review» de los PR | Actions | Quien tiene la suscripción (hoy Oscar): `claude setup-token` | **Sí: dura 1 año** (guardado el 27 nov 2026, vence hacia el 27 nov 2027) y va ligado a esa suscripción | Los dos flujos salen en rojo en cada PR y consumen la cuenta de quien lo creó. No afecta a la búsqueda ni al panel | `claude setup-token` y pegar el resultado; o borrar los dos flujos si el cliente no los usa |
-| `GITHUB_ACCIONES_TOKEN` | «Buscar ahora» del panel (lanza `bodega.yml`) | Render | El dueño del repositorio: token fino, solo este repositorio, permiso «Actions: lectura y escritura» | **Sí:** el del traspaso se crea con caducidad el **1 dic 2027** (el Vigía avisa 30 días antes, `datos/caducidades.yaml`); además **GitHub lo revoca si pasa 1 año sin usarse** | «Buscar ahora» da error (el panel lo explica); la búsqueda automática sigue | Crear un token fino nuevo y pegarlo en Render → Environment |
-| `PANEL_OPERATOR_EMAILS` y `PANEL_ORIGIN` (no son claves) | Quién entra al panel y su dirección HTTPS | Render | El cliente | No | Nadie entra al panel o la sesión se rechaza | Editar el valor en Render |
-| `SUPABASE_URL_DESTINO`, `SUPABASE_SECRET_KEY_DESTINO`, `SUPABASE_DB_URL_DESTINO` | Solo al traspasar a otro proyecto de Supabase (`traspaso.yml`) | Actions | El cliente, con su proyecto nuevo | No | Solo falla el traspaso | Se borran al terminar el traspaso |
-| `GITHUB_TOKEN` | Lo pone GitHub en cada corrida | Actions | GitHub | Dura lo que la corrida | Nada que hacer | — |
+### Secretos de GitHub Actions (Settings → Secrets and variables → Actions → Secrets)
+
+| Secreto | Para qué sirve | Dueño | Dónde se cambia | Caduca | Qué se rompe si falta o caduca |
+|---|---|---|---|---|---|
+| `SUPABASE_URL` | Dirección de la API del proyecto | Andrés | Copiar de Supabase → Project Settings → API; pegar en GitHub **y** en Render | No | Todo: búsqueda, copias y panel sin base |
+| `SUPABASE_SECRET_KEY` | Clave de API del servidor (lee y escribe vacantes y estado) | Andrés | Supabase → Project Settings → API Keys; pegar en GitHub **y** en Render, siempre juntas | Una `sb_secret_…` no; las *legacy* `service_role` se retiran a principios de 2027 (el Vigía avisa solo si la clave es de ese tipo) | Búsqueda y panel sin base |
+| `SUPABASE_DB_URL` | Conexión directa a PostgreSQL (migraciones, copias, diagnóstico) | Andrés | Supabase → restablecer la contraseña de la base y regenerar la URI ([abajo](#cómo-completar-your-password)) | No, salvo que se cambie la contraseña | Bodega, copias y migraciones en rojo |
+| `SUPABASE_BACKUP_KEY` | Cifra y descifra las copias de seguridad | Andrés (la recibe de Oscar en el gestor) | No se renueva: se **custodia** en el gestor | No | Las copias nuevas fallan; sin la clave guardada fuera de GitHub, las ya hechas no se pueden descifrar. Si se cambia, conservar la anterior mientras existan copias con ella |
+| `APIFY_TOKEN` | Posts de LinkedIn y rescate pagado con Apify (tope mensual en `datos/config.yaml`) | Andrés (cuenta de Apify propia) | Apify → Settings → API & Integrations; pegar en GitHub | No (Apify admite caducidad opcional al crearlo) | Se saltan los posts y el rescate de Apify; la búsqueda sigue sin ellos |
+| `AVISO_NOCTURNA_URL`, `AVISO_CAPTURA_URL`, `AVISO_RESPALDO_URL` (optativos; **hoy no existen**) | Avisos de Healthchecks si la Bodega, la Captura o la copia no corren | Andrés (cuenta de Healthchecks) | Healthchecks → cada chequeo → copiar la URL; pegar en GitHub | **Sí: Healthchecks borra la cuenta si no se entra 1 vez al año** | Nadie se entera de una caída por correo (el Vigía sigue avisando por issue) |
+| `INFOJOBS_CLIENT_ID` e `INFOJOBS_CLIENT_SECRET` (optativos; **hoy no existen**) | API oficial de InfoJobs | Andrés, si InfoJobs reabre el registro | developer.infojobs.net ([ACTIVAR_INFOJOBS_API.md](ACTIVAR_INFOJOBS_API.md)) | No | Nada: InfoJobs se lee por su página, con menos datos |
+| `SUPABASE_URL_DESTINO`, `SUPABASE_SECRET_KEY_DESTINO`, `SUPABASE_DB_URL_DESTINO` (**hoy no existen**) | Solo para copiar a otro proyecto con `traspaso.yml` (el 1 dic no se usa: la base se transfiere, no se copia) | Andrés | Se crean para ese traspaso y se borran al terminar | No | Solo falla ese traspaso |
+| `CLAUDE_CODE_OAUTH_TOKEN` | Flujo «Revisar con Claude» (`por_confirmar_claude.yml`, P-21.30). Los dos flujos de revisión de PR con Claude se quitaron el 1 dic (P-21.28) | Hoy Oscar (suscripción personal); **se reemplaza por el token de Andrés** (P-21.30) | Andrés genera el suyo con `claude setup-token` y lo pega encima (lápiz → Update): [TRASPASO_PASO_A_PASO.md](TRASPASO_PASO_A_PASO.md) §7. **No se borra** | Sí: dura 1 año y va ligado a la suscripción de quien lo creó | Solo falla «Revisar con Claude»; la búsqueda y el panel no lo usan |
+| `GITHUB_TOKEN` | Lo pone GitHub en cada corrida. Con él «Dependabot automático» fusiona los PR de parche o menor (permiso de escritura solo en ese trabajo y solo para PR de Dependabot) | GitHub | Nada que hacer | Dura lo que la corrida | — |
+
+### Variables, entornos y Pages de GitHub (Settings → Secrets and variables → Actions → Variables · Settings → Environments · Settings → Pages)
+
+| Nombre | Para qué sirve | Dueño | Dónde se cambia | Caduca | Qué se rompe si falta |
+|---|---|---|---|---|---|
+| `CAPTURA_HORARIA_ACTIVA` (variable, `true`) | Enciende la captura horaria en instalaciones manuales; con la instalación automática vigente (la de hoy) la captura corre igual. Conservarla en `true` | Andrés | Variables | No | Hoy nada; en una instalación manual, la captura horaria no corre y las vacantes llegan una vez al día |
+| `AVISO_GITHUB_USUARIO` (variable) | A quién menciona el Vigía en el issue «Atención: Adaptia» (tras el traspaso: `andresmmantilla, oscargarciaux-maker`) | Andrés | Variables | No | El issue se abre sin mención: nadie recibe el correo |
+| `SUPABASE_PLAN` (variable; `pro` tras el traspaso) | Plan contra el que el Vigía y el inventario miden la base y las copias, y cuántas copias semanales se guardan (8 en Pro, 2 en el gratuito) | Andrés | Variables | No | Se mide contra el plan gratuito: avisa antes de tiempo (nunca calla un aviso) y **la copia siguiente borra las semanales viejas y deja solo 2** (también si se escribe mal: solo vale `pro`) |
+| `ESTADO_SUPABASE_ACTIVO` (variable; **hoy no existe**) | Solo para instalaciones manuales antiguas | — | — | — | Nada: «Preparar Supabase» lo deduce de la base |
+| `PAGES_POR_ACTIONS` (variable) | **Sobra:** era de la web antigua de Pages | — | **Borrarla** (papelera) | — | Nada: ningún flujo ni código la lee |
+| Entorno `reloj` (Wait timer 30) | Hace que el Reloj espere 30 min entre relevos | Andrés | Settings → Environments ([ACTIVAR_RELOJ.md](ACTIVAR_RELOJ.md)) | No; **desaparece si el repositorio se hace privado en el plan Free** | El Reloj se para y la búsqueda llega 8–12 h tarde |
+| Entorno `github-pages` | **Sobra:** era de la web antigua | — | **Borrarlo** (Delete environment) | — | Nada |
+| GitHub Pages | **Sobra:** sigue activo sobre la rama `publicado` y da 404; CLAUDE.md prohíbe reintroducir la web | — | **Desactivarlo:** Settings → Pages → «…» → Unpublish site, o `gh api -X DELETE repos/<dueño>/<repositorio>/pages` | — | Nada. Mientras siga activo, un archivo servible de `publicado` podría volver a publicarse |
+
+### Variables del panel en Render (servicio del panel → Environment)
+
+| Nombre | Para qué sirve | Dueño | Dónde se cambia | Caduca | Qué se rompe si falta |
+|---|---|---|---|---|---|
+| `SUPABASE_URL` y `SUPABASE_SECRET_KEY` | Las mismas de GitHub; el panel las usa en el servidor, nunca en el navegador | Andrés | Render → Environment (a la vez que en GitHub) | Ver arriba | El panel no carga datos |
+| `PANEL_ORIGIN` | Dirección HTTPS del panel (no es una clave) | Andrés | Render → Environment | No | La sesión se rechaza |
+| `PANEL_OPERATOR_EMAILS` | Correos que pueden entrar al panel, separados por comas (no es una clave) | Andrés | Render → Environment | No | Nadie entra al panel |
+| `GITHUB_ACCIONES_TOKEN` | «Buscar ahora» (lanza `bodega.yml`): token fino solo de este repositorio, permiso «Actions: lectura y escritura» | Andrés (lo crea el 1 dic) | GitHub → Settings → Developer settings → Fine-grained tokens; pegar en Render | **Sí: 1 dic 2027** (el Vigía avisa 30 días antes, `datos/caducidades.yaml`); además **GitHub lo revoca si pasa 1 año sin usarse** | «Buscar ahora» da error (el panel lo explica); la búsqueda automática sigue |
+| `GITHUB_REPOSITORIO` | `dueño/nombre` del repositorio (tras el traspaso: `andresmmantilla/Search_Adaptia_Jobs`) | Andrés | Render → Environment | No | «Buscar ahora» da error |
+
+### Cuentas (no son secretos del programa, pero sin ellas no se puede cambiar nada)
+
+| Cuenta | Qué permite | Dueño | Caduca o se pierde | Qué se rompe si se pierde |
+|---|---|---|---|---|
+| GitHub (dueño del repositorio) | Secretos, variables, flujos, Pages, colaboradores | Andrés (Oscar: colaborador Write) | No | Nadie puede renovar secretos ni reactivar flujos |
+| Supabase (organización Pro) | Base, Storage de copias, claves de API, usuarios del panel (Authentication → Users) | Andrés (Oscar: Developer) | La tarjeta o el plan Pro | Pausa, solo lectura o HTTP 402 en toda la API |
+| Render | El servicio del panel y sus variables | Andrés | Nada periódico en el plan gratuito | El panel deja de estar en línea |
+| Apify | Token y límite de gasto mensual (Billing → Limits) | Andrés | El plan, si se paga | Sin posts ni rescate pagado |
+| Healthchecks (cuando se configure) | Avisos por correo de las corridas | Andrés | **Se borra si no se entra 1 vez al año** | Sin avisos por correo |
+| Gestor de contraseñas (colección «Adaptia Jobs») | Guarda todos los valores de arriba | Andrés | Según el plan del gestor | Sin copia de las claves (la de las copias no se puede recuperar) |
 
 **Dos caducidades de GitHub que no son un secreto pero apagan todo:**
 
 - Un token personal que no se usa durante **1 año** lo revoca GitHub.
 - En un repositorio público, GitHub desactiva los horarios (`schedule`) tras **60 días sin actividad** en el repositorio
   (por ejemplo, sin commits). Se desactiva cada flujo programado, también el Reloj. Para reactivarlos: Actions → elegir el
-  flujo → **Enable workflow**. Con el Vigía activo se avisa antes; sin él, hacer un commit pequeño al mes lo evita.
-
-**GitHub Pages no se usa.** Si Settings → Pages sigue activo, desactivarlo (Settings → Pages, o con
-`gh api -X DELETE repos/<dueño>/<repositorio>/pages`). Ningún flujo ni código lee `PAGES_POR_ACTIONS` ni el entorno
-`github-pages`.
+  flujo → **Enable workflow**. «Repo vivo» y el Vigía lo evitan y avisan ([SI_ALGO_FALLA.md](SI_ALGO_FALLA.md#commit)).
 
 **No hacer privado el repositorio en el plan Free:** el Wait timer del Reloj desaparece y los minutos de Actions dejan de
 ser gratis (ver [TRASPASO.md](TRASPASO.md) §6).
