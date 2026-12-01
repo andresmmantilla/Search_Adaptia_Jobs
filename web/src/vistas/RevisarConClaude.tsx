@@ -1,5 +1,5 @@
 // P-21.30: «Revisar con Claude». Un clic lanza el flujo de GitHub que usa el Claude del cliente para resolver las
-// pendientes claras (las dudosas quedan aquí). El botón solo aparece si el token de Claude ya está configurado.
+// pendientes: reparte las que sirven y descarta las que no (Oscar, 1 dic). El botón solo aparece si el token de Claude ya está configurado.
 import { useEffect, useRef, useState } from "react";
 import { Bot } from "lucide-react";
 import { api } from "../api";
@@ -117,7 +117,7 @@ export function RevisarConClaude({
         className="button secondary"
         onClick={revisar}
         disabled={corriendo || pidiendo || agotado}
-        title="Claude resuelve las pendientes claras; las dudosas quedan para ti"
+        title="Claude revisa todas las pendientes: reparte las que sirven y descarta las que no"
       >
         <Bot size={15} />
         {corriendo || pidiendo

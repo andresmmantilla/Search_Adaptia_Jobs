@@ -281,3 +281,21 @@ def test_resolver_todo_aplica_media_y_baja_pero_no_las_dudosas():
     res2 = ia.aplicar(r2, hoy(), {"lote": lote, "decisiones": [
         {"id": "rev-demo-0", "decision": "descartar", "confianza": "media"}]})
     assert res2["resueltas"] == 0 and _estados(r2)["rev-demo-0"][0] == "pendiente"
+
+
+def test_resolver_todo_descarta_los_sirve_de_confianza_baja():
+    """Oscar, 1 dic: lo dudoso se revisa bien y, si no está probado, no pasa a un cliente."""
+    r = RepositorioDemo()
+    _, lote = _alias(r)
+    de_2 = _de(r, "rev-demo-2")
+    res = ia.aplicar(r, hoy(), {"lote": lote, "decisiones": [
+        {"id": "rev-demo-2", "decision": "sirve", "confianza": "baja", "perfiles": de_2[:1], "paises": ["LATAM"]}]},
+        resolver_todo=True)
+    assert res["resueltas"] == 1 and res["asignadas"] == 0
+    assert _estados(r)["rev-demo-2"][0] != "pendiente"
+
+
+def test_el_boton_resuelve_todo_por_defecto():
+    flujo = yaml.safe_load(FLUJO.read_text(encoding="utf-8"))
+    entradas = flujo[True]["workflow_dispatch"]["inputs"]
+    assert entradas["resolver_todo"]["default"] is True and entradas["tope"]["default"] == "80"
