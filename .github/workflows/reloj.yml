@@ -58,7 +58,7 @@ jobs:
           echo "rama=$rama" >> "$GITHUB_OUTPUT"
           datos="$RUNNER_TEMP/reloj"
           mkdir -p "$datos/trabajo"
-          if git fetch -q --depth 1 origin publicado; then
+          if pedir git fetch -q --depth 1 origin publicado; then
             git show FETCH_HEAD:trabajo/metricas_entrega.json > "$datos/trabajo/metricas_entrega.json" 2>/dev/null || true
           fi
           campos=databaseId,status,conclusion,createdAt,startedAt,updatedAt,event,headBranch
@@ -143,7 +143,9 @@ jobs:
           # está, la Bodega no busca). Así también la versión buena (`ultima-buena`, que acepta `enfoque` desde v45:
           # solo la mueve una búsqueda completa de la rama principal) la hace enfocada. La primera y el reintento,
           # sin `enfoque`, como siempre (completa).
-          pasada=manual
+          # 2 dic: la primera también va con `pasada=reintento` (la regla de la primera): la Bodega relee el registro y
+          # no busca si hoy ya terminó una, aunque aquí no se hubiera podido leer `publicado`.
+          pasada=reintento
           extra=""
           if [ "$SEGUNDA" = "true" ]; then pasada=segunda; extra="enfoque=$ENFOQUE"; fi
           if [ "$REINTENTO" = "true" ]; then pasada=reintento; extra=""; fi

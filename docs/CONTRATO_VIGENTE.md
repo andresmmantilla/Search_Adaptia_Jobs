@@ -1001,6 +1001,9 @@ puede comprobar (v50). Presupuestos en `datos/config.yaml`.
 - **Reloj** (`reloj.yml`): cadena de relevos con el temporizador del entorno `reloj` (30 min, se crea a mano:
   `docs/ACTIVAR_RELOJ.md`). Pide el siguiente relevo **antes** de lanzar nada; luego la captura horaria
   (`toca_captura`) o, entre 6:30 a. m. y 7:00 p. m., la búsqueda diaria si hoy no corrió (`toca_diaria`) (v51).
+  Un horario que terminó en verde sin ninguna búsqueda registrada hoy llegó fuera de su ventana y no buscó: no cuenta
+  (2 dic). Para el Vigía, una Bodega verde de menos de 15 minutos tampoco es una búsqueda. La
+  primera que piden el Reloj y el vigía de la captura va con `pasada=reintento`: no repite una ya terminada.
 - **Segunda pasada por el Reloj** (P-18.1, 29 nov; el 28 nov el horario de las 8:30 llegó a las 16:11): entre las
   8:30 a. m. y las 12:00 (más tarde terminaría pasadas las 2 p. m., con los mensajes de la mañana ya enviados), si hoy
   terminó exactamente 1 búsqueda diaria, no hay una Bodega ni una captura en marcha o en cola y hoy

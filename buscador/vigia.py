@@ -57,7 +57,7 @@ import requests
 import yaml
 
 from buscador import almacen_respaldos, inventario, migraciones, supabase
-from buscador.arranque import (BOGOTA, _ARCHIVO, MARCA_BUENA, ErrorReactivar, _estados, _instante, _leer_json,
+from buscador.arranque import (BOGOTA, _ARCHIVO, MARCA_BUENA, ErrorReactivar, _corta, _estados, _instante, _leer_json,
                                reactivar_flujos)
 
 RAIZ = Path(__file__).resolve().parent.parent
@@ -206,7 +206,8 @@ def de_corridas(clave, corridas, rama, ahora):
     """Avisos de un flujo a partir de `gh run list --json …` (solo estados y fechas).
     En la Bodega (`tapable`) los horarios de respaldo terminan en verde sin trabajar cuando la de la mañana ya publicó,
     aunque esa haya terminado en rojo: un rojo de las últimas 24 horas solo lo tapa una corrida pedida
-    (`workflow_dispatch`: «Buscar ahora» o el Reloj, que siempre trabajan) que terminó bien después."""
+    (`workflow_dispatch`: «Buscar ahora» o el Reloj, que siempre trabajan) que terminó bien después.
+    Para «parado» tampoco cuenta una verde de pocos minutos: no buscó (2 dic)."""
     f = FLUJOS[clave]
     lista = [c for c in corridas if isinstance(c, dict) and c.get("headBranch") == rama]
     terminadas = sorted((c for c in lista if c.get("status") == "completed"
@@ -223,7 +224,8 @@ def de_corridas(clave, corridas, rama, ahora):
         rojo = len(ultimas) == f.seguidos and all(c.get("conclusion") in FALLO for c in ultimas)
     if rojo:
         return [Aviso("flujo_rojo", f.urgente, flujo=clave)]  # si ya está en rojo, un solo aviso basta
-    buenas = [i for i in (_instante(c.get("createdAt")) for c in terminadas if c.get("conclusion") == "success") if i]
+    buenas = [i for i in (_instante(c.get("createdAt")) for c in terminadas if c.get("conclusion") == "success"
+                          and not (f.tapable and _corta(c))) if i]
     if not buenas or (ahora - max(buenas)).total_seconds() > f.horas * 3600:
         return [Aviso("flujo_parado", f.urgente, flujo=clave, n=f.horas)]
     return []

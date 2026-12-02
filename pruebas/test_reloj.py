@@ -121,6 +121,53 @@ def test_la_busqueda_diaria_se_pide_a_las_6_30_una_vez_y_solo_si_no_corrio(dia, 
     assert lanzar is esperado and motivo
 
 
+def _vacia(hora, minuto, segundos=60):
+    """Un horario del 2 dic 2026 (hora UTC) que llegó fuera de su ventana y terminó en verde sin buscar."""
+    inicio = datetime(2026, 12, 2, hora, minuto, tzinfo=timezone.utc)
+    texto, fin = (f"{i:%Y-%m-%dT%H:%M:%SZ}" for i in (inicio, inicio + timedelta(seconds=segundos)))
+    return {"databaseId": hora * 100 + minuto, "status": "completed", "conclusion": "success", "event": "schedule",
+            "headBranch": "main", "createdAt": texto, "startedAt": texto, "updatedAt": fin}
+
+
+VACIAS = [_vacia(9, 13), _vacia(10, 50), _vacia(11, 21), _vacia(11, 56), _vacia(12, 35)]
+DOS_DIC = datetime(2026, 12, 2, 12, 53, tzinfo=timezone.utc)  # 7:53 de Bogotá
+
+
+def test_un_horario_en_verde_que_no_busco_no_deja_el_dia_sin_busqueda():
+    # 2 dic: los cinco horarios llegaron fuera de su ventana y el Reloj dijo «la búsqueda de hoy ya corrió».
+    assert arranque.toca_diaria(None, VACIAS[:3], "main", datetime(2026, 12, 2, 11, 53, tzinfo=timezone.utc))[0] is True
+    assert arranque.toca_diaria(None, VACIAS, "main", DOS_DIC)[0] is True
+    assert arranque.hace_falta_lanzar(None, VACIAS, "main", DOS_DIC)[0] is True  # el vigía de la captura, igual
+    # Una que esperó en la cola detrás de una captura parece larga, pero tampoco buscó: nada quedó registrado.
+    assert arranque.toca_diaria(None, [_vacia(11, 21, 1500)], "main", DOS_DIC)[0] is True
+
+
+@pytest.mark.parametrize("pedida", [
+    {"status": "in_progress", "conclusion": ""}, {"status": "queued", "conclusion": ""},
+    {"conclusion": "success"}, {"conclusion": "failure"}, {"conclusion": "cancelled", "empezo": True}])
+def test_con_horarios_vacios_la_busqueda_se_pide_una_sola_vez(pedida):
+    real = dict(_vacia(11, 54), event="workflow_dispatch", **pedida)
+    assert arranque.toca_diaria(None, [*VACIAS, real], "main", DOS_DIC)[0] is False
+    assert arranque.toca_diaria(HECHA, VACIAS, "main", DOS_DIC)[0] is False  # ya hay una registrada
+
+
+def test_lo_que_se_pide_solo_no_repite_una_busqueda_ya_terminada():
+    # Si el Reloj o el vigía no pudieron leer el registro, piden de más; la Bodega lo relee y no busca otra vez.
+    assert arranque.hace_falta_pasada(HECHA, "", "reintento", DOS_DIC) is False
+    assert arranque.hace_falta_pasada(None, "", "reintento", DOS_DIC) is True
+    flujos = RAIZ / ".github" / "workflows"
+    assert "-f pasada=reintento" in (flujos / "incremental.yml").read_text(encoding="utf-8")
+    assert "pasada=manual" not in (flujos / "reloj.yml").read_text(encoding="utf-8")
+
+
+def test_la_segunda_no_toma_un_horario_vacio_por_la_primera():
+    diez = datetime(2026, 12, 2, 16, 0, tzinfo=timezone.utc)  # 11:00 de Bogotá
+    real = dict(_vacia(14, 0, 5700), event="workflow_dispatch")  # la primera de verdad, pedida a las 9:00
+    assert arranque.toca_segunda(HECHA, [*VACIAS, real], "main", diez)[0] is True
+    segunda = dict(_vacia(15, 40), event="workflow_dispatch")
+    assert arranque.toca_segunda(HECHA, [*VACIAS, real, segunda], "main", diez)[0] is False
+
+
 def test_reanudar_la_cadena_solo_cuando_no_queda_ningun_relevo_vivo():
     assert arranque.hace_falta_revivir([], "main")[0] is True
     assert arranque.hace_falta_revivir([_corrida(90)], "main")[0] is True

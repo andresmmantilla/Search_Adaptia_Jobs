@@ -144,6 +144,27 @@ def test_bodega_que_no_termina_bien_en_30_horas_avisa_aunque_no_haya_rojo(tmp_pa
     assert _codigos(avisos) == [("flujo_parado", True)]
 
 
+def _con_duracion(corrida, minutos):
+    fin = datetime.fromisoformat(corrida["createdAt"].replace("Z", "+00:00")) + timedelta(minutes=minutos)
+    return dict(corrida, startedAt=corrida["createdAt"], updatedAt=fin.strftime("%Y-%m-%dT%H:%M:%SZ"))
+
+
+def test_una_bodega_verde_que_no_busco_no_tapa_un_dia_sin_busqueda(tmp_path):
+    vacias = [_con_duracion(_corrida(h, evento="schedule"), 1) for h in (1, 2, 3)]
+    real = _con_duracion(_corrida(31), 95)
+    assert _codigos(_revisar(tmp_path, corridas={"bodega": [*vacias, real]})) == [("flujo_parado", True)]
+    real = _con_duracion(_corrida(20), 95)
+    assert _revisar(tmp_path / "b", corridas={"bodega": [*vacias, real]}) == []
+    # Los demás flujos son cortos por naturaleza: una verde corta es buena.
+    assert _revisar(tmp_path / "c", corridas={"captura": [_con_duracion(_corrida(1), 1)]}) == []
+
+
+def test_vigia_yml_pide_las_fechas_con_las_que_se_reconoce_una_bodega_vacia():
+    flujo = (Path(__file__).resolve().parent.parent / ".github/workflows/vigia.yml").read_text(encoding="utf-8")
+    campos = next(linea for linea in flujo.splitlines() if linea.strip().startswith("campos="))
+    assert "startedAt" in campos and "updatedAt" in campos
+
+
 def test_captura_solo_avisa_con_dos_rojas_seguidas(tmp_path):
     assert _revisar(tmp_path, corridas={"captura": [_corrida(1, "failure"), _corrida(2)]}) == []
     avisos = _revisar(tmp_path / "b", corridas={"captura": [_corrida(1, "failure"), _corrida(2, "timed_out"), _corrida(3)]})

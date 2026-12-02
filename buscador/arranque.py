@@ -73,7 +73,7 @@ RESPALDO_DESDE = (6, 0)
 # lo pide por su cuenta (25, por si su propio horario se apagó). Muy por debajo de los 60 de GitHub y de los 30 del Vigía.
 DIAS_MARCA = 20
 DIAS_MARCA_RELOJ = 25
-FALLO_CORTO = 15           # minutos: un horario que falla antes no llegó a buscar (p. ej. un tropiezo instalando)
+FALLO_CORTO = 15           # minutos: una corrida más corta no llegó a buscar (falló instalando o no le tocaba)
 
 # P-18.2: la última versión buena es una etiqueta git que mueve bodega.yml («Marcar la última versión buena») tras
 # cada búsqueda completa que termina COMPLETA o CORTA en la rama principal. Una Bodega pedida con `--ref ultima-buena`
@@ -174,7 +174,8 @@ def enfoque_de(horario, pasada="", pedido=""):
 
 def hace_falta_pasada(dia, horario, pasada="", ahora=None, corridas=None, rama="", consulta_por_persona=False):
     """`horario`: el cron que lanzó bodega.yml; `pasada`: el input del mismo nombre si la pidió alguien (el Reloj pide
-    «segunda» o «reintento»). Sin ninguno de los dos = a mano (o por el vigía o la primera del Reloj), que siempre trabaja.
+    «segunda» o «reintento»). Sin ninguno de los dos = a mano, que siempre trabaja.
+    La primera que piden el Reloj y el vigía va con «reintento» (2 dic): no repite una que ya terminó.
     - primera (6:30 y sus respaldos, o «reintento»): solo si hoy no terminó ninguna búsqueda diaria (así una de las 6:30
       que GitHub lanza tarde no repite la que ya hizo un respaldo) y entre las 6:30 y las 7:00 p. m., como el Reloj;
     - segunda (8:30, su respaldo de las 9:30 o pedida): si falta completar, si hoy terminaron menos de dos (nunca una
@@ -282,11 +283,18 @@ def _cancelada_sin_empezar(c):
     return c.get("conclusion") == "cancelled" and c.get("empezo") is not True
 
 
+def _horario_en_verde(c):
+    """Un horario que terminó bien. Si hoy no hay ninguna búsqueda registrada, no buscó: llegó fuera de su ventana, decidió
+    `ejecutar=false` y terminó en verde (2 dic: los cinco de ese día, y el Reloj creyó que la búsqueda ya había corrido)."""
+    return c.get("event") == "schedule" and c.get("conclusion") == "success"
+
+
 def toca_diaria(dia, diarias, rama, ahora=None, desde=DIARIA_DESDE, max_pedidas=MAX_PEDIDAS):
     """¿Se pide ahora la búsqueda diaria? Una sola regla para el Reloj y el vigía. Entre `desde` y `DIARIA_HASTA` (hora
     de Bogotá), si hoy no terminó ninguna y en la rama principal no hay una de hoy en marcha ni que haya corrido (bien,
     mal o cortada a medias: esas se revisan, no se repiten solas). Una que GitHub canceló en la cola antes de empezar
-    no cuenta, pero no se pide más de `max_pedidas` veces al día. Devuelve (lanzar, motivo)."""
+    no cuenta, pero no se pide más de `max_pedidas` veces al día. Tampoco cuenta un horario que terminó en verde sin
+    buscar (`_horario_en_verde`). Devuelve (lanzar, motivo)."""
     ahora = ahora or datetime.now(timezone.utc)
     local = ahora.astimezone(BOGOTA)
     if (local.hour, local.minute) < desde:
@@ -302,7 +310,7 @@ def toca_diaria(dia, diarias, rama, ahora=None, desde=DIARIA_DESDE, max_pedidas=
     de_hoy = [c for c in lista if _fecha_bogota(c.get("createdAt", "")) == hoy]
     if any(_activa(c) for c in de_hoy):
         return False, "La búsqueda diaria de hoy ya está en marcha."
-    if any(not _cancelada_sin_empezar(c) for c in de_hoy):
+    if any(not _cancelada_sin_empezar(c) and not _horario_en_verde(c) for c in de_hoy):
         return False, "La búsqueda diaria de hoy ya corrió; si falló o se cortó, se revisa antes de repetirla."
     if sum(c.get("event") == "workflow_dispatch" for c in de_hoy) >= max_pedidas:
         return False, "Hoy ya se pidió la búsqueda diaria (a mano, por el vigía o por el Reloj): no se insiste."
@@ -314,9 +322,10 @@ def _de_hoy(lista, ahora):
     return [c for c in lista if _fecha_bogota(c.get("createdAt", "")) == hoy]
 
 
-def _fallo_corto(c):
-    """Un horario que terminó mal en menos de `FALLO_CORTO` minutos (de `startedAt` a `updatedAt`) no llegó a buscar:
-    falló al instalar o al decidir. Sin esas fechas se cuenta como intento (lo prudente)."""
+def _corta(c):
+    """Una corrida que terminó en menos de `FALLO_CORTO` minutos (de `startedAt` a `updatedAt`) no llegó a buscar:
+    falló al instalar o al decidir, o decidió que no tocaba. La espera en la cola cuenta
+    como duración: una vacía que esperó mucho parece larga. Sin esas fechas se cuenta como intento (lo prudente)."""
     inicio, fin = _instante(c.get("startedAt", "")), _instante(c.get("updatedAt", ""))
     return bool(inicio and fin) and (fin - inicio).total_seconds() < FALLO_CORTO * 60
 
@@ -328,7 +337,7 @@ def _intento(c):
         return False
     if c.get("event") == "workflow_dispatch":
         return True
-    return c.get("conclusion") != "success" and not _fallo_corto(c)
+    return c.get("conclusion") != "success" and not _corta(c)
 
 
 def toca_segunda(dia, diarias, rama, ahora=None, capturas=()):
@@ -356,7 +365,9 @@ def toca_segunda(dia, diarias, rama, ahora=None, capturas=()):
     de_hoy = sorted((c for c in _de_hoy(lista, ahora) if _instante(c.get("createdAt", ""))),
                     key=lambda c: _instante(c["createdAt"]))
     # La primera de hoy que llegó a empezar es la primera pasada: si fue antes de las 8:30 ya queda fuera por la hora.
-    primera = next((c for c in de_hoy if not _cancelada_sin_empezar(c)), None)
+    # Un horario en verde que no buscó (llegó fuera de su ventana) no es la primera pasada.
+    primera = next((c for c in de_hoy if not _cancelada_sin_empezar(c)
+                    and not (_horario_en_verde(c) and _corta(c))), None)
     candidatas = [c for c in de_hoy if c is not primera and _hora(_instante(c["createdAt"])) >= SEGUNDA_DESDE]
     if any(_intento(c) for c in candidatas):
         return False, "Hoy ya se intentó la segunda pasada; si falló o se cortó, se revisa antes de repetirla."
