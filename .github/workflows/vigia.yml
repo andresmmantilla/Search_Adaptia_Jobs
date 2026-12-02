@@ -56,7 +56,7 @@ jobs:
           mkdir -p "$datos"
           rama=$(pedir gh repo view --json defaultBranchRef -q .defaultBranchRef.name) || rama=main
           echo "$rama" > "$datos/rama.txt"
-          campos=databaseId,status,conclusion,createdAt,event,headBranch
+          campos=databaseId,status,conclusion,createdAt,startedAt,updatedAt,event,headBranch
           for par in bodega:bodega.yml captura:incremental.yml reloj:reloj.yml respaldo:respaldo.yml; do
             destino="$datos/corridas_${par%%:*}.json"
             pedir gh run list --workflow "${par#*:}" --branch "$rama" --limit 40 --json "$campos" > "$destino" || rm -f "$destino"
