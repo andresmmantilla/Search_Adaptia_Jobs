@@ -330,7 +330,7 @@ propio aviso.
   [llama a un desarrollador](#llamar-desarrollador).
 
 <a id="caduca-llave-de-buscar-ahora-github-acciones-token"></a>
-#### «Llave de Buscar ahora (GITHUB_ACCIONES_TOKEN)» caduca el 2027-12-01
+#### «Llave de Buscar ahora (GITHUB_ACCIONES_TOKEN)» caduca el 2027-12-02
 
 - **Qué significa:** es la llave de GitHub que usa el botón **«Buscar ahora»** del panel. Se creó el día de la
   entrega con caducidad de un año. Además, GitHub borra cualquier llave que pasa un año sin usarse

@@ -1,6 +1,6 @@
 # Traspaso paso a paso (día de la entrega)
 
-Lista de comprobación para el **martes 1 de diciembre de 2026, desde las 11:30 (hora de Bogotá), en una sola
+Lista de comprobación para el **miércoles 2 de diciembre de 2026, desde las 16:00 (hora de Bogotá), en una sola
 reunión**. Ese día Oscar entrega el proyecto a Andrés (cuenta de GitHub `andresmmantilla`). Al terminar, **Andrés es el
 dueño y el contacto principal de todo** y Oscar conserva solo accesos limitados (colaborador en GitHub, Developer en
 Supabase y operador del panel), para corregir errores cuando Andrés se lo pida.
@@ -14,7 +14,7 @@ dueño y el panel se crea de nuevo en la cuenta de Render de Andrés. Para este 
 Si un paso sale mal, **para** y mira la sección 9. Los nombres de los menús de Supabase, GitHub y Render pueden cambiar
 un poco con el tiempo.
 
-**Duración total:** unas **3 h 25 min**, todo el martes en la misma videollamada (si Andrés ya tiene creadas sus
+**Duración total:** unas **3 h 25 min**, todo el miércoles en la misma videollamada (de 16:00 a ≈ 19:30) (si Andrés ya tiene creadas sus
 cuentas, unos 30 minutos menos). Mucho es esperar a que algo termine.
 
 **Reglas que valen para todo el traspaso:**
@@ -181,7 +181,7 @@ No se usa **New → Blueprint**, porque `render.yaml` no dice la región y Rende
 - [ ] **Andrés (5 min) — crear la llave de «Buscar ahora»** (`GITHUB_ACCIONES_TOKEN`, sustituye a la de Oscar, que deja
   de servir): GitHub → foto de perfil → **Settings** → **Developer settings** → **Personal access tokens** →
   **Fine-grained tokens** → **Generate new token**.
-  - Nombre: `Adaptia panel`. **Expiration: Custom → 1 de diciembre de 2027** (un año). Es la fecha que vigila el
+  - Nombre: `Adaptia panel`. **Expiration: Custom → 2 de diciembre de 2027** (un año). Es la fecha que vigila el
     Vigía (`datos/caducidades.yaml`): avisa 30 días antes. Si eliges otra, hay que cambiar esa fecha en el archivo.
   - **Repository access → Only select repositories →** `Search_Adaptia_Jobs`.
   - **Permissions → Repository permissions → Actions → Read and write.** Nada más.
@@ -279,7 +279,7 @@ después el uso diario es un clic. La búsqueda y el resto del panel no lo usan.
 - Si un día el panel dice «Claude no pudo revisar» dos veces seguidas, el token venció o se revocó: repetir los dos
   pasos del token. Para dejar de usarlo: borrar el secreto (el botón desaparece tras la siguiente corrida).
 
-**InfoJobs (opcional, no se hace el martes):** hoy no hay secretos de InfoJobs (`INFOJOBS_CLIENT_ID` /
+**InfoJobs (opcional, no se hace en la reunión):** hoy no hay secretos de InfoJobs (`INFOJOBS_CLIENT_ID` /
 `INFOJOBS_CLIENT_SECRET`): InfoJobs tiene cerrado el registro de aplicaciones nuevas (visto el 29 nov 2026). Sin ellos,
 InfoJobs se sigue leyendo por su página, como hasta hoy. Si un día InfoJobs vuelve a abrir el registro, Andrés puede
 seguir [ACTIVAR_INFOJOBS_API.md](ACTIVAR_INFOJOBS_API.md) **con su propia cuenta**. No es una tarea pendiente ni tiene
