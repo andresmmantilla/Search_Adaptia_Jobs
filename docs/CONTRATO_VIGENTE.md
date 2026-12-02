@@ -1121,7 +1121,7 @@ puede comprobar (v50). Presupuestos en `datos/config.yaml`.
   - Caducidades nuevas: la clave antigua `service_role` de Supabase (retiro «a principios de 2027», sin día exacto,
     https://supabase.com/docs/guides/api/api-keys: se toma el 2027-01-01) solo avisa si `SUPABASE_SECRET_KEY` no es
     una `sb_secret_…` (`si: clave_supabase_antigua`; se mira el principio, nunca se imprime), y
-    `GITHUB_ACCIONES_TOKEN` el 2027-12-01 (Andrés la crea el 1 dic 2026 con caducidad de un año; GitHub además revoca
+    `GITHUB_ACCIONES_TOKEN` el 2027-12-02 (Andrés la crea el 2 dic 2026 con caducidad de un año; GitHub además revoca
     un token sin uso en un año). Una línea con un valor que su plantilla no usa sale como la genérica.
   - El egress de Supabase no se mide (haría falta una clave nueva de la cuenta): `docs/SI_ALGO_FALLA.md#egress` dice
     dónde mirarlo (Free 5 GB, Pro 250 GB al mes).

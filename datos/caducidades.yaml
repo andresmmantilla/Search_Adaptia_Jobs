@@ -34,9 +34,9 @@ caducidades:
     fecha: 2027-01-01
     si: clave_supabase_antigua
     paso: Crea una clave sb_secret_ en Supabase → Project Settings → API Keys y pégala en GitHub y en Render a la vez.
-  # P-18.6: la llave de «Buscar ahora» la crea Andrés el 1 dic 2026 con caducidad de un año (TRASPASO_PASO_A_PASO.md,
+  # P-18.6: la llave de «Buscar ahora» la crea Andrés el 2 dic 2026 (entrega movida del 1 al 2 dic) con caducidad de un año (TRASPASO_PASO_A_PASO.md,
   # paso 5); GitHub además revoca un token que pasa 1 año sin usarse. Al renovarla, cambiar esta fecha por la nueva.
   - nombre: Llave de Buscar ahora (GITHUB_ACCIONES_TOKEN)
     tipo: clave
-    fecha: 2027-12-01
+    fecha: 2027-12-02
     paso: Crea una llave nueva de GitHub, pégala en Render → Environment y cambia esta fecha por la de su caducidad.
