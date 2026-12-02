@@ -207,7 +207,7 @@ def de_corridas(clave, corridas, rama, ahora):
     En la Bodega (`tapable`) los horarios de respaldo terminan en verde sin trabajar cuando la de la mañana ya publicó,
     aunque esa haya terminado en rojo: un rojo de las últimas 24 horas solo lo tapa una corrida pedida
     (`workflow_dispatch`: «Buscar ahora» o el Reloj, que siempre trabajan) que terminó bien después.
-    Para «parado» tampoco cuenta una verde de pocos minutos: no buscó (2 dic, un día sin búsqueda y sin aviso)."""
+    Para «parado» tampoco cuenta una verde de pocos minutos: no buscó (2 dic)."""
     f = FLUJOS[clave]
     lista = [c for c in corridas if isinstance(c, dict) and c.get("headBranch") == rama]
     terminadas = sorted((c for c in lista if c.get("status") == "completed"

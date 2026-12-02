@@ -163,7 +163,7 @@ def test_reloj_pide_la_segunda_con_faltantes(tmp_path):
 @pytest.mark.skipif(not BASH, reason="sin bash")
 def test_reloj_primera_y_reintento_quedan_como_estaban(tmp_path):
     _, pedidos, _ = _pedir_diaria(tmp_path)
-    assert pedidos == ["workflow run bodega.yml --ref main -f modo=diario -f prueba=false -f pasada=manual"]
+    assert pedidos == ["workflow run bodega.yml --ref main -f modo=diario -f prueba=false -f pasada=reintento"]
     (tmp_path / "x").mkdir()
     _, pedidos, _ = _pedir_diaria(tmp_path / "x", ANTERIOR="true", REINTENTO="true")
     assert pedidos == ["workflow run bodega.yml --ref ultima-buena -f modo=diario -f prueba=false -f pasada=reintento"]

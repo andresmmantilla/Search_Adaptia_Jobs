@@ -151,6 +151,15 @@ def test_con_horarios_vacios_la_busqueda_se_pide_una_sola_vez(pedida):
     assert arranque.toca_diaria(HECHA, VACIAS, "main", DOS_DIC)[0] is False  # ya hay una registrada
 
 
+def test_lo_que_se_pide_solo_no_repite_una_busqueda_ya_terminada():
+    # Si el Reloj o el vigía no pudieron leer el registro, piden de más; la Bodega lo relee y no busca otra vez.
+    assert arranque.hace_falta_pasada(HECHA, "", "reintento", DOS_DIC) is False
+    assert arranque.hace_falta_pasada(None, "", "reintento", DOS_DIC) is True
+    flujos = RAIZ / ".github" / "workflows"
+    assert "-f pasada=reintento" in (flujos / "incremental.yml").read_text(encoding="utf-8")
+    assert "pasada=manual" not in (flujos / "reloj.yml").read_text(encoding="utf-8")
+
+
 def test_la_segunda_no_toma_un_horario_vacio_por_la_primera():
     diez = datetime(2026, 12, 2, 16, 0, tzinfo=timezone.utc)  # 11:00 de Bogotá
     real = dict(_vacia(14, 0, 5700), event="workflow_dispatch")  # la primera de verdad, pedida a las 9:00

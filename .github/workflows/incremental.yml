@@ -141,4 +141,5 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-        run: gh workflow run bodega.yml --ref "${{ steps.vigia.outputs.rama }}" -f modo=diario -f prueba=false
+        # `pasada=reintento` (la regla de la primera): la Bodega relee el registro y no busca si hoy ya terminó una.
+        run: gh workflow run bodega.yml --ref "${{ steps.vigia.outputs.rama }}" -f modo=diario -f prueba=false -f pasada=reintento

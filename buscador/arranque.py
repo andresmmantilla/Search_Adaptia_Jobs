@@ -73,7 +73,7 @@ RESPALDO_DESDE = (6, 0)
 # lo pide por su cuenta (25, por si su propio horario se apagó). Muy por debajo de los 60 de GitHub y de los 30 del Vigía.
 DIAS_MARCA = 20
 DIAS_MARCA_RELOJ = 25
-FALLO_CORTO = 15           # minutos: un horario que falla antes no llegó a buscar (p. ej. un tropiezo instalando)
+FALLO_CORTO = 15           # minutos: una corrida más corta no llegó a buscar (falló instalando o no le tocaba)
 
 # P-18.2: la última versión buena es una etiqueta git que mueve bodega.yml («Marcar la última versión buena») tras
 # cada búsqueda completa que termina COMPLETA o CORTA en la rama principal. Una Bodega pedida con `--ref ultima-buena`
@@ -174,7 +174,8 @@ def enfoque_de(horario, pasada="", pedido=""):
 
 def hace_falta_pasada(dia, horario, pasada="", ahora=None, corridas=None, rama="", consulta_por_persona=False):
     """`horario`: el cron que lanzó bodega.yml; `pasada`: el input del mismo nombre si la pidió alguien (el Reloj pide
-    «segunda» o «reintento»). Sin ninguno de los dos = a mano (o por el vigía o la primera del Reloj), que siempre trabaja.
+    «segunda» o «reintento»). Sin ninguno de los dos = a mano, que siempre trabaja.
+    La primera que piden el Reloj y el vigía va con «reintento» (2 dic): no repite una que ya terminó.
     - primera (6:30 y sus respaldos, o «reintento»): solo si hoy no terminó ninguna búsqueda diaria (así una de las 6:30
       que GitHub lanza tarde no repite la que ya hizo un respaldo) y entre las 6:30 y las 7:00 p. m., como el Reloj;
     - segunda (8:30, su respaldo de las 9:30 o pedida): si falta completar, si hoy terminaron menos de dos (nunca una
@@ -323,7 +324,8 @@ def _de_hoy(lista, ahora):
 
 def _corta(c):
     """Una corrida que terminó en menos de `FALLO_CORTO` minutos (de `startedAt` a `updatedAt`) no llegó a buscar:
-    falló al instalar o al decidir, o decidió que no tocaba. Sin esas fechas se cuenta como intento (lo prudente)."""
+    falló al instalar o al decidir, o decidió que no tocaba. La espera en la cola cuenta
+    como duración: una vacía que esperó mucho parece larga. Sin esas fechas se cuenta como intento (lo prudente)."""
     inicio, fin = _instante(c.get("startedAt", "")), _instante(c.get("updatedAt", ""))
     return bool(inicio and fin) and (fin - inicio).total_seconds() < FALLO_CORTO * 60
 
