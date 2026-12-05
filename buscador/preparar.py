@@ -81,19 +81,36 @@ def salidas(ejecutar, central, catalogo, copia="", resumen=""):
             with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as f: f.write(resumen + "\n")
 
 
+# P-23.2: la Bodega que el Reloj pide con `--ref ultima-buena` (P-18.2) corre con GITHUB_REF de la etiqueta.
+PRINCIPAL = "refs/heads/main"
+VERSION_ANTERIOR = "refs/tags/ultima-buena"
+
+
+def version_anterior():
+    """¿Corre en Actions con la versión anterior? Entonces solo se comprueban las migraciones (no se aplica ninguna).
+    Desde main, como siempre; desde cualquier otra rama o etiqueta, error. Fuera de Actions, como main."""
+    if os.environ.get("GITHUB_ACTIONS") != "true": return False
+    ref = os.environ.get("GITHUB_REF")
+    if ref == PRINCIPAL: return False
+    if ref == VERSION_ANTERIOR: return True
+    raise RuntimeError("La preparación real solo se ejecuta desde main o con la versión anterior (etiqueta ultima-buena).")
+
+
 def correr(args):
     if args.prueba:
         salidas(True, False, False, resumen="Prueba temporal: sin migraciones, estado central ni Apify pagado.")
         return
     dsn = os.environ.get("SUPABASE_DB_URL", "").strip()
-    if os.environ.get("GITHUB_ACTIONS") == "true" and os.environ.get("GITHUB_REF") != "refs/heads/main":
-        raise RuntimeError("La preparación real solo se ejecuta desde main.")
+    anterior = version_anterior()
+    if anterior and args.modo == "instalar":
+        raise RuntimeError("La versión anterior (etiqueta ultima-buena) no instala: solo la búsqueda diaria puede usarla.")
     if not dsn:
         if args.modo == "instalar":
             raise RuntimeError("Configuración inicial pendiente: guardar SUPABASE_DB_URL y SUPABASE_BACKUP_KEY en Secrets una vez.")
         if trasladada_rest(): raise RuntimeError(TRASLADADA)
         instalada = marca()
         if instalada and instalada != {"migraciones": {m.version: m.digest for m in migraciones.descubrir()}}:
+            if anterior: raise RuntimeError(migraciones.DIFIERE)
             raise RuntimeError("Hay una actualización de base pendiente: configurar SUPABASE_DB_URL para aplicarla automáticamente.")
         central = bool(instalada) or os.environ.get("ESTADO_SUPABASE_ACTIVO", "").lower() == "true"
         captura = os.environ.get("CAPTURA_HORARIA_ACTIVA", "").lower() == "true"
@@ -112,15 +129,17 @@ def correr(args):
         if traspaso.trasladada(conn): raise RuntimeError(TRASLADADA)
         if args.fase == "respaldo":
             copia = privado / "respaldos" / ("corte-" + uuid4().hex + ".enc")
-            plan = migraciones.planificar(conn, Path(args.salida) / "trabajo", copia, llave)
+            plan = migraciones.planificar(conn, Path(args.salida) / "trabajo", copia, llave, solo_comprobar=anterior)
             plan_archivo.write_text(json.dumps(plan), encoding="utf-8")
             salidas(False, False, False, copia=str(copia) if plan["necesaria"] else "",
-                    resumen="Respaldo cifrado preparado; debe subirse antes de aplicar." if plan["necesaria"] else "Esquema automático ya vigente; no requiere otro respaldo de migración.")
+                    resumen="Respaldo cifrado preparado; debe subirse antes de aplicar." if plan["necesaria"]
+                    else "Versión anterior: la base tiene sus mismas migraciones; no se aplica ninguna." if anterior
+                    else "Esquema automático ya vigente; no requiere otro respaldo de migración.")
             return
         if not plan_archivo.exists(): raise RuntimeError("Falta el plan y su respaldo previo; ejecutar primero la fase de respaldo.")
         plan = json.loads(plan_archivo.read_text(encoding="utf-8"))
         resultado = migraciones.preparar(conn, Path(args.salida) / "trabajo", plan,
-                                         instancia_nueva=args.instancia_nueva)
+                                         instancia_nueva=args.instancia_nueva and not anterior, solo_comprobar=anterior)
     comprobar_rest({m.version: m.digest for m in migraciones.descubrir()})
     from buscador.bodega import _guardar_json
     _guardar_json(Path(args.salida) / "trabajo/apify_presupuesto.json", resultado.pop("presupuesto"))
