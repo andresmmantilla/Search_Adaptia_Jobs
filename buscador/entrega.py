@@ -10,7 +10,7 @@ from pathlib import Path
 
 import yaml
 
-from buscador import contrato, familias, normalizar, vacante
+from buscador import contrato, familias, normalizar, registro, vacante
 
 RAIZ = Path(__file__).resolve().parent.parent
 GRADOS = familias.GRADOS            # exacto, similar, cercano
@@ -444,12 +444,19 @@ def elegir(vacantes, entregadas, hoy, cfg=None, iniciales=None, omitir_verificac
         if rol_id not in salida:
             salida[rol_id] = list(lista)
     if panel:
+        # P-23.1: `tomadas` es de toda la selección. Una vacante de un cargo que su cargo no eligió pasa a `libres`;
+        # si `ampliar` la daba a otro cargo, `completar_cupo_por_empresa` (que solo veía lo de su cargo) la volvía a
+        # elegir para el suyo, y el lote con el mismo id en dos cargos no se podía guardar (3 dic).
         tomadas = {v["id"] for lista in salida.values() for v, _ in lista}
         libres += [v for lista in por_rol.values() for v, _ in lista if v["id"] not in tomadas]
         for rol in roles:
             salida[rol["id"]] = ampliar(rol, salida[rol["id"]], libres, meta_de(rol, cfg),
                                         cfg.get("max_por_empresa", 2), hoy)
-            salida[rol["id"]] = completar_cupo_por_empresa(salida[rol["id"]], por_rol[rol["id"]], meta_de(rol, cfg))
+            tomadas |= {v["id"] for v, _ in salida[rol["id"]]}
+            salida[rol["id"]] = completar_cupo_por_empresa(
+                salida[rol["id"]], [x for x in por_rol[rol["id"]] if x[0]["id"] not in tomadas], meta_de(rol, cfg))
+            tomadas |= {v["id"] for v, _ in salida[rol["id"]]}
+            libres = [v for v in libres if v["id"] not in tomadas]
         salida = sobrante_para_comunidad(salida, por_rol, roles, cfg, hoy)
         deficit = deficit_por_perfil(salida, roles, hoy)
     for rol in roles:
@@ -610,6 +617,27 @@ def registrar_medicion(historial, resumen, hoy, *, busqueda_diaria, dias=30):
     return [historial[dia] for dia in sorted(historial) if dia <= hoy][-7:]
 
 
+def sin_repetidas_entre_cargos(elegidas, iniciales=None):
+    """P-23.1 (red de seguridad): la base rechaza el lote entero si un mismo id aparece dos veces («Identidad de
+    selección inválida/repetida»), y eso dejaba sin entrega a todos. Cada id se queda en el primer cargo donde aparece
+    (o en el cargo donde ya se guardó hoy, si viene de `iniciales`: lo guardado no se puede retirar) y se quita de los
+    demás. Devuelve (elegidas, cuántas se quitaron)."""
+    dueno = {}
+    for rol, lista in (iniciales or {}).items():
+        for v, _ in lista:
+            dueno.setdefault(v["id"], rol)
+    vistas, salida, quitadas = set(), {}, 0
+    for rol, lista in elegidas.items():
+        salida[rol] = []
+        for v, g in lista:
+            if v["id"] in vistas or dueno.get(v["id"], rol) != rol:
+                quitadas += 1
+                continue
+            vistas.add(v["id"])
+            salida[rol].append((v, g))
+    return salida, quitadas
+
+
 def correr(vacantes, entregadas, hoy, capturada, carpeta, subir=None, pendientes=None, persistir=None,
            lote=None, persistir_lote=None, registrar_seleccion=None):
     """Elige y sube a Supabase. `carpeta` conserva compatibilidad de llamadas, sin generar archivos.
@@ -620,6 +648,11 @@ def correr(vacantes, entregadas, hoy, capturada, carpeta, subir=None, pendientes
     elegidas, resumen = elegir(vacantes, entregadas, hoy, cfg, iniciales=iniciales)
     elegidas = {rol: [(dict(v, _capturada_entrega=v.get("_capturada_entrega", capturada)), g) for v, g in lista]
                 for rol, lista in elegidas.items()}
+    elegidas, repetidas = sin_repetidas_entre_cargos(elegidas, iniciales)
+    resumen["repetidas_entre_cargos"] = repetidas
+    if repetidas:
+        registro.aviso("entrega.repetidas_entre_cargos",
+                       RuntimeError(f"{repetidas} vacante(s) repetida(s) en el lote del día; queda una sola copia"))
     if persistir_lote:
         persistir_lote({"fecha": hoy, "elegidas": elegidas})  # permite reconstruir cola si se interrumpe el siguiente paso
     filas = filas_de(elegidas, cfg["roles"], hoy, capturada)
@@ -645,7 +678,8 @@ def correr(vacantes, entregadas, hoy, capturada, carpeta, subir=None, pendientes
     resumen["archivos"] = False  # compatibilidad con reportes históricos; Supabase es el destino operativo
     resumen["meta_por_rol"] = cfg["por_rol"] if all(meta_de(r,cfg)==cfg["por_rol"] for r in cfg["roles"]) else None
     resumen["metas_por_rol"] = {r["id"]:meta_de(r,cfg) for r in cfg["roles"]}
-    resumen["meta_cumplida"] = all(r["faltan"] == 0 for r in resumen["roles"].values()) and not resumen["copias_en_lote"]
+    resumen["meta_cumplida"] = (all(r["faltan"] == 0 for r in resumen["roles"].values()) and not resumen["copias_en_lote"]
+                                and not repetidas)  # P-23.1: lo quitado por la red no se cuenta como entregado
     if subir is not None:
         resultado = dict(subir(list(pendientes.values())))
         for external_id in resultado.pop("confirmadas", []):
