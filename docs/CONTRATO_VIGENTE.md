@@ -1060,6 +1060,20 @@ puede comprobar (v50). Presupuestos en `datos/config.yaml`.
   privado), o si no se pudo comparar: un código viejo contra una base nueva puede dañar datos. Entonces el intento va con
   la rama principal, como hasta ahora, y el relevo lo avisa en su registro (`version_para_reintento`). Por eso las
   entradas `modo`, `prueba` y `pasada` de `bodega.yml` y sus opciones no se quitan ni se renombran.
+  **Preparar con la versión anterior** (P-23.2, 3 dic: el reintento del 3 dic falló en 49 s porque `buscador/preparar.py`
+  solo aceptaba `refs/heads/main`). En Actions, «Preparar Supabase» acepta `GITHUB_REF` = `refs/heads/main` (como siempre)
+  o `refs/tags/ultima-buena`; cualquier otra rama o etiqueta sigue rechazada. Con la etiqueta **no aplica migraciones
+  ni crea respaldo**: solo comprueba que las instaladas en la base son exactamente las de esa versión (historial y
+  marca `instalacion_automatica`) y sigue con la validación y la inicialización de siempre; si falta o sobra alguna, se
+  detiene con un error claro y no busca (sin `SUPABASE_DB_URL`, compara la marca por REST). Con la etiqueta tampoco
+  instala (`modo=instalar`). **Solo vale cuando `ultima-buena` apunte a un commit que ya tenga este arreglo**, es decir,
+  desde la próxima búsqueda buena tras fusionarlo: hasta entonces la etiqueta apunta a un código que rechaza el
+  reintento con la versión anterior (lo que pasó el 3 dic). Los demás pasos de `bodega.yml` que miran la rama ya admiten
+  la etiqueta: «Decidir» solo usa la rama con un horario (el reintento llega sin horario), «Decir si corre con la versión
+  anterior» la espera, y «Marcar la última versión buena» no marca fuera de la rama principal (aviso, sin rojo). Si el
+  reintento también falla, el aviso es el de siempre: el Vigía avisa «Bodega nocturna terminó en rojo» porque ninguna
+  Bodega pedida de la rama principal terminó bien después del primer rojo (y el ping `/fail` si hay
+  `AVISO_NOCTURNA_URL`); no hay una plantilla propia para el doble fallo.
   **Registro y aviso:** la corrida con la versión anterior dice en su resumen «Corrió con la versión anterior <commit
   corto>» y la razón (texto fijo). El Vigía de avisos lo dice en su issue con la plantilla `version_anterior`: «La Bodega
   volvió a la versión anterior porque la nueva falló; el cliente sigue recibiendo vacantes. Paso: Hace falta que un

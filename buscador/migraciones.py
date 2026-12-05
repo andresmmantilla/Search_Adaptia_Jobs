@@ -234,10 +234,26 @@ def corte(conn, versiones):
             "necesaria": bool(faltantes or not marca or marca[0].get("migraciones") != huellas)}
 
 
-def planificar(conn, trabajo, copia, llave, versiones=None):
+# P-23.2: la Bodega que el Reloj pide con la versión anterior (`--ref ultima-buena`) nunca migra: solo comprueba que
+# la base tiene exactamente las migraciones de esa versión. Si no, se detiene antes de buscar.
+DIFIERE = ("Versión anterior (etiqueta ultima-buena): las migraciones instaladas en la base no coinciden con las de esa "
+           "versión. No se aplica ninguna y no se busca con ella; hace falta que un desarrollador revise la versión nueva.")
+
+
+def _corte(conn, versiones, solo_comprobar):
+    if not solo_comprobar: return corte(conn, versiones)
+    try:
+        actual = corte(conn, versiones)
+    except RuntimeError:  # historial con migraciones que esta versión no conoce, o SQL cambiado
+        raise RuntimeError(DIFIERE) from None
+    if actual["necesaria"]: raise RuntimeError(DIFIERE)
+    return actual
+
+
+def planificar(conn, trabajo, copia, llave, versiones=None, solo_comprobar=False):
     versiones = versiones or descubrir()
     with bloqueo(conn):
-        plan = corte(conn, versiones)
+        plan = _corte(conn, versiones, solo_comprobar)
         if plan["necesaria"]:
             respaldo.crear(conn, trabajo, copia, llave)
             with Path(copia).open("rb") as f:
@@ -245,13 +261,15 @@ def planificar(conn, trabajo, copia, llave, versiones=None):
         return plan
 
 
-def preparar(conn, trabajo, plan, versiones=None, instancia_nueva=False):
-    """El workflow solo llama tras subir el respaldo del plan. Mismos escritores excluidos entre fases."""
+def preparar(conn, trabajo, plan, versiones=None, instancia_nueva=False, solo_comprobar=False):
+    """El workflow solo llama tras subir el respaldo del plan. Mismos escritores excluidos entre fases.
+    `solo_comprobar` (P-23.2, versión anterior): error `DIFIERE` si falta o sobra alguna migración; así no hay
+    ninguna que aplicar y solo se valida y se inicializa el estado operativo, como cada día en main."""
     plan = json.loads(json.dumps(plan))
     versiones = versiones or descubrir()
     huellas = {m.version: m.digest for m in versiones}
     with bloqueo(conn):
-        actual = corte(conn, versiones)
+        actual = _corte(conn, versiones, solo_comprobar)
         # Tuplas del controlador pasan a listas al guardar el plan; comparar la forma JSON.
         if json.loads(json.dumps(actual)) != {k: plan[k] for k in actual}:
             raise RuntimeError("Cambió el esquema entre respaldo y aplicación; crear un corte nuevo.")
