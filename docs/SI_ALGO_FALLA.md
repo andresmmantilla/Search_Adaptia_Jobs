@@ -638,6 +638,12 @@ una prueba **con vuelta atrás**: si LinkedIn bloquea más, se devuelve.
 - **El paso:** [llama a un desarrollador](#llamar-desarrollador) esta semana para que revise el último cambio. Mientras
   no se arregle, cada mañana la búsqueda falla primero y se repite después con la versión anterior (las vacantes
   llegan más tarde), y las mejoras nuevas no se usan.
+- **Para el desarrollador** (P-23.2): con la versión anterior, «Preparar base y estado automáticamente» no aplica
+  migraciones: solo comprueba que la base tiene las mismas que esa versión; si no, la corrida para con «Versión
+  anterior (etiqueta ultima-buena): las migraciones instaladas en la base no coinciden…» y no busca. Este arreglo solo
+  funciona cuando `ultima-buena` apunta a un commit que ya lo tiene (desde la primera búsqueda buena tras fusionar
+  la P-23.2); antes, el reintento con la versión anterior falla en ese paso con «La preparación real solo se ejecuta
+  desde main» (3 dic).
 
 <a id="version-buena-sin-marca"></a>
 ### La Bodega no está guardando su última versión buena

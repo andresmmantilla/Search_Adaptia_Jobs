@@ -1,6 +1,7 @@
 """Límites del instalador; las transacciones se comprueban además en PostgreSQL real aislado."""
 from argparse import Namespace
 import json
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -264,3 +265,134 @@ def test_ciclos_solo_aliases_y_no_referencias_explicitas():
     assert not migraciones.ciclos_aliases([('a','b',['a','b']),('b','a',['a','b'])])
     assert not migraciones.ciclos_aliases([('a',None,['a','b']),('b',None,['b'])])
     assert not migraciones.ciclos_aliases([('a',None,['a','c']),('b',None,['b','c']),('c',None,['c'])])
+
+
+# ---------------------------------------------------------------- P-23.2: preparar con la versión anterior
+def _args(modo):
+    a = args()
+    a.modo = modo
+    return a
+
+
+def _en_actions(monkeypatch, ref):
+    monkeypatch.setenv("GITHUB_ACTIONS", "true")
+    monkeypatch.setenv("GITHUB_REF", ref)
+
+
+@pytest.mark.parametrize("ref, anterior", [("refs/heads/main", False), ("refs/tags/ultima-buena", True)])
+def test_version_anterior_por_ref(monkeypatch, ref, anterior):
+    _en_actions(monkeypatch, ref)
+    assert preparar.version_anterior() is anterior
+
+
+@pytest.mark.parametrize("ref", ["refs/heads/fix/otra", "refs/tags/otra", "refs/heads/ultima-buena", "", None])
+def test_otra_rama_o_etiqueta_sigue_rechazada(monkeypatch, ref):
+    monkeypatch.setenv("GITHUB_ACTIONS", "true")
+    if ref is not None: monkeypatch.setenv("GITHUB_REF", ref)
+    monkeypatch.setenv("SUPABASE_DB_URL", "conexión de ensayo")
+    monkeypatch.setattr(migraciones, "conexion", lambda *a: pytest.fail("No contactar desde otra rama"))
+    with pytest.raises(RuntimeError, match="solo se ejecuta desde main"): preparar.correr(_args("diario"))
+
+
+def test_fuera_de_actions_es_como_main(monkeypatch):
+    monkeypatch.setenv("GITHUB_REF", "refs/tags/ultima-buena")  # sin GITHUB_ACTIONS no cuenta
+    assert preparar.version_anterior() is False
+
+
+def _correr_con_base(monkeypatch, tmp_path, ref, fase="respaldo", modo="diario"):
+    import secrets
+    from contextlib import nullcontext
+    _en_actions(monkeypatch, ref)
+    monkeypatch.setenv("SUPABASE_DB_URL", "conexión de ensayo")
+    monkeypatch.setenv("SUPABASE_BACKUP_KEY", secrets.token_urlsafe(32))
+    monkeypatch.setattr(supabase, "credenciales", lambda: ("https://proyecto.supabase.co", "prueba"))
+    monkeypatch.setattr(migraciones, "conexion", lambda *a: nullcontext(None))
+    monkeypatch.setattr(preparar.traspaso, "trasladada", lambda conn: None)
+    llamadas = {}
+    def planificar(conn, trabajo, copia, llave, **k):
+        llamadas["planificar"] = k
+        return {"necesaria": False}
+    def preparar_base(conn, trabajo, plan, **k):
+        llamadas["preparar"] = k
+        return {"aplicadas": [], "vigentes": 3, "presupuesto": {"mes": "2026-12", "reservas": {}}}
+    monkeypatch.setattr(migraciones, "planificar", planificar)
+    monkeypatch.setattr(migraciones, "preparar", preparar_base)
+    monkeypatch.setattr(preparar, "comprobar_rest", lambda huellas: None)
+    privado = tmp_path / "privado"
+    privado.mkdir(exist_ok=True)
+    (privado / "plan.json").write_text(json.dumps({"necesaria": False}), encoding="utf-8")
+    salida = tmp_path / "outputs"
+    monkeypatch.setenv("GITHUB_OUTPUT", str(salida))
+    a = _args(modo)
+    a.fase, a.privado, a.salida, a.instancia_nueva = fase, str(privado), str(tmp_path / "salida"), True
+    preparar.correr(a)
+    return llamadas, salida.read_text(encoding="utf-8")
+
+
+def test_etiqueta_solo_comprueba_y_no_prepara_respaldo(monkeypatch, tmp_path):
+    llamadas, salida = _correr_con_base(monkeypatch, tmp_path, "refs/tags/ultima-buena")
+    assert llamadas["planificar"] == {"solo_comprobar": True}
+    assert "respaldo=\n" in salida  # sin copia: el paso de Storage ni corre
+
+
+def test_etiqueta_aplica_sin_migrar_ni_instancia_nueva(monkeypatch, tmp_path):
+    llamadas, salida = _correr_con_base(monkeypatch, tmp_path, "refs/tags/ultima-buena", fase="aplicar")
+    assert llamadas["preparar"] == {"instancia_nueva": False, "solo_comprobar": True}
+    assert "ejecutar=true" in salida
+
+
+def test_main_igual_que_hoy(monkeypatch, tmp_path):
+    llamadas, _ = _correr_con_base(monkeypatch, tmp_path, "refs/heads/main")
+    assert llamadas["planificar"] == {"solo_comprobar": False}
+    llamadas, _ = _correr_con_base(monkeypatch, tmp_path, "refs/heads/main", fase="aplicar")
+    assert llamadas["preparar"] == {"instancia_nueva": True, "solo_comprobar": False}
+
+
+def test_etiqueta_no_instala(monkeypatch, tmp_path):
+    with pytest.raises(RuntimeError, match="no instala"):
+        _correr_con_base(monkeypatch, tmp_path, "refs/tags/ultima-buena", modo="instalar")
+
+
+def test_etiqueta_sin_acceso_directo_compara_la_marca(monkeypatch):
+    _en_actions(monkeypatch, "refs/tags/ultima-buena")
+    monkeypatch.delenv("SUPABASE_DB_URL", raising=False)
+    monkeypatch.setattr(preparar, "trasladada_rest", lambda: False)
+    monkeypatch.setattr(preparar, "marca", lambda: {"migraciones": {"001": "hash de otra versión"}})
+    with pytest.raises(RuntimeError, match="no coinciden"): preparar.correr(_args("diario"))
+
+
+def _base_falsa(monkeypatch, corte):
+    from contextlib import nullcontext
+    monkeypatch.setattr(migraciones, "bloqueo", lambda conn: nullcontext())
+    monkeypatch.setattr(migraciones, "corte", corte)
+    monkeypatch.setattr(migraciones, "aplicar", lambda *a: pytest.fail("Con la versión anterior no se migra"))
+    monkeypatch.setattr(respaldo, "crear", lambda *a: pytest.fail("Con la versión anterior no se crea respaldo"))
+
+
+def _faltan(conn, versiones):
+    return {"historial": {}, "marca": None, "versiones": {}, "necesaria": True}
+
+
+def _codigo_anterior(conn, versiones):
+    raise RuntimeError("Una migración aplicada cambió o el código es anterior al esquema.")
+
+
+@pytest.mark.parametrize("corte", [_faltan, _codigo_anterior])
+def test_solo_comprobar_detiene_si_las_migraciones_difieren(monkeypatch, tmp_path, corte):
+    _base_falsa(monkeypatch, corte)
+    with pytest.raises(RuntimeError, match="no coinciden") as error:
+        migraciones.planificar(None, tmp_path, tmp_path / "copia.enc", "llave", solo_comprobar=True)
+    assert str(error.value) == migraciones.DIFIERE
+    with pytest.raises(RuntimeError, match="no coinciden"):
+        migraciones.preparar(None, tmp_path, {}, solo_comprobar=True)
+
+
+def test_sin_solo_comprobar_la_falta_sigue_pidiendo_respaldo(monkeypatch, tmp_path):
+    _base_falsa(monkeypatch, _faltan)
+    creados = []
+    def crear(conn, trabajo, copia, llave):
+        creados.append(copia)
+        Path(copia).write_bytes(b"copia cifrada de ensayo")
+    monkeypatch.setattr(respaldo, "crear", crear)
+    plan = migraciones.planificar(None, tmp_path, tmp_path / "copia.enc", "llave")  # main, como siempre
+    assert plan["necesaria"] and creados == [tmp_path / "copia.enc"]
