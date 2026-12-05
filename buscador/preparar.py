@@ -11,6 +11,7 @@ import requests
 import psycopg
 
 from buscador import migraciones, respaldo, supabase, traspaso
+from buscador.arranque import MARCA_BUENA
 
 
 def marca(sesion=None):
@@ -83,7 +84,7 @@ def salidas(ejecutar, central, catalogo, copia="", resumen=""):
 
 # P-23.2: la Bodega que el Reloj pide con `--ref ultima-buena` (P-18.2) corre con GITHUB_REF de la etiqueta.
 PRINCIPAL = "refs/heads/main"
-VERSION_ANTERIOR = "refs/tags/ultima-buena"
+VERSION_ANTERIOR = "refs/tags/" + MARCA_BUENA
 
 
 def version_anterior():
@@ -131,10 +132,10 @@ def correr(args):
             copia = privado / "respaldos" / ("corte-" + uuid4().hex + ".enc")
             plan = migraciones.planificar(conn, Path(args.salida) / "trabajo", copia, llave, solo_comprobar=anterior)
             plan_archivo.write_text(json.dumps(plan), encoding="utf-8")
-            salidas(False, False, False, copia=str(copia) if plan["necesaria"] else "",
-                    resumen="Respaldo cifrado preparado; debe subirse antes de aplicar." if plan["necesaria"]
-                    else "Versión anterior: la base tiene sus mismas migraciones; no se aplica ninguna." if anterior
-                    else "Esquema automático ya vigente; no requiere otro respaldo de migración.")
+            if plan["necesaria"]: resumen = "Respaldo cifrado preparado; debe subirse antes de aplicar."
+            elif anterior: resumen = "Versión anterior: la base tiene sus mismas migraciones; no se aplica ninguna."
+            else: resumen = "Esquema automático ya vigente; no requiere otro respaldo de migración."
+            salidas(False, False, False, copia=str(copia) if plan["necesaria"] else "", resumen=resumen)
             return
         if not plan_archivo.exists(): raise RuntimeError("Falta el plan y su respaldo previo; ejecutar primero la fase de respaldo.")
         plan = json.loads(plan_archivo.read_text(encoding="utf-8"))
