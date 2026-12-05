@@ -310,7 +310,7 @@ def _dos_cargos(monkeypatch):
     from panel import afinidad
 
     def evaluar(v, p, hoy=None):
-        ok = (p["id"] if isinstance(p, dict) else p.id) in v.get("_para", ())
+        ok = p["id"] in v.get("_para", ())
         return {"compatible": ok, "motivos": [] if ok else ["no"], "incumple": [], "avisos": [], "pruebas": []}
 
     def evaluar_ampliada(v, p, hoy, nivel):
@@ -344,18 +344,24 @@ def test_una_vacante_no_se_elige_para_dos_cargos(monkeypatch, orden):
 
 def test_un_id_repetido_entre_cargos_no_tumba_la_entrega(monkeypatch, capsys):
     cfg, ofertas = _dos_cargos(monkeypatch)
-    x, y = ofertas[0], ofertas[1]
     monkeypatch.setattr(entrega, "config", lambda: cfg)
-    monkeypatch.setattr(entrega, "elegir", lambda *a, **k: ({"A": [(x, "cercano")], "B": [(y, "exacto"), (x, "exacto")]},
-                                                            {"roles": {}, "descartadas": {}}))
+    real = entrega.sobrante_para_comunidad
+
+    def con_repetida(salida, *a):  # un paso cualquiera mete en B una vacante ya elegida para A
+        salida = real(salida, *a)
+        return dict(salida, B=list(salida["B"]) + salida["A"][:1])
+    monkeypatch.setattr(entrega, "sobrante_para_comunidad", con_repetida)
     guardados = []
-    resumen = entrega.correr([], {}, HOY, "2026-11-05T07:00:00Z", None, persistir_lote=guardados.append)
-    lote = guardados[0]["elegidas"]
-    assert [v["id"] for v, _ in lote["A"]] == [x["id"]] and [v["id"] for v, _ in lote["B"]] == [y["id"]]
-    assert resumen["repetidas_entre_cargos"] == 1 and resumen["meta_cumplida"] is False
+    resumen = entrega.correr(ofertas, {}, HOY, "2026-11-05T07:00:00Z", None, persistir_lote=guardados.append)
+    ids = [v["id"] for lista in guardados[0]["elegidas"].values() for v, _ in lista]
+    assert len(ids) == len(set(ids)) == 3 and len(guardados[0]["elegidas"]["A"]) == 1
+    assert resumen["repetidas_entre_cargos"] == 1 and resumen["vacantes"] == 3
     assert "repetidas_entre_cargos" in capsys.readouterr().err
+
+
+def test_la_red_respeta_lo_guardado_hoy():
+    x, y = ({"id": "a" * 16}, "exacto"), ({"id": "b" * 16}, "exacto")
     # Lo ya guardado hoy en un cargo no se retira: la copia que sobra sale del otro, aunque vaya primero.
-    salida, quitadas = entrega.sin_repetidas_entre_cargos({"A": [(x, "cercano")], "B": [(x, "exacto")]},
-                                                          {"B": [(x, "exacto")]})
-    assert (salida, quitadas) == ({"A": [], "B": [(x, "exacto")]}, 1)
-    assert entrega.sin_repetidas_entre_cargos({"A": [(x, "exacto"), (x, "exacto")]}) == ({"A": [(x, "exacto")]}, 1)
+    assert entrega.sin_repetidas_entre_cargos({"A": [x], "B": [x, y]}, {"B": [x]}) == ({"A": [], "B": [x, y]}, 1)
+    assert entrega.sin_repetidas_entre_cargos({"A": [x, x], "B": [y]}) == ({"A": [x], "B": [y]}, 1)
+    assert entrega.sin_repetidas_entre_cargos({"A": [x], "B": [y]}) == ({"A": [x], "B": [y]}, 0)

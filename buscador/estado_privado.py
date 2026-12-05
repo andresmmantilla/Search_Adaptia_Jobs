@@ -59,7 +59,8 @@ COPIA = "privado/estado_trabajo"               # copia completa local, fuera de 
 # Identificador de cargo del panel: «cargo:…» o un UUID al inicio de la clave (también «<UUID>@país»).
 _ID_CARGO = re.compile(r"^(cargo:|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})", re.I)
 CAMPOS_ENTREGA = ("fecha", "vacantes", "vacantes_unicas", "copias_en_lote", "enlaces_comprobados", "filas",
-                  "archivos", "meta_cumplida", "supabase", "registro_seleccion", "descartadas")
+                  "archivos", "meta_cumplida", "supabase", "registro_seleccion", "descartadas",
+                  "repetidas_entre_cargos")  # P-23.1: solo la cifra
 # P-11.3b: `perfiles_bajo_rescate` (bajo el umbral del rescate: min(meta, 10), la Comunidad 5; P-20.5) se llamaba `perfiles_bajo_minimo` en el reporte de la Bodega.
 SUMABLES = ("candidatas", "entregadas", "unicas", "duplicadas", "faltan", "faltan_para_minimo", "remotas",
             "remotas_amplias", "perfiles_bajo_rescate", "reserva_sin_entregar")

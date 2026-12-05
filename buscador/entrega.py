@@ -452,12 +452,16 @@ def elegir(vacantes, entregadas, hoy, cfg=None, iniciales=None, omitir_verificac
         for rol in roles:
             salida[rol["id"]] = ampliar(rol, salida[rol["id"]], libres, meta_de(rol, cfg),
                                         cfg.get("max_por_empresa", 2), hoy)
-            tomadas |= {v["id"] for v, _ in salida[rol["id"]]}
             salida[rol["id"]] = completar_cupo_por_empresa(
                 salida[rol["id"]], [x for x in por_rol[rol["id"]] if x[0]["id"] not in tomadas], meta_de(rol, cfg))
             tomadas |= {v["id"] for v, _ in salida[rol["id"]]}
             libres = [v for v in libres if v["id"] not in tomadas]
         salida = sobrante_para_comunidad(salida, por_rol, roles, cfg, hoy)
+    salida, repetidas = sin_repetidas_entre_cargos(salida, iniciales)
+    if repetidas:
+        registro.aviso("entrega.repetidas_entre_cargos",
+                       RuntimeError(f"{repetidas} vacante(s) repetida(s) en el lote del día; queda una sola copia"))
+    if panel:
         deficit = deficit_por_perfil(salida, roles, hoy)
     for rol in roles:
         candidatas = por_rol[rol["id"]]
@@ -490,7 +494,7 @@ def elegir(vacantes, entregadas, hoy, cfg=None, iniciales=None, omitir_verificac
             # Antes se llamaba `perfiles_bajo_minimo`: quien lee reportes guardados acepta los dos (`bajo_rescate`).
             resumen[rol["id"]]["perfiles_bajo_rescate"] = sum(1 for pid in perfiles_rol if pid in deficit)
             resumen[rol["id"]]["faltan_para_minimo"] = sum(deficit.get(pid, 0) for pid in perfiles_rol)
-    return salida, {"roles": resumen, "descartadas": dict(motivos)}
+    return salida, {"roles": resumen, "descartadas": dict(motivos), "repetidas_entre_cargos": repetidas}
 
 
 # Los filtros van antes que el enlace: la comprobación de enlaces ya prioriza lo que la selección elegiría, así que
@@ -648,11 +652,6 @@ def correr(vacantes, entregadas, hoy, capturada, carpeta, subir=None, pendientes
     elegidas, resumen = elegir(vacantes, entregadas, hoy, cfg, iniciales=iniciales)
     elegidas = {rol: [(dict(v, _capturada_entrega=v.get("_capturada_entrega", capturada)), g) for v, g in lista]
                 for rol, lista in elegidas.items()}
-    elegidas, repetidas = sin_repetidas_entre_cargos(elegidas, iniciales)
-    resumen["repetidas_entre_cargos"] = repetidas
-    if repetidas:
-        registro.aviso("entrega.repetidas_entre_cargos",
-                       RuntimeError(f"{repetidas} vacante(s) repetida(s) en el lote del día; queda una sola copia"))
     if persistir_lote:
         persistir_lote({"fecha": hoy, "elegidas": elegidas})  # permite reconstruir cola si se interrumpe el siguiente paso
     filas = filas_de(elegidas, cfg["roles"], hoy, capturada)
@@ -678,8 +677,7 @@ def correr(vacantes, entregadas, hoy, capturada, carpeta, subir=None, pendientes
     resumen["archivos"] = False  # compatibilidad con reportes históricos; Supabase es el destino operativo
     resumen["meta_por_rol"] = cfg["por_rol"] if all(meta_de(r,cfg)==cfg["por_rol"] for r in cfg["roles"]) else None
     resumen["metas_por_rol"] = {r["id"]:meta_de(r,cfg) for r in cfg["roles"]}
-    resumen["meta_cumplida"] = (all(r["faltan"] == 0 for r in resumen["roles"].values()) and not resumen["copias_en_lote"]
-                                and not repetidas)  # P-23.1: lo quitado por la red no se cuenta como entregado
+    resumen["meta_cumplida"] = all(r["faltan"] == 0 for r in resumen["roles"].values()) and not resumen["copias_en_lote"]
     if subir is not None:
         resultado = dict(subir(list(pendientes.values())))
         for external_id in resultado.pop("confirmadas", []):
