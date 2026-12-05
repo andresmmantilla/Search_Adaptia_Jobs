@@ -1,0 +1,20 @@
+{
+ "formato": 1,
+ "ejecucion": "47515149390",
+ "archivos": [
+  "datos/salud.json",
+  "datos/salud_bodega.json",
+  "datos/salud_bodega_completa.json",
+  "trabajo/cargos_bodega.json",
+  "trabajo/entregadas.json",
+  "trabajo/estado.json",
+  "trabajo/lote_entrega.json",
+  "trabajo/metricas_entrega.json",
+  "trabajo/pendientes_catalogo.json",
+  "trabajo/pendientes_registro.json",
+  "trabajo/pendientes_supabase.json",
+  "trabajo/posts_empresas.json",
+  "trabajo/salud_bodegas.json"
+ ],
+ "donde": "Supabase, tabla estado_trabajo (privada)"
+}
