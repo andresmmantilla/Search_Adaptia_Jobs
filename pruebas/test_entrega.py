@@ -1,6 +1,8 @@
 """Entrega diaria en el formato del contrato de datos v1: filas, roles, variedad, nunca repetidas, Supabase y
 publicaciones de Apify."""
 
+import pytest
+
 from buscador import contrato, entrega, familias, supabase, vacante
 from buscador.fuentes import publicaciones_apify
 
@@ -299,3 +301,67 @@ def test_region_dudosa_no_completa_meta_pero_mundial_si():
         assert not any(elegidas.values())
     mundial = _v("Product Designer", "Empresa", "Remote Worldwide", texto, "https://jobs.lever.co/a/mundial")
     assert not contrato.entregable(mundial)
+
+
+# P-23.1 (3 dic, corrida 47100001308): «Identidad de selección inválida/repetida» al guardar el lote. Una vacante
+# del cargo B que B no eligió pasaba a `libres`; `ampliar` la daba al cargo A y después `completar_cupo_por_empresa`
+# (que solo miraba lo tomado por B) la volvía a elegir para B. El mismo id en dos cargos tumbaba la entrega de todos.
+def _dos_cargos(monkeypatch):
+    from panel import afinidad
+
+    def evaluar(v, p, hoy=None):
+        ok = p["id"] in v.get("_para", ())
+        return {"compatible": ok, "motivos": [] if ok else ["no"], "incumple": [], "avisos": [], "pruebas": []}
+
+    def evaluar_ampliada(v, p, hoy, nivel):
+        ok = nivel == "remota_cercana" and p["id"] in v.get("_amplia", ())
+        return {"compatible": ok, "motivos": [], "incumple": [], "avisos": [], "pruebas": []}
+    monkeypatch.setattr(afinidad, "evaluar", evaluar)
+    monkeypatch.setattr(afinidad, "evaluar_ampliada", evaluar_ampliada)
+    roles = [{"id": rid, "nombre": rid, "familias": [fam], "cupo": 3, "_hoy": HOY, "_perfiles": [{"id": pid}]}
+             for rid, fam, pid in (("A", "fa", "pa"), ("B", "fb", "pb"))]
+    cfg = {"por_rol": 3, "max_por_empresa": 2, "idiomas": ["es", "en"], "roles": roles}
+    ofertas = []
+    for n in range(3):  # tres de la misma empresa para B: con el tope de 2, una queda libre
+        v = _v(("Senior QA Engineer", "QA Automation Lead", "Test Engineer")[n], "Globant", "Latin America (Remote)",
+               TEXTO_EN + f" Team {n}.", f"https://jobs.lever.co/globant/qa-{n}")
+        v.update(familias=[{"familia": "fb", "coincidencia": "exacto"}, {"familia": "fa", "coincidencia": "cercano"}],
+                 _para=["pb"], _amplia=["pa"], verificacion={"estado": "verificada"})
+        ofertas.append(v)
+    return cfg, ofertas
+
+
+@pytest.mark.parametrize("orden", ["AB", "BA"])
+def test_una_vacante_no_se_elige_para_dos_cargos(monkeypatch, orden):
+    cfg, ofertas = _dos_cargos(monkeypatch)
+    cfg["roles"].sort(key=lambda r: orden.index(r["id"]))
+    elegidas, _ = entrega.elegir(ofertas, {}, HOY, cfg)
+    ids = [v["id"] for lista in elegidas.values() for v, _ in lista]
+    assert len(ids) == len(set(ids)) == 3
+    # Sin choque, cada paso hace lo de antes: A primero se amplía con la que B no eligió; B primero la completa él.
+    assert (len(elegidas["A"]), len(elegidas["B"])) == ((1, 2) if orden == "AB" else (0, 3))
+
+
+def test_un_id_repetido_entre_cargos_no_tumba_la_entrega(monkeypatch, capsys):
+    cfg, ofertas = _dos_cargos(monkeypatch)
+    monkeypatch.setattr(entrega, "config", lambda: cfg)
+    real = entrega.sobrante_para_comunidad
+
+    def con_repetida(salida, *a):  # un paso cualquiera mete en B una vacante ya elegida para A
+        salida = real(salida, *a)
+        return dict(salida, B=list(salida["B"]) + salida["A"][:1])
+    monkeypatch.setattr(entrega, "sobrante_para_comunidad", con_repetida)
+    guardados = []
+    resumen = entrega.correr(ofertas, {}, HOY, "2026-11-05T07:00:00Z", None, persistir_lote=guardados.append)
+    ids = [v["id"] for lista in guardados[0]["elegidas"].values() for v, _ in lista]
+    assert len(ids) == len(set(ids)) == 3 and len(guardados[0]["elegidas"]["A"]) == 1
+    assert resumen["repetidas_entre_cargos"] == 1 and resumen["vacantes"] == 3
+    assert "repetidas_entre_cargos" in capsys.readouterr().err
+
+
+def test_la_red_respeta_lo_guardado_hoy():
+    x, y = ({"id": "a" * 16}, "exacto"), ({"id": "b" * 16}, "exacto")
+    # Lo ya guardado hoy en un cargo no se retira: la copia que sobra sale del otro, aunque vaya primero.
+    assert entrega.sin_repetidas_entre_cargos({"A": [x], "B": [x, y]}, {"B": [x]}) == ({"A": [], "B": [x, y]}, 1)
+    assert entrega.sin_repetidas_entre_cargos({"A": [x, x], "B": [y]}) == ({"A": [x], "B": [y]}, 1)
+    assert entrega.sin_repetidas_entre_cargos({"A": [x], "B": [y]}) == ({"A": [x], "B": [y]}, 0)

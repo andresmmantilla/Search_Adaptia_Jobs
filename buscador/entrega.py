@@ -10,7 +10,7 @@ from pathlib import Path
 
 import yaml
 
-from buscador import contrato, familias, normalizar, vacante
+from buscador import contrato, familias, normalizar, registro, vacante
 
 RAIZ = Path(__file__).resolve().parent.parent
 GRADOS = familias.GRADOS            # exacto, similar, cercano
@@ -444,13 +444,24 @@ def elegir(vacantes, entregadas, hoy, cfg=None, iniciales=None, omitir_verificac
         if rol_id not in salida:
             salida[rol_id] = list(lista)
     if panel:
+        # P-23.1: `tomadas` es de toda la selección. Una vacante de un cargo que su cargo no eligió pasa a `libres`;
+        # si `ampliar` la daba a otro cargo, `completar_cupo_por_empresa` (que solo veía lo de su cargo) la volvía a
+        # elegir para el suyo, y el lote con el mismo id en dos cargos no se podía guardar (3 dic).
         tomadas = {v["id"] for lista in salida.values() for v, _ in lista}
         libres += [v for lista in por_rol.values() for v, _ in lista if v["id"] not in tomadas]
         for rol in roles:
             salida[rol["id"]] = ampliar(rol, salida[rol["id"]], libres, meta_de(rol, cfg),
                                         cfg.get("max_por_empresa", 2), hoy)
-            salida[rol["id"]] = completar_cupo_por_empresa(salida[rol["id"]], por_rol[rol["id"]], meta_de(rol, cfg))
+            salida[rol["id"]] = completar_cupo_por_empresa(
+                salida[rol["id"]], [x for x in por_rol[rol["id"]] if x[0]["id"] not in tomadas], meta_de(rol, cfg))
+            tomadas |= {v["id"] for v, _ in salida[rol["id"]]}
+            libres = [v for v in libres if v["id"] not in tomadas]
         salida = sobrante_para_comunidad(salida, por_rol, roles, cfg, hoy)
+    salida, repetidas = sin_repetidas_entre_cargos(salida, iniciales)
+    if repetidas:
+        registro.aviso("entrega.repetidas_entre_cargos",
+                       RuntimeError(f"{repetidas} vacante(s) repetida(s) en el lote del día; queda una sola copia"))
+    if panel:
         deficit = deficit_por_perfil(salida, roles, hoy)
     for rol in roles:
         candidatas = por_rol[rol["id"]]
@@ -483,7 +494,7 @@ def elegir(vacantes, entregadas, hoy, cfg=None, iniciales=None, omitir_verificac
             # Antes se llamaba `perfiles_bajo_minimo`: quien lee reportes guardados acepta los dos (`bajo_rescate`).
             resumen[rol["id"]]["perfiles_bajo_rescate"] = sum(1 for pid in perfiles_rol if pid in deficit)
             resumen[rol["id"]]["faltan_para_minimo"] = sum(deficit.get(pid, 0) for pid in perfiles_rol)
-    return salida, {"roles": resumen, "descartadas": dict(motivos)}
+    return salida, {"roles": resumen, "descartadas": dict(motivos), "repetidas_entre_cargos": repetidas}
 
 
 # Los filtros van antes que el enlace: la comprobación de enlaces ya prioriza lo que la selección elegiría, así que
@@ -608,6 +619,27 @@ def registrar_medicion(historial, resumen, hoy, *, busqueda_diaria, dias=30):
     for dia in [dia for dia in historial if dia < desde]:
         del historial[dia]
     return [historial[dia] for dia in sorted(historial) if dia <= hoy][-7:]
+
+
+def sin_repetidas_entre_cargos(elegidas, iniciales=None):
+    """P-23.1 (red de seguridad): la base rechaza el lote entero si un mismo id aparece dos veces («Identidad de
+    selección inválida/repetida»), y eso dejaba sin entrega a todos. Cada id se queda en el primer cargo donde aparece
+    (o en el cargo donde ya se guardó hoy, si viene de `iniciales`: lo guardado no se puede retirar) y se quita de los
+    demás. Devuelve (elegidas, cuántas se quitaron)."""
+    dueno = {}
+    for rol, lista in (iniciales or {}).items():
+        for v, _ in lista:
+            dueno.setdefault(v["id"], rol)
+    vistas, salida, quitadas = set(), {}, 0
+    for rol, lista in elegidas.items():
+        salida[rol] = []
+        for v, g in lista:
+            if v["id"] in vistas or dueno.get(v["id"], rol) != rol:
+                quitadas += 1
+                continue
+            vistas.add(v["id"])
+            salida[rol].append((v, g))
+    return salida, quitadas
 
 
 def correr(vacantes, entregadas, hoy, capturada, carpeta, subir=None, pendientes=None, persistir=None,

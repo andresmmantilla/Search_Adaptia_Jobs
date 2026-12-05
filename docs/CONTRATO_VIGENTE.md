@@ -293,6 +293,11 @@ título al cargo · *Comunidad* = el cliente que es el grupo de WhatsApp.
   min(su meta, `cobertura.posts_hasta` = 10) y nunca más que su meta (P-20.2, Oscar 29 nov; P-21.37); el techo no
   frena los posts: ya están pagados, no se comprueban ni ocupan cupo (P-21.5, Oscar 30 nov: «todo post apto para quien
   va corto se le asigna»); el tope de «sin confirmar» cuenta los recibidos en las pasadas anteriores de hoy (v11, v27, v36, v49).
+- **Una vacante, un solo cargo por lote (P-23.1, 3 dic):** en la selección del día lo ya elegido para un cargo no
+  se elige para otro (ampliar, completar por empresa y Comunidad comparten lo tomado). Si aun así el lote trae un id
+  repetido, se queda en el primer cargo (o en el ya guardado hoy) y se quita del otro antes de guardarlo; el resumen
+  público de la entrega lo cuenta en `repetidas_entre_cargos` (solo la cifra), las cifras por cargo ya lo descuentan y
+  queda un `registro.aviso`. Un id repetido nunca tumba la entrega de todos.
 - **Las ampliadas van marcadas:** `remota_cercana` da a un perfil sin «remoto» (presencial o híbrido) las remotas que
   su primera fila (donde vive) aceptaría: abiertas a uno de sus países, mundiales o por su franja horaria; nunca una
   cerrada a otros países. El panel las marca «Ampliada: …» en la lista de Vacantes y en la ficha; el WhatsApp las
