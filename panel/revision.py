@@ -1235,7 +1235,8 @@ def exportar_base_detalle(repo, fecha=None, cliente_id=None, todo=False):
         unicas.setdefault(_clave_oferta(f), f)
     filas = list(unicas.values())
     faltan = ids - {f.get("vacante_id") for f in filas}
-    armadas, cuenta = _filas_en_memoria(repo, faltan, None if todo else fecha, cliente_id)
+    armadas, cuenta = _filas_en_memoria(repo, faltan, None if todo else fecha, cliente_id,
+                                        {f.get("external_id") for f in filas})
     filas += armadas
     incluidas = [f for f in filas if not sin_confirmar(f)]
     columnas = contrato.COLUMNAS + contrato.EXTRAS
@@ -1257,6 +1258,7 @@ def exportar_base_detalle(repo, fecha=None, cliente_id=None, todo=False):
 
 ESTADO_POST = "post: escribir a quien publica"
 ESTADO_SIN_COMPROBAR = "dudosa: sin enlace comprobado"
+ESTADO_SIN_CATALOGO = "dudosa: sin datos en el catálogo"
 
 
 def _estado_enlace(fila):
@@ -1268,7 +1270,7 @@ def _estado_enlace(fila):
         return "dudosa: país sin confirmar"
     if fila.get("status") not in (None, "", "active") or cat.get("status") not in (None, "active"):
         return "cerrada o retirada"
-    return "comprobada al entregarla"
+    return "enlace comprobado"
 
 
 def exportar_enlaces(repo, fecha=None, cliente_id=None, todo=False):
@@ -1286,7 +1288,7 @@ def exportar_enlaces(repo, fecha=None, cliente_id=None, todo=False):
     return "\ufeff" + salida.getvalue(), len(d["enlaces"])
 
 
-def _filas_en_memoria(repo, faltan, fecha, cliente_id):
+def _filas_en_memoria(repo, faltan, fecha, cliente_id, vistos):
     """P-24.5: filas del contrato para las asignadas que no están en `ofertas`, armadas en memoria (nunca se guardan).
     Devuelve (filas, {"posts", "sin_fila", "fuera"}); las de país sin confirmar vuelven como fila y las aparta
     `sin_confirmar`."""
@@ -1312,7 +1314,7 @@ def _filas_en_memoria(repo, faltan, fecha, cliente_id):
         if not datos.get("titulo") or not datos.get("verificacion") or not (datos.get("enlace") or
                                                                           datos.get("enlace_directo")):
             cuenta["sin_fila"] += 1
-            cuenta["fuera"].append({**enlace, "estado": ESTADO_SIN_COMPROBAR})
+            cuenta["fuera"].append({**enlace, "estado": ESTADO_SIN_COMPROBAR if datos else ESTADO_SIN_CATALOGO})
             continue
         datos.update(id=vid, empresa=datos.get("empresa") or "",
                      _descripcion=cat.get("description_full") or datos.get("_descripcion") or "")
@@ -1325,7 +1327,10 @@ def _filas_en_memoria(repo, faltan, fecha, cliente_id):
             cuenta["fuera"].append({**enlace, "estado": ESTADO_SIN_COMPROBAR})
             continue
         fila = armadas[0]
-        fila["status"] = "active" if cat.get("status", "active") == "active" else "closed"
+        if fila["external_id"] in vistos:
+            continue  # Thermos: el mismo enlace ya va en otra fila (agrupada con otra vacante); una sola fila
+        vistos.add(fila["external_id"])
+        fila["status"] = "active" if (cat.get("status") or "active") == "active" else "closed"
         fila["catalogo_vacantes"] = {"reason": cat.get("reason"), "status": cat.get("status"),
                                      "confianza": datos.get("confianza_pais")}
         filas.append(fila)

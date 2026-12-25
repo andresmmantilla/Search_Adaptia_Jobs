@@ -331,14 +331,13 @@ class RepositorioSupabase:
             params["cliente_id"] = "eq." + cliente_id
         return {r["vacante_id"] for r in self._paginas("panel_asignaciones", "id", params, 1000)}
 
-    SELECCION_ASIGNADAS = ("id,vacante_id,match_grade,cargo_id,cargo:cargo_configuracion->>nombre,"
-                           "panel_ejecuciones(fecha),"
-                           "catalogo_vacantes(id,datos,description_full,status,reason,observed_at)")
+    SELECCION_ASIGNADAS = "id,vacante_id,match_grade,cargo_id,cargo:cargo_configuracion->>nombre,panel_ejecuciones(fecha)"
 
     def asignadas_detalle(self, vacante_ids, fecha=None, cliente_id=None):
-        """P-24.5: las asignaciones de unas vacantes (de la ejecución de `fecha` y de `cliente_id`, si se dan) con su
-        cargo, su grado, el día de la ejecución y la vacante del catálogo: lo que hace falta para armar EN MEMORIA la
-        fila del CSV de las que no están en `ofertas`. Solo lee; en grupos de 100 ids."""
+        """P-24.5: una asignación por vacante (la del día más reciente) con su cargo, su grado, el día de la ejecución y
+        la vacante del catálogo: lo que hace falta para armar EN MEMORIA la fila del CSV de las que no están en
+        `ofertas`. Solo lee, en tres pasos ligeros (Thermos): las asignaciones sin la vacante; el catálogo sin la
+        descripción; y la descripción solo de las formales (un post no la necesita)."""
         filtro = {"select": self.SELECCION_ASIGNADAS}
         if fecha:
             ejecucion = self.pedir("GET", "panel_ejecuciones", params={"fecha": "eq." + fecha, "select": "id",
@@ -348,12 +347,30 @@ class RepositorioSupabase:
             filtro["ejecucion_id"] = "eq." + ejecucion[0]["id"]
         if cliente_id:
             filtro["cliente_id"] = "eq." + cliente_id
-        salida, ids = [], sorted(vacante_ids or [])
+        una, ids = {}, sorted(vacante_ids or [])
+        asignaciones = []
         for inicio in range(0, len(ids), 100):
             grupo = ",".join('"%s"' % i.replace('"', "") for i in ids[inicio:inicio + 100])
-            salida += list(self._paginas("panel_asignaciones", "id", {**filtro, "vacante_id": "in.(" + grupo + ")"},
-                                         500))
-        return salida
+            asignaciones += list(self._paginas("panel_asignaciones", "id",
+                                               {**filtro, "vacante_id": "in.(" + grupo + ")"}, 500))
+        def orden(x):  # el día más reciente; a igualdad, el id: estable entre descargas
+            return str((x.get("panel_ejecuciones") or {}).get("fecha") or ""), str(x.get("id"))
+        for a in asignaciones:
+            previa = una.get(a["vacante_id"])
+            if previa is None or orden(a) > orden(previa):
+                una[a["vacante_id"]] = a
+        # Por `id` no se pagina (desde la segunda página, `id=gt.…` reemplazaría `id=in.(…)`): grupos de 100, como
+        # `descripciones` y `numeros`.
+        catalogo, claves = {}, sorted(una)
+        for inicio in range(0, len(claves), 100):
+            grupo = ",".join('"%s"' % i.replace('"', "") for i in claves[inicio:inicio + 100])
+            for c in self.pedir("GET", "catalogo_vacantes", params={
+                    "id": "in.(" + grupo + ")", "select": "id,datos,status,reason,observed_at"}) or []:
+                catalogo[c["id"]] = c
+        formales = [i for i, c in catalogo.items() if (c.get("datos") or {}).get("tipo") != "post"]
+        for vid, texto in self.descripciones(formales).items():
+            catalogo[vid]["description_full"] = texto
+        return [{**a, "catalogo_vacantes": catalogo.get(vid)} for vid, a in una.items()]
 
     def contar(self, tabla, params):
         """Cuántas filas cumplen el filtro (cabecera Content-Range con count=exact); None si no se pudo contar."""

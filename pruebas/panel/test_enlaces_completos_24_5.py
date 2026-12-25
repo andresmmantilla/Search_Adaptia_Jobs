@@ -156,9 +156,10 @@ def test_todos_los_enlaces_trae_las_20_con_posts_y_dudosas_marcadas():
     cabecera, filas = _leer(r.text)
     assert cabecera == ["titulo", "empresa", "enlace", "estado"] and len(filas) == 20 == int(r.headers["x-total"])
     estados = [f["estado"] for f in filas]
-    assert estados.count("comprobada al entregarla") == 13
+    assert estados.count("enlace comprobado") == 13
     assert estados.count("dudosa: país sin confirmar") == 2
-    assert estados.count(revision.ESTADO_POST) == 3 and estados.count(revision.ESTADO_SIN_COMPROBAR) == 2
+    assert estados.count(revision.ESTADO_POST) == 3 and estados.count(revision.ESTADO_SIN_COMPROBAR) == 1
+    assert estados.count(revision.ESTADO_SIN_CATALOGO) == 1
     post = next(f for f in filas if f["estado"] == revision.ESTADO_POST)
     assert post["enlace"].startswith("https://www.linkedin.com/posts/")
     assert api.get("/api/enlaces.csv", params={"fecha": "24/12/2026"}).status_code == 422
@@ -183,18 +184,38 @@ class _Demo20(RepositorioDemo):
         return self._veinte.asignadas_detalle(vacante_ids, fecha, cliente_id)
 
 
-def test_supabase_lee_las_asignadas_en_grupos_y_con_su_ejecucion(monkeypatch):
+def test_supabase_lee_las_asignadas_en_grupos_una_por_vacante_y_sin_descripcion_de_posts(monkeypatch):
     from panel.repositorio import RepositorioSupabase
     monkeypatch.setattr("buscador.supabase.credenciales", lambda: ("https://prueba.supabase.co", "clave-ficticia"))
     pedidas = []
+    asignaciones = [{"id": "a1", "vacante_id": "v1", "panel_ejecuciones": {"fecha": "2026-12-20"}, "cargo": "QA"},
+                    {"id": "a2", "vacante_id": "v1", "panel_ejecuciones": {"fecha": "2026-12-23"}, "cargo": "QA"},
+                    {"id": "a3", "vacante_id": "p1", "panel_ejecuciones": {"fecha": "2026-12-23"}, "cargo": "QA"}]
+    catalogo = [{"id": "p1", "datos": {"tipo": "post"}}, {"id": "v1", "datos": {"titulo": "QA"}}]
 
     def request(metodo, url, **op):
-        pedidas.append((metodo, url.rsplit("/", 1)[-1], dict(op["params"])))
-        lote = [{"id": "e1"}] if url.endswith("/panel_ejecuciones") else []
-        return SimpleNamespace(status_code=200, content=b"[]", json=lambda: lote)
+        params = dict(op["params"])
+        pedidas.append((metodo, url.rsplit("/", 1)[-1], params))
+        tabla, desde = url.rsplit("/", 1)[-1], params.get("id", "gt.")[3:]
+        filas = {"panel_ejecuciones": [{"id": "e1"}], "panel_asignaciones": asignaciones,
+                 "catalogo_vacantes": catalogo}.get(tabla, [])
+        if tabla == "panel_asignaciones":
+            filas = sorted([f for f in filas if f["id"] > desde], key=lambda f: f["id"])
+        if tabla == "catalogo_vacantes":  # sin páginas: un `id=gt.…` borraría el filtro `id=in.(…)`
+            assert params["id"].startswith("in.(") and "order" not in params
+            filas = [f for f in filas if f["id"] in params["id"]]
+            if params["select"] == "id,description_full":
+                filas = [{"id": f["id"], "description_full": "Texto"} for f in filas]
+        return SimpleNamespace(status_code=200, content=b"[]", json=lambda: filas)
     repo = RepositorioSupabase(SimpleNamespace(request=request))
-    assert repo.asignadas_detalle([f"v{n}" for n in range(150)], fecha="2026-12-24", cliente_id="c1") == []
-    grupos = [p for m, t, p in pedidas if t == "panel_asignaciones"]
-    assert len(grupos) == 2 and all(m == "GET" for m, _, _ in pedidas)  # solo lee
-    assert grupos[0]["ejecucion_id"] == "eq.e1" and grupos[0]["cliente_id"] == "eq.c1"
-    assert grupos[0]["vacante_id"].startswith('in.("v0","v1"') and "catalogo_vacantes(" in grupos[0]["select"]
+    salida = {a["vacante_id"]: a for a in repo.asignadas_detalle([f"v{n}" for n in range(150)] + ["p1"],
+                                                                 fecha="2026-12-24", cliente_id="c1")}
+    assert all(m == "GET" for m, _, _ in pedidas)  # solo lee
+    grupos = [p for _, t, p in pedidas if t == "panel_asignaciones" and "gt." not in p.get("id", "")]
+    assert len(grupos) == 2 and grupos[0]["ejecucion_id"] == "eq.e1" and grupos[0]["cliente_id"] == "eq.c1"
+    assert "catalogo_vacantes" not in grupos[0]["select"]  # sin la vacante en cada asignación (Thermos)
+    assert salida["v1"]["id"] == "a2"  # una por vacante: la del día más reciente
+    assert salida["v1"]["catalogo_vacantes"]["description_full"] == "Texto"
+    assert "description_full" not in salida["p1"]["catalogo_vacantes"]  # el post no baja su descripción
+    descripciones = [p for _, t, p in pedidas if t == "catalogo_vacantes" and p["select"] == "id,description_full"]
+    assert descripciones and all("p1" not in p["id"] for p in descripciones)
