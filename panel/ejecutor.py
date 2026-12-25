@@ -1,6 +1,7 @@
 """Adaptador del control privado al motor de captura existente, sin datos de clientes en reportes públicos."""
 import argparse
 from contextlib import contextmanager
+from copy import deepcopy
 from collections import Counter
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -658,11 +659,19 @@ def _previas_utiles(repo, fecha, desde, quienes):
     return [fichas[i] for i in utiles]
 
 
-def _reutilizar(repo, cfg, fecha, completar, filas, fila, operativos, recibidas):
+def _reutilizar(repo, cfg, fecha, completar, filas, fila, operativos, recibidas, vacantes=None, cache=None,
+                comprobar=None, subir=None, maximo=None, segundos=None):
     """Contrato v11: a cada perfil que no llega a su objetivo (v49: su meta diaria; antes, el mínimo de 5) se le añaden
     vacantes elegidas en días anteriores (para otros clientes o por el cupo) que cumplen sus filtros —con las mismas
     ampliaciones— y que esa persona nunca recibió. No cambia la selección del día ni el cupo: solo la asignación por
-    persona. Devuelve cuántas se añadieron."""
+    persona. Devuelve cuántas se añadieron.
+    P-24.9: solo con enlace vigente, como el rescate (`_vigente_24h`, el plazo para compartir). Vale la comprobación más
+    nueva que se conoce: la de la bodega de esta corrida (`vacantes`, la misma que sube al catálogo) o, si ya no está en
+    ella, la de la ficha guardada. Primero se reparte lo vigente; lo no comprobado queda al final: si la persona sigue
+    corta, se comprueban al momento (como el rescate, con `maximo`/`segundos`) las que siguen en la bodega, su
+    comprobación se sube al catálogo y entran solo las que quedan vigentes. Antes se reutilizaba sin mirar el enlace y
+    una vacante que no se podía compartir ocupaba un lugar de la meta."""
+    from datetime import timezone
     bajos = completar.bajos(cfg)
     if not bajos:
         return 0
@@ -674,14 +683,33 @@ def _reutilizar(repo, cfg, fecha, completar, filas, fila, operativos, recibidas)
         enviadas.setdefault(b["cliente_id"], set()).update(b.get("vacantes") or [])
     previas = _previas_utiles(repo, fecha, desde, [(operativos[str(c.id)], vistas_por_perfil[str(p.id)] |
                                                     enviadas.get(str(p.cliente_id), set())) for c, p in bajos])
+    from buscador import contrato
+    en_bodega = {v.get("id"): v for v in vacantes or () if v.get("id")}
+    # Como el rescate: una que la bodega ya no entregaría (descartada, archivada…) no se reutiliza aunque abra.
+    no_entregables = {i for i, v in en_bodega.items() if contrato.entregable(dict(v, verificacion=None), panel=True)}
+    ahora = datetime.now(timezone.utc)
+
+    def vigente(row):
+        return _vigente_24h(en_bodega.get(row["vacante_id"]) or row["snapshot"], ahora)
     añadidas = 0
+    vistas_de, al_final = {}, {}
+
+    def asignar(cargo, p, vistas, row, match, extra):
+        nonlocal añadidas
+        vistas.add(row["vacante_id"])
+        completar.anotar(p, row["vacante_id"])
+        filas.append(fila(row, p, str(cargo.id), match["pruebas"], extra))
+        añadidas += 1
     for cargo, p in bajos:
         raw = operativos[str(cargo.id)]
-        vistas = vistas_por_perfil[str(p.id)] | enviadas.get(str(p.cliente_id), set())
+        vistas = vistas_de[str(p.id)] = vistas_por_perfil[str(p.id)] | enviadas.get(str(p.cliente_id), set())
+        pendientes, apartadas = al_final[(cargo.id, p.id)] = [], set()
         for row in previas:
             if not completar.falta(p):
                 break
             if row["vacante_id"] in vistas or not grado(row["snapshot"].get("titulo") or "", raw, cercanos=True)[0]:
+                continue
+            if row["vacante_id"] in no_entregables or row["vacante_id"] in apartadas:
                 continue
             if _otro_oficio(row["snapshot"], raw):  # contrato v49: eso se pregunta en «Por confirmar»
                 continue
@@ -693,10 +721,54 @@ def _reutilizar(repo, cfg, fecha, completar, filas, fila, operativos, recibidas)
                 if not nivel or not completar.cabe_ampliada(p):
                     continue
                 match, extra = evaluar_ampliada(row["snapshot"], p, fecha, nivel), [*extra, {"ampliacion": nivel}]
-            vistas.add(row["vacante_id"])
-            completar.anotar(p, row["vacante_id"])
-            filas.append(fila(row, p, str(cargo.id), match["pruebas"], extra))
-            añadidas += 1
+            if not vigente(row):
+                if row["vacante_id"] in en_bodega:  # sin la bodega no hay ficha actual que comprobar ni subir
+                    pendientes.append((row, match, extra))
+                    apartadas.add(row["vacante_id"])
+                continue
+            asignar(cargo, p, vistas, row, match, extra)
+    # Lo no comprobado, al final: las POR_PLAZA primeras por plaza que aún falta, por turnos (como el rescate).
+    por_comprobar, ya = [], set()
+    for i in range(max((completar.falta(p) * POR_PLAZA for _, p in bajos), default=0)):
+        for cargo, p in bajos:
+            lista = al_final[(cargo.id, p.id)][0]
+            if i < completar.falta(p) * POR_PLAZA and i < len(lista) and lista[i][0]["vacante_id"] not in ya:
+                ya.add(lista[i][0]["vacante_id"])
+                # Una copia: la bodega de la corrida solo cambia si la comprobación llega al catálogo (si no, el
+                # rescate la daría por vigente sin que el panel pueda compartirla).
+                por_comprobar.append(deepcopy(en_bodega[lista[i][0]["vacante_id"]]))
+    if not por_comprobar:
+        return añadidas
+    from buscador import catalogo, tiempos, verificar_enlaces
+    try:
+        verificar_enlaces.auditar(por_comprobar, {} if cache is None else cache,
+                                  maximo=MAX_COMPROBAR_RESCATE if maximo is None else maximo,
+                                  segundos=SEGUNDOS_RESCATE if segundos is None else segundos, comprobar_url=comprobar)
+    except Exception as e:  # noqa: BLE001 — sin comprobar, simplemente no se reutilizan
+        registro.aviso("ejecutor:reutilizar-comprobar", e)
+        return añadidas
+    ahora = datetime.now(timezone.utc)
+    abiertas = [v for v in por_comprobar if _vigente_24h(v, ahora)]
+    if not abiertas:
+        return añadidas
+    try:  # como el rescate: la comprobación nueva queda en el catálogo, de donde la leen el panel y WhatsApp
+        from buscador import supabase
+        (subir or supabase.subir_catalogo)([catalogo.fila(v, tiempos.ahora()) for v in abiertas])
+    except Exception as e:  # noqa: BLE001 — sin subirla, el panel no la comparte: no se reutiliza
+        registro.aviso("ejecutor:reutilizar-catalogo", e)
+        return añadidas
+    for v in abiertas:  # ya en el catálogo: la bodega de la corrida (y el rescate) la ven comprobada
+        en_bodega[v["id"]]["verificacion"] = v["verificacion"]
+    for cargo, p in bajos:
+        vistas = vistas_de[str(p.id)]
+        for row, match, extra in al_final[(cargo.id, p.id)][0]:
+            if not completar.falta(p):
+                break
+            if row["vacante_id"] in vistas or not vigente(row) or not completar.cabe(p, row["vacante_id"]):
+                continue
+            if any("ampliacion" in e for e in extra) and not completar.cabe_ampliada(p):
+                continue
+            asignar(cargo, p, vistas, row, match, extra)
     return añadidas
 
 
@@ -1140,7 +1212,9 @@ def registrar(repo, version, fecha, reporte=None, reglas_info=None, vacantes=Non
         completar.metas = {p.id: tope_del_dia(p.meta_diaria, sin_lo_de_hoy=True) for p in cfg.perfiles}
     if recibidas is not None and not espera:
         try:
-            reutilizadas = _reutilizar(repo, cfg, fecha, completar, filas, fila, operativos, recibidas)
+            reutilizadas = _reutilizar(repo, cfg, fecha, completar, filas, fila, operativos, recibidas,
+                                       vacantes=vacantes, cache=cache_enlaces, maximo=limites_rescate[0],
+                                       segundos=limites_rescate[1])
         except Exception as e:  # noqa: BLE001 — completar con días anteriores nunca impide registrar lo del día
             registro.aviso("ejecutor:329", e)
         if vacantes:

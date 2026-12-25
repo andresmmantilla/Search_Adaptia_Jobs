@@ -149,7 +149,7 @@ class Proyectado(PostgREST):
         return filas
 
 
-def _reutilizar_anterior(repo, cfg, fecha, completar, filas, fila, operativos, recibidas):
+def _reutilizar_anterior(repo, cfg, fecha, completar, filas, fila, operativos, recibidas, **_):
     """Copia fiel de `ejecutor._reutilizar` antes de la P-12.4 (tarea P-21.31): referencia de equivalencia. Se puede
     borrar cuando la versión nueva lleve un tiempo en producción sin diferencias."""
     from panel.afinidad import AMPLIACIONES, evaluar, evaluar_ampliada

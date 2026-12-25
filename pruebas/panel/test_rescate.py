@@ -1,5 +1,5 @@
 """Contrato v11: rescate por persona hasta 5 — Apify sin fallos silenciosos, nuevos niveles, reutilizar y Apify dirigido."""
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone
 
 import pytest
 
@@ -96,8 +96,12 @@ def test_reutiliza_vacantes_de_dias_anteriores_sin_repetir_a_la_misma_persona(cf
     ayer = (date.fromisoformat(hoy()) - timedelta(days=1)).isoformat()
     rid = "cargo:" + cfg["cargos"][0]["id"]
     p = cfg["perfiles"][0]
+    ahora = datetime.now(timezone.utc).isoformat()
+    # P-24.9: solo se reutiliza con enlace comprobado en 24 h (aquí, en la ficha guardada).
     previas = [{"vacante_id": f"v{n:015d}", "delivery_date": ayer, "role_id": rid, "match_grade": "exact",
-                "snapshot": dict(_oferta("Product Designer", 50 + n, CON_DATO), id=f"v{n:015d}")} for n in range(8)]
+                "snapshot": dict(v, id=f"v{n:015d}", verificacion={"estado": "verificada", "enlaces": [
+                    {"url": v["enlace"], "estado": "verificada", "comprobada_en": ahora}]})}
+               for n, v in ((n, _oferta("Product Designer", 50 + n, CON_DATO)) for n in range(8))]
     hoy_rows = [{"vacante_id": "h000000000000001", "delivery_date": hoy(), "role_id": rid, "match_grade": "exact",
                  "snapshot": _oferta("Product Designer", 1, CON_DATO)}]
     asignaciones = []
