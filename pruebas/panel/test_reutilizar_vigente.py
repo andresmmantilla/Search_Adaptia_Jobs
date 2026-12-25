@@ -46,8 +46,9 @@ def _registrar(monkeypatch, cfg, previas, bodega, abiertas=(), subidas=None):
         return {"url": url, "destino": url, "estado": estado, "motivo": "prueba", "http": 200, "saltos": 0,
                 "ruta": [], "comprobada_en": ahora.isoformat()}  # como `comprobar`
     original = ejecutor._reutilizar
+    subir = subidas if callable(subidas) else (subidas if subidas is not None else []).extend
     monkeypatch.setattr(ejecutor, "_reutilizar", lambda *a, **k: original(
-        *a, **{**k, "comprobar": comprobar, "subir": (subidas if subidas is not None else []).extend}))
+        *a, **{**k, "comprobar": comprobar, "subir": subir}))
     monkeypatch.setattr(ejecutor, "_rescatar", lambda *a, **k: 0)
     repo = Proyectado({"entregas_diarias": previas})
     ejecutor.registrar(repo, {"revision": 1, "configuracion": cfg}, hoy(), vacantes=bodega, cache_enlaces={})
@@ -98,3 +99,24 @@ def test_nadie_pasa_su_meta_ni_recibe_repetidas(cfg, monkeypatch):
     previas = [_previa(v, 1) for v in sin] + [_previa(v, 2) for v in con] + [_previa(con[0], 3)]
     asignadas, _, _ = _registrar(monkeypatch, cfg, previas, bodega=sin + con, abiertas={v["enlace"] for v in sin})
     assert len(asignadas) == 4 and len(set(asignadas)) == 4
+
+
+def test_una_que_la_bodega_ya_no_entregaria_no_se_reutiliza_aunque_abra(cfg, monkeypatch):
+    """Como el rescate: descartada por el operador (u otra razón de `contrato.entregable`) no vuelve por reutilizar."""
+    v = _vacante(1)
+    actual = dict(v, descartada_operador=True)
+    asignadas, pedidas, _ = _registrar(monkeypatch, cfg, [_previa(v)], bodega=[actual])
+    assert asignadas == [] and pedidas == []
+
+
+def test_si_la_comprobacion_no_llega_al_catalogo_no_se_reutiliza_ni_cambia_la_bodega(cfg, monkeypatch, capsys):
+    sin = _envejecer(_vacante(1))
+    bodega = [dict(sin)]
+
+    def falla(filas):
+        raise RuntimeError("catálogo caído")
+    asignadas, pedidas, _ = _registrar(monkeypatch, cfg, [_previa(sin)], bodega=bodega, abiertas={sin["enlace"]},
+                                       subidas=falla)
+    assert pedidas == [sin["enlace"]] and asignadas == []
+    assert bodega[0]["verificacion"]["enlaces"][0]["comprobada_en"] == VIEJA  # el rescate no la ve vigente
+    assert "[aviso] ejecutor:reutilizar-catalogo" in capsys.readouterr().err

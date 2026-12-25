@@ -298,8 +298,10 @@ título al cargo · *Comunidad* = el cliente que es el grupo de WhatsApp.
   nueva que se conoce (la de la bodega de la corrida, la misma que sube al catálogo, o, si la vacante ya no está en
   ella, la de su ficha guardada) y solo da lo comprobado como vigente en las últimas 24 h. Lo vigente se reparte
   primero; lo no comprobado queda al final: si la persona sigue corta, se comprueban al momento (con los límites del
-  rescate) las que siguen en la bodega, su comprobación se sube al catálogo y entran solo las que quedan vigentes.
-  Una que ya no está en la bodega y no tiene comprobación vigente no se reutiliza. Antes se reutilizaba sin mirar el
+  rescate, aparte de los suyos: hasta 200 enlaces en 300 s en la búsqueda diaria y 30 en 60 s en la captura horaria)
+  las que siguen en la bodega, su comprobación se sube al catálogo y entran solo las que quedan vigentes (si la subida
+  falla, no entran). Una que ya no está en la bodega y no tiene comprobación vigente, o que la bodega ya no entregaría
+  (`contrato.entregable`, como el rescate), no se reutiliza. Antes se reutilizaba sin mirar el
   enlace y una vacante que el panel no podía compartir ocupaba un lugar de la meta.
 - **Una vacante, un solo cargo por lote (P-23.1, 3 dic):** en la selección del día lo ya elegido para un cargo no
   se elige para otro (ampliar, completar por empresa y Comunidad comparten lo tomado). Si aun así el lote trae un id
