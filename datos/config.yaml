@@ -71,7 +71,7 @@ refuerzo:
 # 429, `espera_429` segundos en vez de 45-75. Tras 4 429 seguidos descansa `descanso` segundos una sola vez por fase
 # (búsqueda, fichas, relectura); si vuelve a pasar, corta como antes. VUELTA ATRÁS SOLA: con un bloqueo duro (999,
 # captcha, redirección al inicio de sesión) o con 429 en `devolver_si_429` (60 %) de las peticiones o más (contadas
-# desde `devolver_desde`), vuelve al ritmo de antes el resto de esa corrida y lo anota (`ritmo_devuelto`).
+# desde `devolver_desde`; 60 desde el 24 dic, P-24.4), vuelve al ritmo de antes el resto de esa corrida y lo anota (`ritmo_devuelto`).
 # PARA DEVOLVERLO A MANO (sin código): `activo: false`. Todo vuelve exactamente a como era antes del 30 nov.
 # Qué mirar: docs/SI_ALGO_FALLA.md#linkedin-ritmo.
 linkedin_ritmo:
@@ -80,7 +80,7 @@ linkedin_ritmo:
   espera_429: [5, 10]
   descanso: 150
   devolver_si_429: 0.6
-  devolver_desde: 20
+  devolver_desde: 60
 
 # P-24.2 (24 dic): cuándo avisa el Vigía por LinkedIn, además de un bloqueo duro: si trae menos de `minimo` avisos en
 # `dias` búsquedas completas seguidas (~400 = el ritmo viejo). Una devolución suelta del ritmo ya no es aviso.

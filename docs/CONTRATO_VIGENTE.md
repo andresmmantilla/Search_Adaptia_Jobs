@@ -494,14 +494,17 @@ puede comprobar (v50). Presupuestos en `datos/config.yaml`.
   `linkedin_ritmo`): pausas de 0,5–1 s y, ante un 429, espera `espera_429` (5–10 s) en vez de 45–75 s; tras 4 429
   seguidos descansa `descanso` (150 s) una sola vez por fase (búsqueda, fichas, relectura) y, si vuelve a pasar, corta
   como antes. **Vuelta atrás sola:** si en una corrida hay un bloqueo duro (999, captcha, redirección a login o
-  authwall) o los 429 llegan al 60 % de las peticiones (`devolver_si_429`, contadas desde `devolver_desde` = 20), la
+  authwall) o los 429 llegan al 60 % de las peticiones (`devolver_si_429`, contadas desde `devolver_desde` = 60 desde el 24 dic, P-24.4; antes 20, cuando 12–21 frenos en las primeras
+  20–35 peticiones devolvían el ritmo 6 de 18 días y ese día traía ~250 avisos en vez de ~1.000), la
   fuente vuelve al ritmo de antes el resto de esa corrida (también en el refuerzo), anota `ritmo_devuelto: true` y
   `ritmo_motivo` y deja `[aviso] linkedin:ritmo` en el registro. **Aviso del Vigía (P-24.2, 24 dic; reemplaza
   «avisa cada vez que se devuelve»):** una devolución suelta NO es aviso. El Vigía solo avisa por LinkedIn
   (`linkedin_ritmo`, no urgente) si la última búsqueda completa tuvo un bloqueo duro (`bloqueos_duros` > 0), o
   (`linkedin_bajo`) si LinkedIn trajo menos de `vigia_linkedin.minimo` avisos (400, ~el ritmo viejo) en
   `vigia_linkedin.dias` (3) búsquedas completas seguidas (cuenta en la memoria de fuentes, `linkedin_bajos`); guía en
-  [SI_ALGO_FALLA.md](SI_ALGO_FALLA.md#linkedin-ritmo). **Vuelta atrás a mano, sin código:** `linkedin_ritmo.activo:
+  [SI_ALGO_FALLA.md](SI_ALGO_FALLA.md#linkedin-ritmo). **Regla de vuelta atrás (Oscar, 24 dic, P-24.4):** se vuelve a `devolver_desde: 20` si aparece un bloqueo duro, o si en la
+  semana siguiente algún día LinkedIn trae menos avisos que un día frenado de antes (~250) sin haberse devuelto, o si
+  baja `por_idioma.es` dos días seguidos. Un bloqueo duro sigue devolviendo el ritmo al momento. **Vuelta atrás a mano, sin código:** `linkedin_ritmo.activo:
   false` deja todo exactamente como antes del 30 nov (pausas de `presupuestos.pausa_linkedin`, 45–75 s tras un 429,
   corte a los 4 seguidos). Se mide en las estadísticas de LinkedIn (también en la captura horaria): `peticiones`,
   `bloqueos_429`, `bloqueos_duros`, `descansos` y `segundos_busqueda`/`segundos_fichas`/`segundos_relectura`. Criterio

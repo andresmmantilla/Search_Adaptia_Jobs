@@ -487,6 +487,10 @@ prueba otra vez el nuevo. **Esa vuelta atrás suelta es normal y no avisa** (P-2
     (código 999, un captcha o la página de iniciar sesión). Avisa aunque el ritmo nuevo ya esté apagado.
   - «LinkedIn trajo menos de 400 vacantes en cada una de las últimas N búsquedas»: varias Bodegas seguidas (3, en
     `datos/config.yaml` → `vigia_linkedin`) por debajo del ritmo viejo.
+- **Regla de vuelta atrás de Oscar (24 dic, P-24.4):** desde el 24 dic el ritmo nuevo solo se devuelve tras 60 peticiones
+  (`devolver_desde: 60` en `datos/config.yaml`; antes 20). Vuelve a **20** si ocurre cualquiera de estas tres cosas:
+  un bloqueo duro; en la semana siguiente, algún día LinkedIn trae menos avisos que un día frenado de antes (~250) sin
+  haberse devuelto; o `por_idioma.es` baja dos días seguidos. Un bloqueo duro sigue devolviendo el ritmo al momento.
 - **¿Afecta al cliente?** Algo: llegan menos vacantes de LinkedIn mientras dure.
 - **Qué mirar** (en la rama `publicado`, archivo `datos/salud_bodega_completa.json`, dentro de `fuentes` →
   `LinkedIn`):
