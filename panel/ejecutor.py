@@ -4,6 +4,7 @@ from contextlib import contextmanager
 from collections import Counter
 from datetime import datetime, timedelta
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 
 from buscador import bodega, cobertura, entrega, familias, paises, normalizar, publicar
@@ -976,7 +977,7 @@ def linea_foco(foco):
 
 def registrar(repo, version, fecha, reporte=None, reglas_info=None, vacantes=None, cache_enlaces=None,
               limites_rescate=(MAX_COMPROBAR_RESCATE, SEGUNDOS_RESCATE), revision_lote=None,
-              limites_pendientes=LIMITES_PENDIENTES, enfocar=None, nuevas=None, gravedad=None):
+              limites_pendientes=LIMITES_PENDIENTES, enfocar=None, nuevas=None, gravedad=None, esperar_lote=False):
     """Reconstruible desde la selección confirmada, incluso tras perder el proceso anterior.
     Contrato v43: asigna con la versión confirmada más nueva (aunque la búsqueda empezara con otra); una vacante del
     lote llega también a perfiles de otros cargos que la aceptan; Comunidad recibe después de los clientes reales,
@@ -987,7 +988,10 @@ def registrar(repo, version, fecha, reporte=None, reglas_info=None, vacantes=Non
     sigue recibiendo lo que sobra del lote, como siempre. `nuevas` (ids de la bodega que trajo esta pasada) alimenta
     el informe por persona (`resumen.buscar_ahora`). P-21.22: `gravedad` ({perfil: `gravedad.calcular`}) ordena a
     quién se completa primero en la pasada enfocada. P-24.8: si intentó completar con posts, deja en `reporte`
-    `posts_fallidos` (1 si la lectura de posts falló, 0 si no) para la salud de la Bodega (`publicar.anotar_salud`)."""
+    `posts_fallidos` (1 si la lectura de posts falló, 0 si no) para la salud de la Bodega (`publicar.anotar_salud`).
+    P-24.9: `esperar_lote` (la captura horaria antes de `HORA_CAPTURA_SIN_LOTE`): si el día aún no tiene lote, no se
+    completa a nadie (ni reutilización, ni rescate, ni posts, ni «Por confirmar»); reparte la Bodega. La ejecución queda
+    «parcial» con `resumen.espera_lote: true`."""
     enfocar = None if enfocar is None else {str(x) for x in enfocar}
     gravedad = (gravedad or {}) if enfocar is not None else {}
     version = vigente(repo, version, fecha)
@@ -1127,11 +1131,14 @@ def registrar(repo, version, fecha, reporte=None, reglas_info=None, vacantes=Non
             filas.append(fila(row, p, cargo_id, match["pruebas"], [{"ampliacion": nivel}]))
             tomar(p, row["vacante_id"])
     reutilizadas = posts = rescatadas = 0
+    # P-24.9: a medianoche el día nuevo no tiene lote y todos «van cortos»: la captura los llenaba con días anteriores.
+    # Sin lote = sin filas de hoy y sin búsqueda del día registrada (una Bodega con lote vacío ya repartió).
+    espera = esperar_lote and not seleccionadas and (ejecucion.get("resumen") or {}).get("revision_del_lote") is None
     completar = Completar(cfg, estrictas, filas, [r["vacante_id"] for r in seleccionadas], ya_hoy, solo=enfocar,
                           gravedad=gravedad)
     if ya_hoy is None:  # sin lo de hoy, solo hasta min(meta, 5): se completa de menos, nunca de más
         completar.metas = {p.id: tope_del_dia(p.meta_diaria, sin_lo_de_hoy=True) for p in cfg.perfiles}
-    if recibidas is not None:
+    if recibidas is not None and not espera:
         try:
             reutilizadas = _reutilizar(repo, cfg, fecha, completar, filas, fila, operativos, recibidas)
         except Exception as e:  # noqa: BLE001 — completar con días anteriores nunca impide registrar lo del día
@@ -1168,7 +1175,7 @@ def registrar(repo, version, fecha, reporte=None, reglas_info=None, vacantes=Non
         repo.pedir("POST", "panel_asignaciones", params={"on_conflict": "ejecucion_id,perfil_id,vacante_id"},
                     json=filas[inicio:inicio + 250], headers={"Prefer":"resolution=ignore-duplicates"})
     por_confirmar = {}
-    if hasattr(repo, "candidatas_por_confirmar") and recibidas is not None:
+    if hasattr(repo, "candidatas_por_confirmar") and recibidas is not None and not espera:
         try:  # contrato v16: bandeja «Por confirmar» (y lo que las reglas del operador ya resuelven solas)
             from panel import revision
             bodega.etapa("Preparar la bandeja «Por confirmar»")
@@ -1222,6 +1229,7 @@ def registrar(repo, version, fecha, reporte=None, reglas_info=None, vacantes=Non
                           "reutilizadas": reutilizadas, "rescatadas": rescatadas, "posts": posts, **por_confirmar,
                           "lote_ya_recibidas": lote_ya_recibidas,  # P-12.15: repeticiones del lote evitadas
                           **({"historial_sin_leer": True} if recibidas is None else {}),  # P-12.15b
+                          **({"espera_lote": True} if espera else {}),  # P-24.9
                           **({"apify": aporte_apify} if aporte_apify else {}),
                           **({"busquedas_por_perfil": b} if (b := _sumar_busquedas(
                               (ejecucion.get("resumen") or {}).get("busquedas_por_perfil"),
@@ -1239,6 +1247,16 @@ def registrar(repo, version, fecha, reporte=None, reglas_info=None, vacantes=Non
                                                     (ejecucion.get("resumen") or {}).get("embudo")) else {})},
               "terminada_en": datetime.now().astimezone().isoformat()})
     return aporte_apify
+
+
+# P-24.9 (24 dic): antes de esta hora de Bogotá, una captura horaria sin lote del día no reparte: la Bodega (6:30, con
+# respaldos 7:15 y 7:50) arma el lote y reparte primero. Desde esta hora, si la Bodega aún no corrió, la captura completa
+# como siempre (antes de los mensajes de las 10:15), para no dejar a nadie sin nada.
+HORA_CAPTURA_SIN_LOTE = 9
+
+
+def hora_bogota():
+    return datetime.now(ZoneInfo("America/Bogota")).hour
 
 
 def correr(salida, modo="diario", prueba=False, repo=None, enfoque=ENFOQUE_COMPLETO):
@@ -1351,6 +1369,8 @@ def correr(salida, modo="diario", prueba=False, repo=None, enfoque=ENFOQUE_COMPL
             trabajo = Path(salida) / "trabajo"
             vacantes = bodega._leer_json(trabajo / "bodega.json.gz", [])
             datos_reporte = dict(reporte or {}, busquedas_por_perfil=busquedas, posts_por_perfil=posts_por_perfil)
+            # P-24.9: de madrugada, sin lote del día, la captura no reparte (lo hace la Bodega de las 6:30).
+            esperar = modo == "incremental" and not arma_lote and hora_bogota() < HORA_CAPTURA_SIN_LOTE
             aporte_apify = registrar(repo, version, fecha, datos_reporte,
                       reglas_info, vacantes=vacantes,
                       cache_enlaces=bodega.leer_verificacion(trabajo),
@@ -1359,7 +1379,7 @@ def correr(salida, modo="diario", prueba=False, repo=None, enfoque=ENFOQUE_COMPL
                       revision_lote=version["revision"] if modo != "incremental" or arma_lote else None,
                       enfocar=enfocar or None,
                       nuevas={v.get("id") for v in vacantes} - ids_previas if enfocar else None,
-                      gravedad=gravedad)
+                      gravedad=gravedad, esperar_lote=esperar)
             if "posts_fallidos" in datos_reporte and isinstance(reporte, dict):
                 try:  # P-24.8: la salud se publicó antes de asignar; se le añade la cifra
                     publicar.anotar_salud(salida, reporte, posts_fallidos=datos_reporte["posts_fallidos"])
