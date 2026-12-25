@@ -6,7 +6,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 
 
-from buscador import bodega, cobertura, entrega, familias, paises, normalizar
+from buscador import bodega, cobertura, entrega, familias, paises, normalizar, publicar
 from buscador import registro
 from panel.afinidad import (AMPLIACIONES, MARCA_VENTANA_POST, MINIMO_POR_PERFIL, TOPE_POSTS_SIN_CONFIRMAR, edad_post,
                             tope_del_dia, evaluar, evaluar_ampliada, evaluar_post, ventana_post, post_ubicacion, tope_posts, umbrales_aviso, zonas_del_perfil)
@@ -986,7 +986,8 @@ def registrar(repo, version, fecha, reporte=None, reglas_info=None, vacantes=Non
     reutilizar, al rescatar y en posts); quien ya cumple sigue recibiendo en las demás pasadas del día. La Comunidad
     sigue recibiendo lo que sobra del lote, como siempre. `nuevas` (ids de la bodega que trajo esta pasada) alimenta
     el informe por persona (`resumen.buscar_ahora`). P-21.22: `gravedad` ({perfil: `gravedad.calcular`}) ordena a
-    quién se completa primero en la pasada enfocada."""
+    quién se completa primero en la pasada enfocada. P-24.8: si intentó completar con posts, deja en `reporte`
+    `posts_fallidos` (1 si la lectura de posts falló, 0 si no) para la salud de la Bodega (`publicar.anotar_salud`)."""
     enfocar = None if enfocar is None else {str(x) for x in enfocar}
     gravedad = (gravedad or {}) if enfocar is not None else {}
     version = vigente(repo, version, fecha)
@@ -1143,10 +1144,17 @@ def registrar(repo, version, fecha, reporte=None, reglas_info=None, vacantes=Non
             except Exception as e:  # noqa: BLE001 — completar nunca impide registrar lo del día
                 registro.aviso("ejecutor:rescate-general", e)
         bodega.etapa(f"Asignadas {len(filas)}; completar con posts a quien va corto")
+        posts_fallidos = 0
         try:
             posts = _posts(repo, cfg, fecha, estrictas, filas, fila, operativos, recibidas, completar)
         except Exception as e:  # noqa: BLE001 — los posts son el último recurso; nunca impiden registrar lo del día
-            registro.aviso("ejecutor:334", e)
+            # P-24.8: con el código del fallo («HTTP 500 57014», sin datos) para saber la causa en el registro.
+            codigo = e.codigo if isinstance(e, ErrorRepositorio) else ""
+            registro.aviso(f"ejecutor:334 {codigo}".strip(), e)
+            posts_fallidos = 1
+        if isinstance(reporte, dict):
+            # P-24.8: cifra para la salud de la Bodega (`publicar.anotar_salud`); el Vigía avisa con 2 días seguidos.
+            reporte["posts_fallidos"] = posts_fallidos
     aporte_apify = None
     try:  # 8.2: qué aportó Apify a lo asignado hoy (solo conteos; nunca perfiles ni vacantes)
         from buscador import medicion_apify
@@ -1342,8 +1350,8 @@ def correr(salida, modo="diario", prueba=False, repo=None, enfoque=ENFOQUE_COMPL
             # Contrato v36: la bodega completa de la noche, para completar a cada persona hasta su meta (v49).
             trabajo = Path(salida) / "trabajo"
             vacantes = bodega._leer_json(trabajo / "bodega.json.gz", [])
-            aporte_apify = registrar(repo, version, fecha, dict(reporte or {}, busquedas_por_perfil=busquedas,
-                                                                posts_por_perfil=posts_por_perfil),
+            datos_reporte = dict(reporte or {}, busquedas_por_perfil=busquedas, posts_por_perfil=posts_por_perfil)
+            aporte_apify = registrar(repo, version, fecha, datos_reporte,
                       reglas_info, vacantes=vacantes,
                       cache_enlaces=bodega.leer_verificacion(trabajo),
                       limites_rescate=(30, 60) if modo == "incremental" else (MAX_COMPROBAR_RESCATE, SEGUNDOS_RESCATE),
@@ -1352,6 +1360,11 @@ def correr(salida, modo="diario", prueba=False, repo=None, enfoque=ENFOQUE_COMPL
                       enfocar=enfocar or None,
                       nuevas={v.get("id") for v in vacantes} - ids_previas if enfocar else None,
                       gravedad=gravedad)
+            if "posts_fallidos" in datos_reporte and isinstance(reporte, dict):
+                try:  # P-24.8: la salud se publicó antes de asignar; se le añade la cifra
+                    publicar.anotar_salud(salida, reporte, posts_fallidos=datos_reporte["posts_fallidos"])
+                except (OSError, ValueError) as e:  # nunca impide registrar lo del día
+                    registro.aviso("ejecutor:anotar-salud", e)
             if aporte_apify:
                 try:  # 8.2: acumulado del mes en trabajo/apify_medicion.json; en el registro público, solo totales
                     from buscador import medicion_apify

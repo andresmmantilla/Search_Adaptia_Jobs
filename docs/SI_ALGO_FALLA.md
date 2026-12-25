@@ -502,6 +502,20 @@ prueba otra vez el nuevo. **Esa vuelta atrás suelta es normal y no avisa** (P-2
 - **No hagas:** no bajes `espera_429` ni `descanso`, ni pongas cookies o sesión de LinkedIn. Para volver a probar el
   ritmo nuevo más adelante, [llama a un desarrollador](#llamar-desarrollador).
 
+<a id="posts-sin-leer"></a>
+### La Bodega no pudo leer los posts de LinkedIn en las últimas N búsquedas
+
+Al final de cada búsqueda, a quien sigue por debajo de su meta se le completan vacantes con posts de LinkedIn que ya
+están guardados en la base. Si esa lectura falla, ese día **nadie recibe posts** (las vacantes normales sí llegan y la
+Bodega termina en verde). Un fallo suelto no avisa; dos búsquedas completas seguidas, sí (P-24.8, 24 dic).
+
+- **¿Afecta al cliente?** Algo: quien va corto recibe menos ese día.
+- **Qué mirar:** en la rama `publicado`, archivo `datos/salud_bodega_completa.json`, el campo `posts_fallidos` (1 =
+  falló). En el registro de la Bodega, la línea `[aviso] ejecutor:334 …` dice la causa: `HTTP 500 57014` es que
+  Supabase cortó la consulta por tiempo (el índice de la migración 027 lo evita; si vuelve, la tabla creció mucho).
+- **El paso:** [llama a un desarrollador](#llamar-desarrollador) con el enlace del issue y esa línea del registro.
+- **No hagas:** no borres posts ni vacantes de la base para que la lectura vaya más rápido.
+
 <a id="agregador-jobgether"></a>
 <a id="semilla-de-reclutadores"></a>
 
