@@ -495,14 +495,17 @@ puede comprobar (v50). Presupuestos en `datos/config.yaml`.
   `linkedin_ritmo`): pausas de 0,5–1 s y, ante un 429, espera `espera_429` (5–10 s) en vez de 45–75 s; tras 4 429
   seguidos descansa `descanso` (150 s) una sola vez por fase (búsqueda, fichas, relectura) y, si vuelve a pasar, corta
   como antes. **Vuelta atrás sola:** si en una corrida hay un bloqueo duro (999, captcha, redirección a login o
-  authwall) o los 429 llegan al 60 % de las peticiones (`devolver_si_429`, contadas desde `devolver_desde` = 20), la
+  authwall) o los 429 llegan al 60 % de las peticiones (`devolver_si_429`, contadas desde `devolver_desde` = 60 desde el 24 dic, P-24.4; antes 20, cuando 12–21 frenos en las primeras
+  20–35 peticiones devolvían el ritmo 6 de 18 días y ese día traía ~250 avisos en vez de ~1.000), la
   fuente vuelve al ritmo de antes el resto de esa corrida (también en el refuerzo), anota `ritmo_devuelto: true` y
   `ritmo_motivo` y deja `[aviso] linkedin:ritmo` en el registro. **Aviso del Vigía (P-24.2, 24 dic; reemplaza
   «avisa cada vez que se devuelve»):** una devolución suelta NO es aviso. El Vigía solo avisa por LinkedIn
   (`linkedin_ritmo`, no urgente) si la última búsqueda completa tuvo un bloqueo duro (`bloqueos_duros` > 0), o
   (`linkedin_bajo`) si LinkedIn trajo menos de `vigia_linkedin.minimo` avisos (400, ~el ritmo viejo) en
   `vigia_linkedin.dias` (3) búsquedas completas seguidas (cuenta en la memoria de fuentes, `linkedin_bajos`); guía en
-  [SI_ALGO_FALLA.md](SI_ALGO_FALLA.md#linkedin-ritmo). **Vuelta atrás a mano, sin código:** `linkedin_ritmo.activo:
+  [SI_ALGO_FALLA.md](SI_ALGO_FALLA.md#linkedin-ritmo). **Regla de vuelta atrás (Oscar, 24 dic, P-24.4):** se vuelve a `devolver_desde: 20` si aparece un bloqueo duro, o si en la
+  semana siguiente algún día LinkedIn trae menos avisos que un día frenado de antes (~250) sin haberse devuelto, o si
+  baja `por_idioma.es` dos días seguidos. Un bloqueo duro sigue devolviendo el ritmo al momento. **Vuelta atrás a mano, sin código:** `linkedin_ritmo.activo:
   false` deja todo exactamente como antes del 30 nov (pausas de `presupuestos.pausa_linkedin`, 45–75 s tras un 429,
   corte a los 4 seguidos). Se mide en las estadísticas de LinkedIn (también en la captura horaria): `peticiones`,
   `bloqueos_429`, `bloqueos_duros`, `descansos` y `segundos_busqueda`/`segundos_fichas`/`segundos_relectura`. Criterio
@@ -1249,9 +1252,21 @@ puede comprobar (v50). Presupuestos en `datos/config.yaml`.
 ## 17. Supabase y migraciones
 
 - **No se modifica SQL ya registrado:** se añade una migración nueva (también a `ENSAYABLES` y a
-  `pruebas/test_migraciones.py`). Migraciones actuales: 002 a 026 (v2–v48; 022 = tabla privada `estado_trabajo`, 27 nov;
+  `pruebas/test_migraciones.py`). Migraciones actuales: 002 a 027 (v2–v48; 022 = tabla privada `estado_trabajo`, 27 nov;
   025 = tabla privada `reclutadores`, P-20.3, 29 nov; 026 = columna opcional `panel_asignaciones.resumen` y las
-  funciones `huella_descripcion` y `panel_guardar_resumenes`, solo `service_role`, P-21.34, 1 dic).
+  funciones `huella_descripcion` y `panel_guardar_resumenes`, solo `service_role`, P-21.34, 1 dic; 027 = índice
+  `catalogo_tipo_id`, P-24.8, 24 dic).
+- **Lectura de posts al asignar (SQL 027, P-24.8, 24 dic):** «completar con posts» lee los posts activos de la ventana
+  por páginas ordenadas por `id`. Sin índice para `datos->>'tipo'` recorría todo el catálogo y, en 13 de 42 búsquedas
+  (4-24 dic), Supabase la cortaba a los ~8 s (`[aviso] ejecutor:334: ErrorRepositorio`): ese día nadie recibía posts.
+  027 añade el índice de expresión `catalogo_vacantes((datos->>'tipo'), id)` (no parcial: los valores llegan como
+  parámetros de PostgREST; `pruebas/probar_posts_indice.py` comprueba el plan en PostgreSQL, también genérico). Un
+  error de la API guarda en `ErrorRepositorio.codigo` el estado HTTP y el código de PostgreSQL (p. ej.
+  `HTTP 500 57014`, nunca el mensaje) y el fallo de posts lo deja en el registro (`[aviso] ejecutor:334 HTTP 500 57014: …`). La salud de
+  la Bodega lleva la cifra `posts_fallidos` (1 = falló, 0 = leyó bien; sin la cifra, no intentó posts), que el
+  ejecutor añade a los archivos de salud de su pasada tras asignar (`publicar.anotar_salud`); se publica (lista
+  blanca) y el Vigía avisa (`posts_fallidos`, no urgente) con 2 búsquedas completas seguidas (cuenta en la memoria de
+  fuentes); guía en [SI_ALGO_FALLA.md](SI_ALGO_FALLA.md#posts-sin-leer). Sin SQL 027 aplicada todo funciona como antes.
 - **Resumen por asignación (SQL 026, P-21.34):** cada asignación guarda lo que el panel lee de la descripción para
   mostrarla en «Vacantes» (etiquetas, avisos de funciones, inglés exigido, tipo de contrato y largo) con la huella de la
   descripción, del título, del cargo y de las reglas. El panel lee las asignaciones sin `description_full` y usa el

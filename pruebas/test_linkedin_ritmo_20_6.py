@@ -14,7 +14,7 @@ from buscador.fuentes.linkedin_publico import Ritmo
 
 RAIZ = Path(__file__).resolve().parents[1]
 NUEVO = {"activo": True, "pausa": [0.5, 1.0], "espera_429": [5, 10], "descanso": 150, "devolver_si_429": 0.6,
-         "devolver_desde": 20}
+         "devolver_desde": 60}
 FICHA = '<div class="show-more-less-html__markup">' + "Diseño de producto remoto. " * 20 + "</div>"
 # Traza (peticiones con su hora y esperas) del código de main ANTES de P-20.6 en `_escenario()` con cliente
 # `Cliente(pausa=(1.0, 2.5))`: 29 páginas, 30 fichas, 89 peticiones, 30 esperas de 60 s. Con `activo: false` debe salir

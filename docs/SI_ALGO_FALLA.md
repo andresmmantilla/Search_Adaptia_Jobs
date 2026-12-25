@@ -487,6 +487,10 @@ prueba otra vez el nuevo. **Esa vuelta atrás suelta es normal y no avisa** (P-2
     (código 999, un captcha o la página de iniciar sesión). Avisa aunque el ritmo nuevo ya esté apagado.
   - «LinkedIn trajo menos de 400 vacantes en cada una de las últimas N búsquedas»: varias Bodegas seguidas (3, en
     `datos/config.yaml` → `vigia_linkedin`) por debajo del ritmo viejo.
+- **Regla de vuelta atrás de Oscar (24 dic, P-24.4):** desde el 24 dic el ritmo nuevo solo se devuelve tras 60 peticiones
+  (`devolver_desde: 60` en `datos/config.yaml`; antes 20). Vuelve a **20** si ocurre cualquiera de estas tres cosas:
+  un bloqueo duro; en la semana siguiente, algún día LinkedIn trae menos avisos que un día frenado de antes (~250) sin
+  haberse devuelto; o `por_idioma.es` baja dos días seguidos. Un bloqueo duro sigue devolviendo el ritmo al momento.
 - **¿Afecta al cliente?** Algo: llegan menos vacantes de LinkedIn mientras dure.
 - **Qué mirar** (en la rama `publicado`, archivo `datos/salud_bodega_completa.json`, dentro de `fuentes` →
   `LinkedIn`):
@@ -501,6 +505,20 @@ prueba otra vez el nuevo. **Esa vuelta atrás suelta es normal y no avisa** (P-2
   Un día frenado suelto **no** es motivo para apagarlo: apagado, todos los días serían como el ritmo viejo (~455).
 - **No hagas:** no bajes `espera_429` ni `descanso`, ni pongas cookies o sesión de LinkedIn. Para volver a probar el
   ritmo nuevo más adelante, [llama a un desarrollador](#llamar-desarrollador).
+
+<a id="posts-sin-leer"></a>
+### La Bodega no pudo leer los posts de LinkedIn en las últimas N búsquedas
+
+Al final de cada búsqueda, a quien sigue por debajo de su meta se le completan vacantes con posts de LinkedIn que ya
+están guardados en la base. Si esa lectura falla, ese día **nadie recibe posts** (las vacantes normales sí llegan y la
+Bodega termina en verde). Un fallo suelto no avisa; dos búsquedas completas seguidas, sí (P-24.8, 24 dic).
+
+- **¿Afecta al cliente?** Algo: quien va corto recibe menos ese día.
+- **Qué mirar:** en la rama `publicado`, archivo `datos/salud_bodega_completa.json`, el campo `posts_fallidos` (1 =
+  falló). En el registro de la Bodega, la línea `[aviso] ejecutor:334 …` dice la causa: `HTTP 500 57014` es que
+  Supabase cortó la consulta por tiempo (el índice de la migración 027 lo evita; si vuelve, la tabla creció mucho).
+- **El paso:** [llama a un desarrollador](#llamar-desarrollador) con el enlace del issue y esa línea del registro.
+- **No hagas:** no borres posts ni vacantes de la base para que la lectura vaya más rápido.
 
 <a id="agregador-jobgether"></a>
 <a id="semilla-de-reclutadores"></a>

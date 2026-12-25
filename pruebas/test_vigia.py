@@ -259,7 +259,8 @@ def _todos():
             + [vigia.Aviso(c, True, pct=96) for c in ("base_pro", "storage_pro")]          # P-18.6
             + [vigia.Aviso("fuente_cero", fuente="Torre", n=3)]
             + [vigia.Aviso("reactivar_fallo", True, flujo=c) for c in vigia.FLUJOS]          # P-18.8
-            + [vigia.Aviso("linkedin_ritmo")])                                               # P-20.6
+            + [vigia.Aviso("linkedin_ritmo")]                                                # P-20.6
+            + [vigia.Aviso("posts_fallidos", dias=2)])                                       # P-24.8
 
 
 def test_cada_plantilla_encaja_en_la_lista_blanca_y_da_un_solo_paso():

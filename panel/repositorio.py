@@ -6,6 +6,7 @@ import json
 import os
 from pathlib import Path
 import random
+import re
 from threading import Lock, RLock, Thread
 import time
 from uuid import NAMESPACE_DNS, uuid5
@@ -25,9 +26,17 @@ def hoy():
 
 
 class ErrorRepositorio(Exception):
-    def __init__(self, mensaje="No se pudo confirmar la operación. Vuelve a intentarlo.", estado=503):
-        self.mensaje, self.estado = mensaje, estado
+    """`codigo` (P-24.8): «HTTP 500 57014» — el estado HTTP y el código de PostgreSQL, sin mensaje ni datos, para que el
+    registro diga la causa (p. ej. 57014 = Supabase cortó la consulta por tiempo); el mensaje al usuario no cambia."""
+    def __init__(self, mensaje="No se pudo confirmar la operación. Vuelve a intentarlo.", estado=503, codigo=""):
+        self.mensaje, self.estado, self.codigo = mensaje, estado, codigo
         super().__init__(mensaje)
+
+
+def codigo_http(r, cuerpo):
+    """«HTTP 500 57014»: solo el estado y un código de PostgreSQL de 5 letras o cifras (nunca el mensaje)."""
+    pg = cuerpo.get("code") if isinstance(cuerpo, dict) else None
+    return f"HTTP {r.status_code}" + (f" {pg}" if isinstance(pg, str) and re.fullmatch(r"[0-9A-Z]{5}", pg) else "")
 
 
 def paginar(pedir, ruta, clave, params, tamano=500):
@@ -155,7 +164,7 @@ class RepositorioSupabase:
                 cuerpo = r.json() if r.content else {}
                 if isinstance(cuerpo, dict) and cuerpo.get("code") == "P0001":  # `raise exception` de las funciones SQL
                     raise ErrorRepositorio(_mensaje_sql(cuerpo.get("message") or ""), 422)
-                raise ErrorRepositorio()
+                raise ErrorRepositorio(codigo=codigo_http(r, cuerpo))
             return r.json() if r.content else None
         except (requests.RequestException, ValueError, AttributeError):
             raise ErrorRepositorio() from None

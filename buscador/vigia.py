@@ -23,7 +23,8 @@ base: una vez al día (lo pide el Reloj, `arranque.toca_vigia`, y tiene un horar
 - P-18.8: el estado real de TODOS los flujos. Los que GitHub apagó por inactividad (`disabled_inactivity`) los
   reactiva solo (`arranque.reactivar_flujos`, API «Enable a workflow», permiso `actions: write`) y lo deja en el
   registro; uno `disabled_manually` no se toca y, si es de los clave, se avisa. Si no puede reactivar uno clave, aviso
-  `reactivar_fallo`. El Reloj hace lo mismo con el Vigía, así ninguno depende solo de sí mismo.
+  `reactivar_fallo`. El Reloj hace lo mismo con el Vigía, así ninguno depende solo de sí mismo;
+- P-24.8: `posts_fallidos` de esa salud en 2 búsquedas completas seguidas (`de_posts_fallidos`).
 
 Umbrales: aviso al 80 % y urgente al 95 %; 30 días sin commits; caducidades 180 días antes (soporte) o 30 (claves).
 
@@ -153,6 +154,8 @@ PLANTILLAS = {
     # P-24.2: LinkedIn trajo menos que el ritmo viejo varias búsquedas completas seguidas (`de_linkedin_bajo`).
     "linkedin_bajo": ("LinkedIn trajo menos de {n} vacantes en cada una de las últimas {dias} búsquedas.",
                       "Avisa a soporte técnico con el enlace de este issue; la guía dice cuándo apagar el ritmo nuevo."),
+    "posts_fallidos": ("La Bodega no pudo leer los posts de LinkedIn en las últimas {dias} búsquedas: esos días no se "
+                       "asignó ningún post.", SOPORTE),
 }
 TEXTO_LIBRE = r"[A-Za-zÁÉÍÓÚÜÑáéíóúüñ0-9 .,;:()«»→_\-]{1,160}"  # sin @ ni «/»: ni correos ni enlaces
 
@@ -170,6 +173,7 @@ ANCLAS = {
     "reactivar_fallo": "reactivar-fallo",  # P-18.8
     "linkedin_ritmo": "linkedin-ritmo",  # P-20.6
     "linkedin_bajo": "linkedin-ritmo",  # P-24.2
+    "posts_fallidos": "posts-sin-leer",  # P-24.8
 }
 OTRO_AVISO = "otro-aviso"
 # Oscar (1 dic): el aviso recuerda que la guía se puede leer con Claude (sección «pedir-ayuda-a-claude» de la guía).
@@ -565,11 +569,27 @@ def de_linkedin_bajo(salud, bajos, contada, minimo, dias):
     """P-24.2: búsquedas completas seguidas en que LinkedIn trajo menos de `minimo` avisos. `bajos`: la cuenta anterior;
     `contada`: si esta búsqueda es nueva para el Vigía (la misma regla de `de_fuentes`: una vez por ejecución y día).
     Devuelve (avisos, cuenta nueva): avisa con `dias` o más seguidas; si LinkedIn no informa avisos, no cambia."""
-    bajos = bajos if _cifra(bajos) and bajos > 0 else 0
     avisos = _linkedin(salud).get("avisos")
-    if contada and _cifra(avisos):
-        bajos = bajos + 1 if avisos < minimo else 0
+    bajos = _racha(bajos, contada and _cifra(avisos), _cifra(avisos) and avisos < minimo)
     return ([Aviso("linkedin_bajo", n=minimo, dias=bajos)] if bajos >= dias else []), bajos
+
+
+def _racha(previa, cuenta, falla):
+    """Búsquedas seguidas con un problema: si esta `cuenta`, suma 1 si `falla` o vuelve a 0; si no, queda igual."""
+    previa = previa if _cifra(previa) and previa > 0 else 0
+    return (previa + 1 if falla else 0) if cuenta else previa
+
+
+POSTS_FALLIDOS_DIAS = 2  # P-24.8: un fallo suelto de la lectura de posts no avisa; dos búsquedas seguidas, sí
+
+
+def de_posts_fallidos(salud, seguidos, contada):
+    """P-24.8: como `de_linkedin_bajo`, con `posts_fallidos` > 0 de la salud (`publicar.anotar_salud`): la lectura de
+    posts falló al asignar. Sin la cifra (no intentó posts), la cuenta no cambia."""
+    salud = salud if isinstance(salud, dict) else {}
+    fallidos = salud.get("posts_fallidos") if _busqueda_completa(salud) else None
+    seguidos = _racha(seguidos, contada and _cifra(fallidos), _cifra(fallidos) and fallidos > 0)
+    return ([Aviso("posts_fallidos", dias=seguidos)] if seguidos >= POSTS_FALLIDOS_DIAS else []), seguidos
 
 
 # ---------------------------------------------------------------- texto (lista blanca)
@@ -912,12 +932,13 @@ def revisar(carpeta, ahora=None, base=medir_base, storage=medir_storage, caducid
             previa = _memoria(memoria_fuentes)
             previa = previa if isinstance(previa, dict) else {}
             nuevos, memoria = de_fuentes(salud, previa)
-            # P-24.2: LinkedIn bajo el ritmo viejo varias búsquedas seguidas; se cuenta solo si de_fuentes la contó.
+            # Rachas (P-24.2 LinkedIn bajo; P-24.8 posts sin leer): cuentan solo si de_fuentes contó esta búsqueda.
             contada = memoria["ejecucion"] != str(previa.get("ejecucion") or "")
-            bajos_avisos, bajos = de_linkedin_bajo(salud, previa.get("linkedin_bajos"), contada, *umbral_linkedin())
-            if bajos:
-                memoria["linkedin_bajos"] = bajos
-            avisos += nuevos + de_ritmo_linkedin(salud) + bajos_avisos
+            avisos += nuevos + de_ritmo_linkedin(salud)
+            for clave, contar in (("linkedin_bajos", lambda n: de_linkedin_bajo(salud, n, contada, *umbral_linkedin())),
+                                  ("posts_fallidos", lambda n: de_posts_fallidos(salud, n, contada))):
+                suyos, cuenta = contar(previa.get(clave))  # una racha en 0 no se guarda
+                avisos, memoria = avisos + suyos, {**memoria, **({clave: cuenta} if cuenta else {})}
             Path(memoria_fuentes).write_text(json.dumps(memoria, ensure_ascii=False, sort_keys=True),
                                              encoding="utf-8")
     if pedir_bodegas is not None:
