@@ -1,10 +1,12 @@
 name: Pruebas
 
-# En cada push y PR: pruebas Python y PostgreSQL del scraper y la persistencia.
+# En cada push a main y en cada PR (P-24.3: un PR ya no corre todo dos veces, por push y por pull_request):
+# pruebas Python y PostgreSQL del scraper y la persistencia.
 # workflow_dispatch: «Dependabot automático» la relanza sobre main tras fusionar (un merge con GITHUB_TOKEN no
 # dispara `push`), para que lo fusionado solo también pase por CI.
 on:
   push:
+    branches: [main]
   pull_request:
   workflow_dispatch:
 

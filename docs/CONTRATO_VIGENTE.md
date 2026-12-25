@@ -1334,6 +1334,9 @@ Las «Reglas innegociables» de `CLAUDE.md` son el resumen de esta sección: si 
   (`pruebas`, `pruebas-windows`, `panel`, `sql`, `auditoria`) en verde sobre el mismo commit (`dependabot_auto.yml`,
   Oscar, 1 dic). Las mayores y cualquier PR en rojo esperan a una persona. Sin revisión de PR con IA en CI (los flujos de
   revisión de PR con Claude se quitaron el 1 dic).
+- CI y Dependabot (Oscar, 24 dic, P-24.3): Dependabot propone **una vez al mes**, en un solo PR por ecosistema (uv, npm y
+  actions); las actualizaciones de seguridad siguen llegando aparte. «Pruebas» corre en `push` solo sobre `main` y en cada
+  PR (una vez, no dos); `dependabot_auto.yml` lee las cinco suites del `pull_request` sobre el SHA del PR y no cambia.
 - No se borra lo entregado, el historial, las reservas ni las colas para «arreglar» un error.
 - No abrir datos reales sin autorización; para probar, `--demo`.
 - Si falta una decisión, se pregunta antes de inventar una regla.
