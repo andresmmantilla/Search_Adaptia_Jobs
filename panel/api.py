@@ -885,12 +885,32 @@ def crear_app(demo=False, repositorio=None, origen=None, operadores=None, accion
         if cliente:
             UUID(cliente)  # un id que no es UUID responde 422 por el manejador de errores de validación
         dia = fecha or hoy()
-        texto, incluidas, omitidas, sin_fila = revision.exportar_base(repo, fecha=dia, cliente_id=cliente, todo=todo)
+        d = revision.exportar_base_detalle(repo, fecha=dia, cliente_id=cliente, todo=todo)
         nombre = "vacantes-" + ("base" if todo else dia) + ("-cliente" if cliente else "-todas") + ".csv"
-        return Response(texto, media_type="text/csv; charset=utf-8",
+        # P-24.5: lo que queda fuera, por motivo (también en el general); `X-Sin-Fila` suma posts y sin ficha.
+        return Response(d["texto"], media_type="text/csv; charset=utf-8",
                         headers={"Content-Disposition": f'attachment; filename="{nombre}"',
-                                 "X-Incluidas": str(incluidas), "X-Omitidas-Sin-Confirmar": str(omitidas),
-                                 "X-Sin-Fila": str(sin_fila)})
+                                 "X-Incluidas": str(d["incluidas"]),
+                                 "X-Omitidas-Sin-Confirmar": str(d["sin_confirmar"]),
+                                 "X-Sin-Fila": str(d["posts"] + d["sin_fila"]), "X-Omitidas-Posts": str(d["posts"]),
+                                 "X-Omitidas-Sin-Ficha": str(d["sin_fila"]), "X-Completadas": str(d["completadas"])})
+
+    @app.get("/api/enlaces.csv")
+    def descargar_enlaces(fecha: str | None = None, cliente: str | None = None, todo: bool = False):
+        """P-24.5: «Todos los enlaces»: título, empresa, enlace y estado de todo lo asignado, con posts y dudosas
+        marcadas. Archivo aparte: el CSV del contrato no cambia."""
+        import re
+        from fastapi.responses import Response
+        from panel import revision
+        if fecha and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", fecha):
+            raise HTTPException(422, "La fecha debe tener el formato AAAA-MM-DD.")
+        if cliente:
+            UUID(cliente)
+        dia = fecha or hoy()
+        texto, total = revision.exportar_enlaces(repo, fecha=dia, cliente_id=cliente, todo=todo)
+        nombre = "enlaces-" + ("base" if todo else dia) + ("-cliente" if cliente else "-todas") + ".csv"
+        return Response(texto, media_type="text/csv; charset=utf-8",
+                        headers={"Content-Disposition": f'attachment; filename="{nombre}"', "X-Total": str(total)})
 
     @app.post("/api/revisiones/csv")
     def subir_revisiones(body: SubirRevision):
@@ -1109,7 +1129,7 @@ def crear_app(demo=False, repositorio=None, origen=None, operadores=None, accion
         return valor
 
     @app.get("/api/whatsapp/{cliente_id}")
-    def whatsapp(cliente_id: str, fecha: str | None = None, cuantas: int = 10):
+    def whatsapp(cliente_id: str, fecha: str | None = None, cuantas: int = 10, por_empresa: int = 2):
         from uuid import UUID
         UUID(cliente_id)
         if fecha:
@@ -1118,10 +1138,12 @@ def crear_app(demo=False, repositorio=None, origen=None, operadores=None, accion
         contactos = _copia("contactos", "", 30, repo.contactos)
         if not 1 <= cuantas <= 500:
             raise HTTPException(422, "Elige entre 1 y 500 vacantes.")
+        if not 1 <= por_empresa <= 50:  # P-24.5: máximo por empresa editable al copiar (2 por defecto)
+            raise HTTPException(422, "El máximo por empresa va de 1 a 50.")
         _mensajes_al_dia(cliente_id, fecha)  # «Copiar WhatsApp» justo después de «Sirve»: su borrador, también al día
         # Contrato v48: un día anterior comprueba al momento los enlaces sin comprobación de 24 h.
         return servicio.whatsapp(repo, cliente_id, fecha, resultados=_resultados(cliente_id, fecha), contactos=contactos,
-                                 cuantas=cuantas, comprobar=_comprobador())
+                                 cuantas=cuantas, comprobar=_comprobador(), por_empresa=por_empresa)
 
     # Contrato v46: enlace corto de «Mandarme todos». Se abre desde el teléfono del operador, sin sesión: la firma
     # (HMAC con la llave del servidor, válida solo hoy) es la que da acceso. No registra datos del cliente.

@@ -4018,6 +4018,10 @@ select.margen {
   line-height: 1.5;
   color: var(--muted);
 }
+/* P-24.5: lo que el CSV dejó fuera, dentro de la tarjeta de Vacantes. */
+.vacantes-panel .aviso-csv {
+  margin: 0;
+}
 @media (max-width: 640px) {
   .vacantes-panel .vacantes-cliente {
     flex-basis: 100%;

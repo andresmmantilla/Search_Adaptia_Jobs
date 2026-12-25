@@ -1195,33 +1195,49 @@ def _clave_oferta(fila):
 
 
 def exportar_base(repo, fecha=None, cliente_id=None, todo=False):
-    """CSV de `ofertas` con las columnas y el formato del contrato (v1 y sus extras, `buscador/contrato.py`), sin las
-    vacantes con país sin confirmar ni las descartadas (reunión del 14 nov: general o por cliente, de un día o de toda la
-    base). Una fila por vacante; la misma vacante asignada a dos clientes sale en el archivo de cada uno.
+    """Compatibilidad: (texto, incluidas, omitidas_sin_confirmar, sin_fila) de `exportar_base_detalle`; `sin_fila`
+    suma los posts y las asignadas sin fila que no se pudo armar."""
+    d = exportar_base_detalle(repo, fecha=fecha, cliente_id=cliente_id, todo=todo)
+    return d["texto"], d["incluidas"], d["sin_confirmar"], d["posts"] + d["sin_fila"]
+
+
+def exportar_base_detalle(repo, fecha=None, cliente_id=None, todo=False):
+    """CSV con las columnas y el formato del contrato (v1 y sus extras, `buscador/contrato.py`), sin las vacantes con
+    país sin confirmar ni las descartadas (reunión del 14 nov: general o por cliente, de un día o de toda la base). Una
+    fila por vacante; la misma vacante asignada a dos clientes sale en el archivo de cada uno.
     - General de un día: las filas entregadas ese día más las vacantes asignadas ese día por el panel.
-    - Por cliente: las vacantes que el panel le asignó (ese día, o siempre con `todo`), unidas a `ofertas`.
-    Devuelve (texto, incluidas, omitidas_sin_confirmar, sin_fila): `sin_fila` cuenta las asignadas que no están en
-    `ofertas` (por ejemplo un post sin ficha formal); nunca se inventa su fila."""
+    - General de toda la base: todas las filas de `ofertas` más todo lo que el panel asignó.
+    - Por cliente: las vacantes que el panel le asignó (ese día, o siempre con `todo`).
+    P-24.5 (CSV completo): una vacante formal asignada que no está en `ofertas` (por ejemplo una rescatada, contrato
+    §7: no va a `ofertas`) se añade armando su fila EN MEMORIA desde `catalogo_vacantes` con `entrega.filas_de`, con
+    las mismas columnas. Nunca se escribe en `ofertas`. Lo que queda fuera se cuenta por motivo y nunca se inventa:
+    `posts` (sin ficha formal), `sin_confirmar` (país sin confirmar o descartada) y `sin_fila` (sin vacante en el
+    catálogo o sin enlace comprobado). Devuelve {texto, incluidas, completadas, sin_confirmar, posts, sin_fila}."""
     import csv
     import io
     from buscador import contrato
-    sin_fila = 0
     if cliente_id:
         ids = set(repo.vacantes_asignadas(fecha=None if todo else fecha, cliente_id=cliente_id))
         filas = repo.ofertas_de(vacante_ids=sorted(ids))
-        sin_fila = len(ids - {f.get("vacante_id") for f in filas})
     elif todo or not fecha:
         filas = repo.base_ofertas()
+        asignadas = getattr(repo, "vacantes_asignadas", None)  # un repositorio sin panel solo tiene `ofertas`
+        ids = set(asignadas()) if asignadas else set()
     else:
         filas = repo.ofertas_de(fecha=fecha)
         vistas = {f.get("vacante_id") for f in filas}
-        extra = set(repo.vacantes_asignadas(fecha=fecha)) - vistas
+        ids = set(repo.vacantes_asignadas(fecha=fecha))
+        extra = ids - vistas
         if extra:
             filas += repo.ofertas_de(vacante_ids=sorted(extra))
     unicas = {}
     for f in filas:
         unicas.setdefault(_clave_oferta(f), f)
     filas = list(unicas.values())
+    faltan = ids - {f.get("vacante_id") for f in filas}
+    armadas, cuenta = _filas_en_memoria(repo, faltan, None if todo else fecha, cliente_id,
+                                        {f.get("external_id") for f in filas})
+    filas += armadas
     incluidas = [f for f in filas if not sin_confirmar(f)]
     columnas = contrato.COLUMNAS + contrato.EXTRAS
     por_id = numeros(repo, [f.get("vacante_id") for f in incluidas])
@@ -1232,7 +1248,93 @@ def exportar_base(repo, fecha=None, cliente_id=None, todo=False):
         # P-7.F: `ofertas.location` guarda el texto del portal (v1 no se reescribe); el CSV lleva el corregido.
         f = {**f, "location": paises.corregir_ubicacion(f.get("location"))}
         escritor.writerow([_celda(c, f.get(c)) for c in columnas] + [por_id.get(f.get("vacante_id"), "")])
-    return "\ufeff" + salida.getvalue(), len(incluidas), len(filas) - len(incluidas), sin_fila
+    enlaces = [{"titulo": f.get("job_title") or "", "empresa": f.get("company_name") or "",
+                "enlace": f.get("offer_url") or "", "estado": _estado_enlace(f)} for f in filas]
+    return {"texto": "\ufeff" + salida.getvalue(), "incluidas": len(incluidas),
+            "completadas": sum(not sin_confirmar(f) for f in armadas),
+            "sin_confirmar": len(filas) - len(incluidas), "posts": cuenta["posts"], "sin_fila": cuenta["sin_fila"],
+            "enlaces": enlaces + cuenta["fuera"]}
+
+
+ESTADO_POST = "post: escribir a quien publica"
+ESTADO_SIN_COMPROBAR = "dudosa: sin enlace comprobado"
+ESTADO_SIN_CATALOGO = "dudosa: sin datos en el catálogo"
+
+
+def _estado_enlace(fila):
+    """P-24.5: el estado de una fila en «Todos los enlaces»: lo dudoso va marcado y nunca parece listo."""
+    cat = fila.get("catalogo_vacantes") or {}
+    if (cat.get("reason") or "") in EXCLUIDAS_BASE:
+        return "descartada por el operador"
+    if sin_confirmar(fila):
+        return "dudosa: país sin confirmar"
+    if fila.get("status") not in (None, "", "active") or cat.get("status") not in (None, "active"):
+        return "cerrada o retirada"
+    return "enlace comprobado"
+
+
+def exportar_enlaces(repo, fecha=None, cliente_id=None, todo=False):
+    """P-24.5 (botón «Todos los enlaces»): archivo aparte y sencillo con TODO lo asignado (título, empresa, enlace,
+    estado), también lo que el CSV del contrato deja fuera, con los posts y las dudosas marcadas. No cambia el CSV del
+    contrato (sus columnas se suben a otra plataforma). Devuelve (texto, filas)."""
+    import csv
+    import io
+    d = exportar_base_detalle(repo, fecha=fecha, cliente_id=cliente_id, todo=todo)
+    salida = io.StringIO()
+    escritor = csv.writer(salida)
+    escritor.writerow(["titulo", "empresa", "enlace", "estado"])
+    for e in d["enlaces"]:
+        escritor.writerow([e["titulo"], e["empresa"], e["enlace"], e["estado"]])
+    return "\ufeff" + salida.getvalue(), len(d["enlaces"])
+
+
+def _filas_en_memoria(repo, faltan, fecha, cliente_id, vistos):
+    """P-24.5: filas del contrato para las asignadas que no están en `ofertas`, armadas en memoria (nunca se guardan).
+    Devuelve (filas, {"posts", "sin_fila", "fuera"}); las de país sin confirmar vuelven como fila y las aparta
+    `sin_confirmar`."""
+    cuenta = {"posts": 0, "sin_fila": 0, "fuera": []}  # `fuera`: lo que no tiene fila, para «Todos los enlaces»
+    if not faltan:
+        return [], cuenta
+    leer = getattr(repo, "asignadas_detalle", None)
+    detalle = {}
+    if leer:
+        for a in leer(sorted(faltan), fecha=fecha, cliente_id=cliente_id):
+            detalle.setdefault(a.get("vacante_id"), a)  # la misma vacante en dos cargos o clientes: una sola fila
+    filas = []
+    for vid in sorted(faltan):
+        a = detalle.get(vid) or {}
+        cat = a.get("catalogo_vacantes") or {}
+        datos = dict(cat.get("datos") or {})
+        enlace = {"titulo": datos.get("titulo") or "", "empresa": datos.get("empresa") or "",
+                  "enlace": datos.get("enlace_directo") or datos.get("enlace") or ""}
+        if datos.get("tipo") == "post":
+            cuenta["posts"] += 1  # un post no tiene ficha formal: no se le inventa fila
+            cuenta["fuera"].append({**enlace, "estado": ESTADO_POST})
+            continue
+        if not datos.get("titulo") or not datos.get("verificacion") or not (datos.get("enlace") or
+                                                                          datos.get("enlace_directo")):
+            cuenta["sin_fila"] += 1
+            cuenta["fuera"].append({**enlace, "estado": ESTADO_SIN_COMPROBAR if datos else ESTADO_SIN_CATALOGO})
+            continue
+        datos.update(id=vid, empresa=datos.get("empresa") or "",
+                     _descripcion=cat.get("description_full") or datos.get("_descripcion") or "")
+        dia = ((a.get("panel_ejecuciones") or {}).get("fecha") or fecha or "")[:10]
+        rol = a.get("cargo_id") or "cargo"
+        armadas = entrega.filas_de({rol: [(datos, a.get("match_grade") or "")]},
+                                   [{"id": rol, "nombre": a.get("cargo") or ""}], dia, cat.get("observed_at") or "")
+        if not armadas:
+            cuenta["sin_fila"] += 1  # sin enlace comprobado: no se entrega ni se comparte
+            cuenta["fuera"].append({**enlace, "estado": ESTADO_SIN_COMPROBAR})
+            continue
+        fila = armadas[0]
+        if fila["external_id"] in vistos:
+            continue  # Thermos: el mismo enlace ya va en otra fila (agrupada con otra vacante); una sola fila
+        vistos.add(fila["external_id"])
+        fila["status"] = "active" if (cat.get("status") or "active") == "active" else "closed"
+        fila["catalogo_vacantes"] = {"reason": cat.get("reason"), "status": cat.get("status"),
+                                     "confianza": datos.get("confianza_pais")}
+        filas.append(fila)
+    return filas, cuenta
 
 
 TOPE_APRENDIDOS = 200

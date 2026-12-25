@@ -338,6 +338,8 @@ def test_base_ofertas_lee_mas_de_una_pagina_con_ids_numericos(monkeypatch):
     def request(metodo, url, **op):
         desde = int(op["params"].get("id", "gt.0")[3:])
         lote = [f for f in todas if f["id"] > desde][:op["params"]["limit"]]
+        if url.endswith("/panel_asignaciones"):
+            lote = []  # P-24.5: «toda la base» también lee lo asignado; aquí no hay asignaciones
         return SimpleNamespace(status_code=200, content=b"[]", json=lambda: lote)
     repo = RepositorioSupabase(SimpleNamespace(request=request))
     assert len(repo.base_ofertas()) == 592

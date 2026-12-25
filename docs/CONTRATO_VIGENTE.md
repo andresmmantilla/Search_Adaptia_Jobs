@@ -304,7 +304,8 @@ título al cargo · *Comunidad* = el cliente que es el grupo de WhatsApp.
   incluye después de las demás vacantes formales (si caben en las 10), con su modalidad y sin la marca (v9, v27, v49).
 - Lo asignado en pasadas anteriores del mismo día cuenta para la meta y el techo; si no se puede leer, se completa
   solo hasta min(meta, 5) (v49, P-21.37).
-- Las rescatadas no cuentan en el cupo ni van a `ofertas` (marca `rescatada`) (v36).
+- Las rescatadas no cuentan en el cupo ni van a `ofertas` (marca `rescatada`) (v36). El CSV del panel sí las incluye:
+  su fila se arma en memoria al descargar, sin escribir en `ofertas` (P-24.5, §15).
 - Turnos de búsqueda por persona: peso = meta, ×2 si va corta o es nueva, ×2 si su país no tiene fuentes propias, ×2
   si solo acepta español; una búsqueda compartida cuenta para todas; sus lugares principales y los de quien va corto
   van primero (v37, v40, v49). «Va corta» aquí = en la última búsqueda recibió menos que min(su meta, 10) (la Comunidad, menos que min(su meta, 5))
@@ -905,7 +906,10 @@ puede comprobar (v50). Presupuestos en `datos/config.yaml`.
   más…» si sobran; si hoy hay menos de 5, completa con los 3 días anteriores; nunca repite lo que ya fue en otro mensaje;
   regenerar no pisa uno abierto, enviado, descartado o editado. Texto por plantillas, sin IA (v10, v31, v46). Se prepara
   tras las búsquedas y con `mensajes.yml` (10:15 Bogotá).
-- Copia manual desde Vacantes: el operador elige cuántas (10 por defecto), 2 por empresa, en partes si hace falta (v43).
+- Copia manual desde Vacantes: el operador elige cuántas (10 por defecto) y el **máximo por empresa (2 por defecto,
+  de 1 a 50)**, en partes si hace falta (v43; P-24.5, 24 dic: el máximo deja de ser fijo solo en esta copia; el borrador
+  diario sigue con 2). Nunca recorta en silencio: la pantalla dice cuántas van de cuántas y por qué faltan («Van 6 de
+  20: 14 fuera por máximo de 2 por empresa»; «… fuera porque pediste N»).
 - Cada vacante lleva «(ID N)» (v48). Si alguna es de días anteriores, el mensaje no dice «hoy» ni «nuevas» (v46).
 - Mensaje de un día anterior: entran las listas y entregadas que siguen compatibles; las que no tienen 24 h se
   comprueban al momento (tope 30 s); las cerradas se quitan (v48).
@@ -1223,7 +1227,13 @@ puede comprobar (v50). Presupuestos en `datos/config.yaml`.
   ficha original solo de dominios de la lista fija (1 MB, 12 s) (v29). `**negritas**` de LinkedIn se pintan como texto
   (v34).
 - Vista previa del perfil con `ultimos_30` y `por_dia` (v35).
-- CSV con las columnas del contrato v1; `/api/base.csv` añade `numero` al final (v48).
+- CSV con las columnas del contrato v1; `/api/base.csv` añade `numero` al final (v48). **Completo (P-24.5):** además de
+  las filas de `ofertas`, las vacantes formales asignadas que no están ahí (por ejemplo las rescatadas) entran con su
+  fila armada EN MEMORIA desde `catalogo_vacantes` (`entrega.filas_de`, mismas columnas; nunca se escribe en
+  `ofertas`). Lo que queda fuera se cuenta por motivo también en el general (posts, país sin confirmar o descartada,
+  sin enlace comprobado) y el panel lo deja a la vista hasta la siguiente descarga. **«Todos los enlaces»**
+  (`/api/enlaces.csv`): archivo aparte con título, empresa, enlace y estado de todo lo asignado, con los posts y las
+  dudosas marcadas; el CSV del contrato no cambia de columnas (se sube a otra plataforma).
 
 ## 16. Datos de la vacante y tablas
 

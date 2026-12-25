@@ -1,6 +1,9 @@
 import { test, expect, type Page } from "@playwright/test";
 import { revisarContraste } from "./contraste";
 
+// El origen del panel de demostración (el mismo puerto que playwright.config.ts).
+const ORIGEN = `http://127.0.0.1:${process.env.PANEL_PORT || "8001"}`;
+
 // Sección 5 (13 nov): sin menú lateral; cada sección se abre desde su tarjeta del resumen.
 const accion: Record<string, string> = {
   // Sesión de prueba (17 nov): «Ver los N clientes», los 3 pasos del día y «Historial».
@@ -404,7 +407,7 @@ test("gestión completa: clientes, términos abiertos, cupos, programación y Wh
     .click();
   const estado = await (await request.get("/api/config")).json();
   const conflicto = await request.put("/api/config", {
-    headers: { Origin: "http://127.0.0.1:8001" },
+    headers: { Origin: ORIGEN },
     data: { revision: estado.revision - 1, configuracion: estado.borrador },
   });
   expect(conflicto.status()).toBe(409);
@@ -791,11 +794,59 @@ test("revisión masiva por CSV y reglas aprendidas sin IA", async ({
     .getByRole("button", { name: "Descargar CSV", exact: true })
     .click();
   await page.getByRole("button", { name: "Descargar", exact: true }).click();
-  await expect(
-    page.getByText(
-      /CSV descargado: 1 vacantes \(1 sin confirmar quedaron fuera\)/,
-    ),
-  ).toBeVisible();
+  // P-24.5: lo que queda fuera se dice por motivo y el aviso se queda en la tarjeta.
+  await expect(page.locator(".aviso-csv")).toHaveText(
+    /CSV descargado: 1 vacantes\. Quedaron fuera 1: 1 con el país sin confirmar\. Están en «Todos los enlaces»\./,
+  );
+});
+
+test("P-24.5: WhatsApp dice cuántas van y por qué, máximo por empresa editable y «Todos los enlaces» en el celular", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await ir(page, "Vacantes");
+  // La demostración tiene 5 empresas: con 2 por empresa, 20 pedidas dan 10 y la pantalla lo explica.
+  await page.getByLabel("Cuántas").fill("20");
+  await page
+    .getByRole("button", { name: "Copiar WhatsApp", exact: true })
+    .click();
+  const dialogo = page.getByRole("dialog");
+  await expect(dialogo.getByRole("status").first()).toHaveText(
+    /^Van 10 de \d+: \d+ fuera por máximo de 2 por empresa/,
+  );
+  await dialogo
+    .getByRole("button", { name: "Cerrar", exact: true })
+    .last()
+    .click();
+  // Con el máximo cambiado a 4 llegan las 20 pedidas.
+  await page.getByLabel("Máx. por empresa").fill("4");
+  await page
+    .getByRole("button", { name: "Copiar WhatsApp", exact: true })
+    .click();
+  await expect(dialogo.getByRole("status").first()).toHaveText(
+    /^Van 20 de \d+: .*porque pediste 20\./,
+  );
+  await dialogo
+    .getByRole("button", { name: "Cerrar", exact: true })
+    .last()
+    .click();
+  // En el celular: «Todos los enlaces» baja un archivo aparte y la tarjeta no se sale de la pantalla.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page
+    .getByRole("button", { name: "Descargar CSV", exact: true })
+    .click();
+  const [descarga] = await Promise.all([
+    page.waitForEvent("download"),
+    page
+      .getByRole("button", { name: "Todos los enlaces", exact: true })
+      .click(),
+  ]);
+  expect(descarga.suggestedFilename()).toMatch(
+    /^enlaces-\d{4}-\d{2}-\d{2}-todas\.csv$/,
+  );
+  await expect(page.getByText(/Enlaces descargados: \d+/)).toBeVisible();
+  const ancho = await page.evaluate(() => document.documentElement.scrollWidth);
+  expect(ancho).toBeLessThanOrEqual(390);
 });
 
 test("resumen: tablero de una pantalla, sin menú propio, con dirección por sección", async ({
@@ -1136,7 +1187,7 @@ test("contrato v23 y v30: ubicaciones en filas, permiso de trabajo, horario y ci
     ubicaciones: [{ paises: ["CO"], ciudades: [], modalidades: ["remoto"] }],
   };
   const r = await request.put("/api/config", {
-    headers: { Origin: "http://127.0.0.1:8001" },
+    headers: { Origin: ORIGEN },
     data: {
       revision: cfg.revision,
       configuracion: {
@@ -1149,7 +1200,7 @@ test("contrato v23 y v30: ubicaciones en filas, permiso de trabajo, horario y ci
   });
   expect(r.ok()).toBe(true);
   const publicar = await request.post("/api/config/publicar", {
-    headers: { Origin: "http://127.0.0.1:8001" },
+    headers: { Origin: ORIGEN },
     data: { revision: (await r.json()).revision },
   });
   expect(publicar.ok()).toBe(true);
@@ -1980,7 +2031,7 @@ test("P-21.42: Mensajes como un chat y «Editar plantilla»", async ({
   ).toBeVisible();
   const libre = (await mensajesHoy()).find((b) => !b.editado)!;
   await page.request.patch(`/api/borradores/${libre.id}`, {
-    headers: { Origin: "http://127.0.0.1:8001" },
+    headers: { Origin: ORIGEN },
     data: { estado: "pendiente" },
   });
   await page.reload();
@@ -2528,7 +2579,7 @@ test("contrato v49: una fila presencial o híbrida sin ciudad no se aplica y el 
     { paises: [perfil.vive_en], ciudades: [], modalidades: ["presencial"] },
   ];
   const r = await request.put("/api/config", {
-    headers: { Origin: "http://127.0.0.1:8001" },
+    headers: { Origin: ORIGEN },
     data: { revision: estado.revision, configuracion: cfg },
   });
   expect(r.ok()).toBe(true);
@@ -2551,7 +2602,7 @@ test("huecos por país: aviso al aplicar, tabla y copiar pedido de fuente nueva"
   page,
   request,
 }) => {
-  const cab = { Origin: "http://127.0.0.1:8001" };
+  const cab = { Origin: ORIGEN };
   const estado = await (await request.get("/api/config")).json();
   const cfg = structuredClone(estado.borrador);
   // Otras pruebas pueden dejar perfiles a medio editar: aquí todos quedan en remoto, y el primero vive en Ghana.
