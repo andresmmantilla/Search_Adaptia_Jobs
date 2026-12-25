@@ -136,7 +136,7 @@ def test_despues_la_bodega_reparte_su_lote_completo(cfg, monkeypatch, tmp_path):
     repo.tablas["entregas_diarias"] += _lote_de_hoy(cfg)
     ejecutor.registrar(repo, repo.version, hoy(), revision_lote=1)  # la Bodega de las 6:30
     lote = {r["vacante_id"] for r in _lote_de_hoy(cfg)}
-    for perfil, vacantes in _por_perfil(repo).items():
+    for vacantes in _por_perfil(repo).values():
         assert len(vacantes) == 6 and set(vacantes) <= lote  # su meta, toda del lote del día
 
 
