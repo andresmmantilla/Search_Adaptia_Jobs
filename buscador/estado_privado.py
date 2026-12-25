@@ -205,7 +205,8 @@ CAMPOS_REPORTE = {
                            "vacantes_en_bodega", "crudas_hoy", "nuevas_hoy", "descartes", "por_familia",
                            "por_pais", "por_fuente", "por_modalidad", "ubicacion_por_confirmar", "catalogo",
                            "capturada_en", "frescura", "embudo_idioma", "verificacion_enlaces", "estado_operativo",
-                           "apify")},  # 8.2: gasto y rendimiento de Apify, solo cifras del día y del mes
+                           "apify",  # 8.2: gasto y rendimiento de Apify, solo cifras del día y del mes
+                           "posts_fallidos")},  # P-24.8: 1 si la lectura de posts falló al asignar (lo lee el Vigía)
     "consulta": lambda v: "(privada)" if v else "",   # texto de una búsqueda profunda: puede ser el nombre de un cargo
     "fuentes": fuentes_publicas,
     "entrega": lambda v: _sin_cargos(entrega_publica(v)),

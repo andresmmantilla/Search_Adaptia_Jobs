@@ -1242,9 +1242,21 @@ puede comprobar (v50). Presupuestos en `datos/config.yaml`.
 ## 17. Supabase y migraciones
 
 - **No se modifica SQL ya registrado:** se añade una migración nueva (también a `ENSAYABLES` y a
-  `pruebas/test_migraciones.py`). Migraciones actuales: 002 a 026 (v2–v48; 022 = tabla privada `estado_trabajo`, 27 nov;
+  `pruebas/test_migraciones.py`). Migraciones actuales: 002 a 027 (v2–v48; 022 = tabla privada `estado_trabajo`, 27 nov;
   025 = tabla privada `reclutadores`, P-20.3, 29 nov; 026 = columna opcional `panel_asignaciones.resumen` y las
-  funciones `huella_descripcion` y `panel_guardar_resumenes`, solo `service_role`, P-21.34, 1 dic).
+  funciones `huella_descripcion` y `panel_guardar_resumenes`, solo `service_role`, P-21.34, 1 dic; 027 = índice
+  `catalogo_tipo_id`, P-24.8, 24 dic).
+- **Lectura de posts al asignar (SQL 027, P-24.8, 24 dic):** «completar con posts» lee los posts activos de la ventana
+  por páginas ordenadas por `id`. Sin índice para `datos->>'tipo'` recorría todo el catálogo y, en 13 de 42 búsquedas
+  (4-24 dic), Supabase la cortaba a los ~8 s (`[aviso] ejecutor:334: ErrorRepositorio`): ese día nadie recibía posts.
+  027 añade el índice de expresión `catalogo_vacantes((datos->>'tipo'), id)` (no parcial: los valores llegan como
+  parámetros de PostgREST; `pruebas/probar_posts_indice.py` comprueba el plan en PostgreSQL, también genérico). Un
+  error de la API guarda en `ErrorRepositorio.codigo` el estado HTTP y el código de PostgreSQL (p. ej.
+  `HTTP 500 57014`, nunca el mensaje) y el fallo de posts lo deja en el registro (`[aviso] ejecutor:334 HTTP 500 57014: …`). La salud de
+  la Bodega lleva la cifra `posts_fallidos` (1 = falló, 0 = leyó bien; sin la cifra, no intentó posts), que el
+  ejecutor añade a los archivos de salud de su pasada tras asignar (`publicar.anotar_salud`); se publica (lista
+  blanca) y el Vigía avisa (`posts_fallidos`, no urgente) con 2 búsquedas completas seguidas (cuenta en la memoria de
+  fuentes); guía en [SI_ALGO_FALLA.md](SI_ALGO_FALLA.md#posts-sin-leer). Sin SQL 027 aplicada todo funciona como antes.
 - **Resumen por asignación (SQL 026, P-21.34):** cada asignación guarda lo que el panel lee de la descripción para
   mostrarla en «Vacantes» (etiquetas, avisos de funciones, inglés exigido, tipo de contrato y largo) con la huella de la
   descripción, del título, del cargo y de las reglas. El panel lee las asignaciones sin `description_full` y usa el
