@@ -1,13 +1,14 @@
 """8.1 (decisiones del cliente, 27 nov): huecos por país, solo para el operador. Perfiles ficticios."""
 import uuid
 from collections import Counter
+from datetime import date, timedelta
 
 from fastapi.testclient import TestClient
 
 from panel import afinidad, ejecutor, huecos, servicio
 from panel.api import crear_app
 from panel.modelos import Configuracion
-from panel.repositorio import RepositorioDemo, configuracion_demo
+from panel.repositorio import RepositorioDemo, configuracion_demo, hoy
 
 MINIMO = servicio.AVISO_BAJO  # P-11.3: los huecos se miden con la meta (10), no con el rescate (5)
 
@@ -102,7 +103,7 @@ def _repo_con(cfg):
     repo = RepositorioDemo()
     repo.operativa = lambda fecha: {"revision": 1, "configuracion": cfg}
     repo.versiones = lambda revisiones: {int(r): cfg for r in revisiones}
-    repo.ejecuciones = lambda: [{"id": f"e{i}", "fecha": "2026-11-1" + str(7 - i), "revision": 1} for i in range(4)]
+    repo.ejecuciones = lambda: [{"id": f"e{i}", "fecha": (date.fromisoformat(hoy()) - timedelta(days=i)).isoformat(), "revision": 1} for i in range(4)]
     repo.asignaciones_por_perfil = lambda ids: Counter()
     return repo
 
@@ -112,7 +113,7 @@ def test_indeed_cuenta_como_fuente_local_en_la_tabla_y_en_la_fila():
     assert "Indeed" in ejecutor.fuentes_en("DE") and huecos.fuentes_locales("DE") == ["Indeed"]
     assert huecos.fuentes_locales("GH") == []
     cfg = _cfg({"de": {"vive_en": "DE", "idiomas": ["en"]}, "gh": {"vive_en": "GH", "idiomas": ["en"]}})
-    cob = servicio.cobertura(_repo_con(cfg), "2026-11-17")
+    cob = servicio.cobertura(_repo_con(cfg), hoy())
     filas = {f["vive_en"]: f for f in cob["perfiles"]}
     for pais, limitada in (("DE", False), ("GH", True)):
         f = filas[pais]
