@@ -371,7 +371,7 @@ título al cargo · *Comunidad* = el cliente que es el grupo de WhatsApp.
   salen del original, nunca del agregador.
   | Agregador | Estado | Cómo |
   |---|---|---|
-  | Jobgether | conectado en la Bodega (`buscador/fuentes/jobgether.py`); se acredita con su primera corrida (`salud` → «Jobgether») | API pública `/astroapi/ai/jobs.json` + ficha `/offer/<id>` (de ella solo el `applyUrl`) → original (Pandapé, Workable, Gupy, Teamtailor, Comeet…) |
+  | Jobgether | ⛔ **apagado** (`jobgether_fichas: 0`, P-24.2, 24 dic): hoy no cumple (4) ni (6). Desde el 12 dic la ficha `/offer/<id>` responde 403 con desafío de Cloudflare (`cf-mitigated: challenge`), también desde fuera de GitHub (10 de 10 el 24 dic), y la API no trae el original; aun cuando abría (1–11 dic) dio 0–3 avisos al día. El código queda (`buscador/fuentes/jobgether.py`) | Se reactiva solo si su API trae el enlace original (o la ficha vuelve a abrir sin desafío): poner `jobgether_fichas` > 0 |
   | IxDF jobs | ⛔ aprobado por Oscar pero **no se lee**: su robots.txt prohíbe `/jobs/*/apply` (verificado el 30 nov), que es el único camino al original; la ficha no lo muestra | Se reactiva solo si robots.txt lo permite o la ficha muestra el original |
   Siguen fuera (no pasan el criterio por bloqueo, captcha, clave o registro): Jooble, Careerjet/Opcionempleo, Adzuna,
   Talent.com, Google Jobs, Vacantes Remotas, Himalayas (como fuente; sigue aportando nombres de empresas).
@@ -460,7 +460,7 @@ puede comprobar (v50). Presupuestos en `datos/config.yaml`.
 | Bumeran, ZonaJobs, Laborum, Multitrabajos, Konzerta | AR (Bumeran y ZonaJobs), MX, PE, VE, CL, EC, PA. En AR cada turno se pide en los dos portales (gasta el doble del presupuesto común; el orden lo decide el portal principal); cada portal lleva aparte su descanso, sus nombres ya buscados hoy y sus truncadas. API pública del portal; comprobación con su ficha (activo y mismo título); verse en la búsqueda **no** comprueba; un portal en descanso recibe una oportunidad más al final. Si alguien del cargo acepta remoto en ese país, también turno remoto («AR:REMOTO», «AR:ES:REMOTO») con el filtro «Remoto» de la propia API (`modalidad_trabajo`); el turno remoto solo se pide si la búsqueda general de ese cargo y país llenó la página (≥ 100 avisos) en la última corrida o en esta; si no, la general ya trae las remotas. No sube el presupuesto y la modalidad la sigue diciendo el aviso. **P-21.21:** antes de los turnos, en cada portal donde alguien acepta remoto, barrido remoto sin palabra clave (`query` vacía + filtro «Remoto», hasta 2 páginas por portal y como mucho un cuarto del presupuesto) que guarda solo los avisos de un cargo buscado; si leyó todo el inventario remoto, los turnos remotos por cargo de ese portal no se piden. Una búsqueda que llena la página (100) lee las siguientes (hasta 3 páginas) mientras lo más viejo siga dentro de los días pedidos; todo cuenta en el presupuesto. **P-21.26:** 6 nombres por turno (12 en español; uno más si quien la necesita va grave), nombres nuevos cada día (con 12, todos en 2 días); presupuesto de noche `min(480, cargos × 48)` | v50, v51, P-17.8, P-21.21, P-21.26 |
 | InfoJobs (ES) | Nunca se abre la ficha (captcha). 5 búsquedas por corrida y 15 páginas al día; se detiene al primer captcha. Con `INFOJOBS_CLIENT_ID`/`INFOJOBS_CLIENT_SECRET` usa la API oficial (solo en `bodega.yml` y `profunda.yml`): una ficha de hoy «activo» con descripción comprueba, «archivado» o «borrado» cierra, lo demás —también un 404— no decide; la captura horaria y el panel no reciben las claves y vale la comprobación de la última búsqueda (24 h) | v50 |
 | Tecnoempleo (ES) | Portal (no agregador) por decisión de Oscar; ficha con `JobPosting`; comprobación normal | v50 |
-| Jobgether (lista blanca, §8) | Agregador: solo descubre. API pública `/astroapi/ai/jobs.json` (permitida por robots.txt; nunca `/api/v1/jobs?…`) con palabras en español (`jobgether.consultas`, por fecha, `paginas` de 25) y la ficha `/offer/<id>` (sin parámetros) solo para su `applyUrl`. Se descartan: avisos de más de 30 días, títulos sin cargo del mapa, variantes repetidas (título + empresa normalizados), más de `tope_empresa` (3) por empresa, postulación dentro de Jobgether, original agregador o desconocido, original caído o que lleva a login, cerrado o viejo. Título, empresa, país, modalidad, fecha y descripción salen del `JobPosting` del original; sin él, título y empresa del aviso y el texto del empleador que copia la ficha, con país, modalidad y fecha vacíos. `jobgether_fichas` (80) por noche, `minutos` (20) como máximo; una oferta ya abierta no se reabre en 45 días (estado `jobgether`). Comprobación normal del original | P-21.9 |
+| Jobgether (lista blanca, §8) | **Apagado desde el 24 dic (P-24.2, `jobgether_fichas: 0`; ver §8).** Agregador: solo descubre. API pública `/astroapi/ai/jobs.json` (permitida por robots.txt; nunca `/api/v1/jobs?…`) con palabras en español (`jobgether.consultas`, por fecha, `paginas` de 25) y la ficha `/offer/<id>` (sin parámetros) solo para su `applyUrl`. Se descartan: avisos de más de 30 días, títulos sin cargo del mapa, variantes repetidas (título + empresa normalizados), más de `tope_empresa` (3) por empresa, postulación dentro de Jobgether, original agregador o desconocido, original caído o que lleva a login, cerrado o viejo. Título, empresa, país, modalidad, fecha y descripción salen del `JobPosting` del original; sin él, título y empresa del aviso y el texto del empleador que copia la ficha, con país, modalidad y fecha vacíos. `jobgether_fichas` (80) por noche, `minutos` (20) como máximo; una oferta ya abierta no se reabre en 45 días (estado `jobgether`). Comprobación normal del original | P-21.9 |
 | Tableros remotos | Remotive y Working Nomads con el enlace original; Himalayas, We Work Remotely, RemoteOK y Jobicy solo aportan empresas | reglas de integridad |
 | Apify | Ver §10: solo posts para quien va corto | v11, v28, P-16.2 |
 | Descartadas | OCC (bloquea); Brave y avisos por correo retirados el 16 nov; IxDF (robots.txt prohíbe el camino al original, §8) | v27, v50, P-21.9 |
@@ -496,7 +496,11 @@ puede comprobar (v50). Presupuestos en `datos/config.yaml`.
   como antes. **Vuelta atrás sola:** si en una corrida hay un bloqueo duro (999, captcha, redirección a login o
   authwall) o los 429 llegan al 60 % de las peticiones (`devolver_si_429`, contadas desde `devolver_desde` = 20), la
   fuente vuelve al ritmo de antes el resto de esa corrida (también en el refuerzo), anota `ritmo_devuelto: true` y
-  `ritmo_motivo`, deja `[aviso] linkedin:ritmo` en el registro y el Vigía avisa con
+  `ritmo_motivo` y deja `[aviso] linkedin:ritmo` en el registro. **Aviso del Vigía (P-24.2, 24 dic; reemplaza
+  «avisa cada vez que se devuelve»):** una devolución suelta NO es aviso. El Vigía solo avisa por LinkedIn
+  (`linkedin_ritmo`, no urgente) si la última búsqueda completa tuvo un bloqueo duro (`bloqueos_duros` > 0), o
+  (`linkedin_bajo`) si LinkedIn trajo menos de `vigia_linkedin.minimo` avisos (400, ~el ritmo viejo) en
+  `vigia_linkedin.dias` (3) búsquedas completas seguidas (cuenta en la memoria de fuentes, `linkedin_bajos`); guía en
   [SI_ALGO_FALLA.md](SI_ALGO_FALLA.md#linkedin-ritmo). **Vuelta atrás a mano, sin código:** `linkedin_ritmo.activo:
   false` deja todo exactamente como antes del 30 nov (pausas de `presupuestos.pausa_linkedin`, 45–75 s tras un 429,
   corte a los 4 seguidos). Se mide en las estadísticas de LinkedIn (también en la captura horaria): `peticiones`,
@@ -1106,8 +1110,13 @@ puede comprobar (v50). Presupuestos en `datos/config.yaml`.
   Bodega, Captura, Reloj y Copia semanal; base contra 500 MB y copias contra 1 GB (80 % aviso, 95 % urgente); archivo
   más grande de `publicado` contra 100 MB; 30 días sin commits en `main`; `datos/caducidades.yaml` (180 días antes
   para soporte, 30 para claves). Avisa en un solo issue abierto «Atención: Adaptia» (etiqueta `vigia`, permiso
-  `issues: write` solo en vigia.yml): lo abre o comenta si hay avisos nuevos, mencionando a la variable
-  `AVISO_GITHUB_USUARIO` (sin ella, sin mención), y lo cierra cuando todo vuelve a estar en orden. Si GitHub no deja
+  `issues: write` solo en vigia.yml): lo abre o comenta si hay avisos nuevos y lo cierra cuando todo vuelve a estar en
+  orden. **Menciones solo en URGENTES (Oscar, 24 dic, P-24.2; reemplaza «mencionando en cada apertura y comentario»):**
+  la variable `AVISO_GITHUB_USUARIO` (sin ella, sin mención) solo se menciona si hay un aviso URGENTE: al abrir, si
+  alguno de los avisos es urgente; al comentar, si entra un urgente nuevo. Un issue que se abre sin urgentes va sin
+  mención (así nadie queda suscrito a él). Solo se comenta cuando ENTRA un aviso que no estaba (la firma guarda un
+  sha256 corto por aviso, sin cifras); si solo DESAPARECEN avisos, no se comenta. «Todo en orden» cierra el issue SIN
+  comentario. Si GitHub no deja
   abrir o comentar, la corrida queda en rojo. El texto es de lista blanca: frases fijas de 1 paso, cifras y fechas, nunca datos
   de clientes ni claves. No reintenta ni arregla nada: una Bodega en rojo sigue sin repetirse sola.
 - **Vigía según el plan y huecos sin aviso** (P-18.6, 29 nov):
@@ -1128,9 +1137,12 @@ puede comprobar (v50). Presupuestos en `datos/config.yaml`.
   - Fuente en cero o con error (`de_fuentes`, P-18.6 y P-21.33): lee el reporte público de la Bodega completa
     `datos/salud_bodega_completa.json` (si aún no existe, `datos/salud_bodega.json`). Cada búsqueda completa cuenta una
     vez por `ejecucion_id` y como mucho una por día (`fecha`: si ese día hubo dos, cuenta la primera que vio el Vigía);
-    no cuentan capturas, búsquedas profundas, «Buscar ahora» para quien falta ni AVERÍAs. Por fuente: `omitida` o
-    `busquedas` 0 dejan las cuentas igual; con avisos > 0 las dos vuelven a cero (aunque luego la bloquearan); con 0
-    avisos y `error`, `bloqueada` o todas sus peticiones fallidas (`busquedas`/`fallidas`, `consultas`/
+    no cuentan capturas, búsquedas profundas, «Buscar ahora» para quien falta ni AVERÍAs. Por fuente: una fuente
+    APAGADA a propósito (`omitida: "sin presupuesto"`, su presupuesto en 0 en `config.yaml`) se olvida: sus cuentas
+    vuelven a 0 y su aviso se cierra (P-24.2); cualquier otra `omitida` (p. ej. Apify «presupuesto agotado», sin
+    crédito) o `busquedas` 0 dejan las cuentas igual; con avisos > 0 las dos vuelven a cero (aunque luego la
+    bloquearan); con 0 avisos y `error`, `bloqueada`, bloqueos anotados (`descartadas.bloqueos` > 0, P-24.2: así
+    Jobgether contaba sus 403/429) o todas sus peticiones fallidas (`busquedas`/`fallidas`, `consultas`/
     `consultas_fallidas`, `tableros`/`fallidos`, `sitemaps`/`sitemaps_fallidos`) suma un error; con 0 avisos sin error
     suma un cero y borra los errores. Aviso «en cero» a 3 seguidas (`fuente_cero`) y «dio error o quedó bloqueada» a 2
     seguidas (`fuente_error`; si avisa por error no avisa también por cero). Se vigilan aparte, con el nombre entre

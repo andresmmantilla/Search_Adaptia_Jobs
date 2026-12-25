@@ -82,6 +82,12 @@ linkedin_ritmo:
   devolver_si_429: 0.6
   devolver_desde: 20
 
+# P-24.2 (24 dic): cuándo avisa el Vigía por LinkedIn, además de un bloqueo duro: si trae menos de `minimo` avisos en
+# `dias` búsquedas completas seguidas (~400 = el ritmo viejo). Una devolución suelta del ritmo ya no es aviso.
+vigia_linkedin:
+  minimo: 400
+  dias: 3
+
 # Apify (P-16.2, idea de Oscar del 28 nov): el crédito va entero a POSTS de LinkedIn («estamos contratando…», el
 # mercado oculto) para los perfiles bajo min(meta, `cobertura.rescate_bajo`), primero quien hoy va en 0. Las fichas formales de
 # LinkedIn ya las trae gratis la búsqueda pública (el 28 nov, 147 de 154 del rescate formal ya se habían recibido).
@@ -213,7 +219,8 @@ presupuestos:
   trabajando_fichas: 80        # P-21.22: fichas de Trabajando.com (Chile; sitemap + JobPosting; ~450 avisos nuevos al día)
   tecoloco_fichas: 80          # P-21.22: fichas de Tecoloco (SV, GT, HN, NI, CR, DO; sitemap + JobPosting; ~220 al día)
   torre_fichas: 60             # P-17.4: fichas nuevas de Torre (sitemaps es/en + JobPosting; ~700 KB cada una)
-  jobgether_fichas: 80         # P-21.9: ofertas de Jobgether que se abren para tomar el enlace original (2 peticiones cada una)
+  jobgether_fichas: 0          # P-24.2 (24 dic): APAGADO. Su ficha pide el desafío de Cloudflare desde el 12 dic y la API no
+                               # trae el original (contrato §8). Se reactiva (p. ej. 80) solo si su API trae el enlace original
   pausa_linkedin: [1.0, 2.5]   # segundos entre peticiones a LinkedIn (con linkedin_ritmo.activo: false; si no, su `pausa`)
   indeed_busquedas: 90
   # Contrato v50: en la búsqueda de cada noche del panel, Indeed repasa los 30 días completos de cada cargo y país

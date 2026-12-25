@@ -413,6 +413,9 @@ abajo.
   país de ese portal.
 - **El paso:** [llama a un desarrollador](#llamar-desarrollador) esta semana y dile el nombre de la fuente. Él usa
   las herramientas `diagnostico` o `nueva-fuente`. Si el portal vuelve a traer vacantes, el aviso se va solo.
+- **Si la fuente se apagó a propósito** (su presupuesto en 0 en `datos/config.yaml`, como Jobgether desde el 24 dic),
+  el Vigía la olvida y el aviso se va solo tras la siguiente Bodega completa (P-24.2). Una fuente que se detiene por
+  falta de crédito (Apify) no se olvida: conserva su cuenta.
 - **Si la fuente es LinkedIn:** lee antes [LinkedIn deja de traer vacantes](#linkedin-sin-vacantes): hay cosas que no
   se deben hacer.
 - **Desde el 1 dic (P-21.33)** el Vigía lee la salud de la **Bodega completa** (`datos/salud_bodega_completa.json`; la
@@ -436,8 +439,8 @@ abajo.
 - **¿Afecta al cliente?** Poco y poco a poco: los demás portales siguen. Afecta más a los clientes del país de ese
   portal.
 - **Qué mirar:** en la rama `publicado`, `datos/salud_bodega_completa.json` → `fuentes` → el nombre de la fuente:
-  `error` (solo el tipo, por ejemplo `ConnectTimeout`), `bloqueada`, o `fallidas` igual a `busquedas` (en Jobgether
-  `consultas_fallidas` igual a `consultas`; en Portales de empresas `por_sistema` → el sistema → `leidos` en 0 y
+  `error` (solo el tipo, por ejemplo `ConnectTimeout`), `bloqueada`, `descartadas` → `bloqueos` mayor que 0 con
+  `avisos` en 0 (P-24.2), o `fallidas` igual a `busquedas` (en Jobgether `consultas_fallidas` igual a `consultas`; en Portales de empresas `por_sistema` → el sistema → `leidos` en 0 y
   `fallidos` > 0; en un barrido, `barrido_remoto` → `fallidas` igual a `peticiones` o `paginas`).
 - **El paso:** [llama a un desarrollador](#llamar-desarrollador) esta semana y dile el nombre de la fuente. **Nunca se
   intenta saltar un bloqueo** (ni cookies, ni sesión, ni otro ritmo): si el portal prohíbe el uso en su robots.txt o
@@ -463,7 +466,7 @@ más puede fallar.
   - **No pongas cookies** ni claves de LinkedIn en ningún sitio (GitHub, Render, Supabase).
   - **No subas el ritmo** ni acortes las esperas del sistema: eso empeora el bloqueo. Desde el 30 nov hay una
     **prueba** de un ritmo más rápido en la Bodega: si LinkedIn deja de traer vacantes, lo primero es apagarla
-    (`activo: false`, ver [LinkedIn volvió solo al ritmo de antes](#linkedin-ritmo)).
+    (`activo: false`, ver [LinkedIn nos bloqueó o trae menos de 400](#linkedin-ritmo)).
   - No lances la Bodega una y otra vez esperando que vuelva.
 - **El paso:** [llama a un desarrollador](#llamar-desarrollador) y dale **la fecha en que empezó** y **el enlace de la
   corrida** de la Bodega (Actions → Bodega nocturna → la última). Con eso decide.
@@ -471,28 +474,31 @@ más puede fallar.
   traspaso), sumar más fuentes en español, o esperar si el bloqueo es pasajero.
 
 <a id="linkedin-ritmo"></a>
-### LinkedIn volvió solo al ritmo de antes (prueba del 30 nov)
+### LinkedIn nos bloqueó del todo, o trajo menos de 400 vacantes varios días seguidos
 
-Desde el 30 nov, por decisión de Oscar, la Bodega **prueba** pedirle a LinkedIn al ritmo de la captura horaria: ante
-un freno (un «429») espera 5–10 segundos en vez de un minuto, y tras 4 frenos seguidos descansa 2 minutos y medio. Es
-una prueba **con vuelta atrás**: si LinkedIn bloquea más, se devuelve.
+Desde el 30 nov, por decisión de Oscar, la Bodega pide a LinkedIn al ritmo de la captura horaria: ante un freno (un
+«429») espera 5–10 segundos en vez de un minuto, y tras 4 frenos seguidos descansa 2 minutos y medio. Con este ritmo
+un día normal trae unas 1.000 vacantes; uno frenado, unas 250; el ritmo viejo traía unas 455 de media. Si en una
+corrida LinkedIn frena mucho, la Bodega vuelve sola al ritmo de antes el resto de esa corrida y al día siguiente
+prueba otra vez el nuevo. **Esa vuelta atrás suelta es normal y no avisa** (P-24.2, 24 dic).
 
-- **Cómo se reconoce:** te llega el aviso del Vigía «LinkedIn volvió solo al ritmo de antes». En el registro de la
-  Bodega (Actions → Bodega nocturna → la corrida) sale una línea `[aviso] linkedin:ritmo`.
-- **Qué significa:** en esa corrida LinkedIn respondió con un **bloqueo duro** (código 999, un captcha o la página
-  de iniciar sesión) o frenó **6 de cada 10 peticiones o más**. El sistema volvió solo al ritmo de antes el resto de
-  esa corrida. Al día siguiente vuelve a probar el ritmo nuevo.
-- **¿Afecta al cliente?** Poco ese día: LinkedIn trae algo menos, como antes del 30 nov.
-- **Qué mirar** (en la rama `publicado`, archivo `datos/salud_bodega.json`, dentro de `fuentes` → `LinkedIn`):
-  - `ritmo_devuelto`: `true` si volvió al ritmo de antes; `ritmo_motivo` dice por qué («bloqueo duro» o «muchos 429»).
+- **Cuándo avisa el Vigía (no es urgente):**
+  - «LinkedIn nos bloqueó del todo (bloqueo duro)»: en la última Bodega LinkedIn respondió con un **bloqueo duro**
+    (código 999, un captcha o la página de iniciar sesión). Avisa aunque el ritmo nuevo ya esté apagado.
+  - «LinkedIn trajo menos de 400 vacantes en cada una de las últimas N búsquedas»: varias Bodegas seguidas (3, en
+    `datos/config.yaml` → `vigia_linkedin`) por debajo del ritmo viejo.
+- **¿Afecta al cliente?** Algo: llegan menos vacantes de LinkedIn mientras dure.
+- **Qué mirar** (en la rama `publicado`, archivo `datos/salud_bodega_completa.json`, dentro de `fuentes` →
+  `LinkedIn`):
+  - `bloqueos_duros`: debe ser **0**.
+  - `avisos`: cuántas trajo; `ritmo_devuelto` y `ritmo_motivo` dicen si volvió al ritmo de antes y por qué.
   - `peticiones` y `bloqueos_429`: si `bloqueos_429` pasa de la mitad de `peticiones`, LinkedIn está frenando mucho.
-  - `bloqueos_duros`: debe ser **0**. Uno solo ya es motivo para devolver.
-  - `busquedas`: con el ritmo nuevo deberían ser 150 o más (antes, unas 40).
-- **El paso — devolverlo sin tocar código** (si el aviso sale **dos días seguidos**, si `bloqueos_duros` no es 0 o
-  si LinkedIn deja de traer vacantes):
+- **El paso:** [llama a un desarrollador](#llamar-desarrollador) con el enlace del issue. **Solo** si los bloqueos
+  duros se repiten o LinkedIn sigue por debajo de ~400 vacantes varios días, el ritmo nuevo se apaga sin tocar código:
   1. GitHub → el repositorio → carpeta `datos` → `config.yaml` → el lápiz (editar).
   2. Busca la sección `linkedin_ritmo:` y cambia `activo: true` por `activo: false`.
   3. Pulsa **«Commit changes»**. Desde la siguiente Bodega todo vuelve exactamente a como era antes del 30 nov.
+  Un día frenado suelto **no** es motivo para apagarlo: apagado, todos los días serían como el ritmo viejo (~455).
 - **No hagas:** no bajes `espera_429` ni `descanso`, ni pongas cookies o sesión de LinkedIn. Para volver a probar el
   ritmo nuevo más adelante, [llama a un desarrollador](#llamar-desarrollador).
 
@@ -519,6 +525,11 @@ una prueba **con vuelta atrás**: si LinkedIn bloquea más, se devuelve.
   más tarde; si sigue, [llama a un desarrollador](#llamar-desarrollador)).
 
 ### Jobgether (agregador de la lista blanca) deja de traer vacantes o se bloquea
+
+> **Apagado desde el 24 dic (P-24.2):** `jobgether_fichas: 0`. Desde el 12 dic su ficha `/offer/` responde con el
+> desafío anti-bot de Cloudflare (también fuera de GitHub) y su API no trae el enlace original; aun cuando funcionaba
+> traía 0–3 vacantes al día. No hay que vigilarlo. Se reactiva (p. ej. `jobgether_fichas: 80`) solo si un desarrollador
+> comprueba que su API trae el enlace original o que la ficha vuelve a abrir sin desafío. Lo de abajo vale entonces.
 
 - **Qué es:** Jobgether es un sitio que junta avisos de otros. Solo se usa para **descubrir** el aviso original de la
   empresa (Pandapé de Computrabajo, Workable, Gupy…); nunca se entrega su enlace. Trae sobre todo atención al cliente,

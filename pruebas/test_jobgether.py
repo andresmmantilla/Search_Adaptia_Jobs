@@ -177,7 +177,8 @@ def test_la_bodega_la_conecta_con_su_presupuesto(monkeypatch, tmp_path):
     llamadas = []
     monkeypatch.setattr(jobgether, "buscar", lambda *a, **k: (llamadas.append((a, k)) or ([], {"avisos": 0})))
     cfg = bodega.config()
-    assert cfg["presupuestos"]["jobgether_fichas"] > 0 and bodega.PRUEBA["jobgether_fichas"] <= 4
+    # P-24.2 (24 dic): apagado en config.yaml (ficha con desafío de Cloudflare); el código sigue listo para reactivarlo.
+    assert cfg["presupuestos"]["jobgether_fichas"] == 0 and bodega.PRUEBA["jobgether_fichas"] <= 4
     assert cfg["jobgether"]["consultas"] and cfg["jobgether"]["tope_empresa"] >= 1
     for clave in list(cfg["presupuestos"]):
         if clave.endswith("busquedas") or clave.endswith("fichas") or clave.endswith("paginas"):
