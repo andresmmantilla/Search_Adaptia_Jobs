@@ -373,17 +373,19 @@ def test_abre_comenta_solo_lo_nuevo_y_cierra_al_volver_a_verde(tmp_path, entorno
     firma.write_text("", encoding="utf-8")                        # ayer todo en orden
     correr(100 * MB)
     assert api.issues == {} and api.comentarios == []             # en orden y sin issue: nada
-    correr(420 * MB)                                              # aviso: abre el issue con la mención
+    correr(420 * MB)                                              # aviso (no urgente): abre el issue SIN mención
     issue = api.issues[1]
     assert issue["title"] == "Atención: Adaptia" and issue["labels"] == ["vigia"] and issue["state"] == "open"
-    assert "La base de Supabase ocupa el 84 %" in issue["body"] and issue["body"].endswith("Para @persona-de-soporte.")
+    assert "La base de Supabase ocupa el 84 %" in issue["body"] and "@" not in issue["body"]  # P-24.2
     correr(430 * MB)                                              # mismo aviso, otra cifra: no comenta
     assert api.comentarios == []
-    correr(430 * MB, corridas={"bodega": [_corrida(2, "failure")]})  # aviso nuevo: comenta en el mismo issue
+    correr(430 * MB, corridas={"bodega": [_corrida(2, "failure")]})  # entra un URGENTE: comenta con la mención
     assert len(api.issues) == 1 and api.comentarios[-1][0] == 1 and "Bodega nocturna" in api.comentarios[-1][1]
-    assert "@persona-de-soporte" in api.comentarios[-1][1]
-    correr(100 * MB)                                              # todo en orden: comenta y cierra, sin mención
-    assert api.issues[1]["state"] == "closed" and api.comentarios[-1][1] == "Adaptia · Vigía 2026-11-28: todo en orden."
+    assert api.comentarios[-1][1].endswith("Para @persona-de-soporte.")
+    correr(430 * MB)                                              # P-24.2: solo desapareció uno: no comenta
+    assert len(api.comentarios) == 1
+    correr(100 * MB)                                              # P-24.2: todo en orden: cierra SIN comentario
+    assert api.issues[1]["state"] == "closed" and len(api.comentarios) == 1
     correr(420 * MB)                                              # vuelve a fallar: issue nuevo
     assert len(api.issues) == 2 and api.issues[2]["state"] == "open"
     assert TOKEN not in capsys.readouterr().err
@@ -398,7 +400,65 @@ def test_sin_firma_anterior_y_con_issue_abierto_comenta_por_si_acaso():
     assert vigia.avisar(github, "x", True, False, "@a") == "nada"
     assert vigia.avisar(github, "y", False, True) == "cerrado"
     assert vigia.avisar(github, "y", False, True) == "nada"
-    assert api.etiquetas == {"vigia"}
+    assert api.etiquetas == {"vigia"} and len(api.comentarios) == 1      # P-24.2: el cierre no comenta
+    assert "@a" not in api.comentarios[0][1] and "@a" not in api.issues[1]["body"]  # sin urgentes, sin mención
+
+
+# ── P-24.2 (Oscar, 24 dic): la mención solo con URGENTES; sin comentar lo que desaparece ni «todo en orden» ─────────
+def test_issue_sin_urgentes_se_abre_sin_mencion_y_con_urgente_con_mencion():
+    api = GitHubFalso()
+    github = vigia.GitHub("dueno/repo", TOKEN, api)
+    assert vigia.avisar(github, "x", True, True, "@a") == "abierto"
+    assert "@a" not in api.issues[1]["body"]
+    vigia.avisar(github, "y", False, True)
+    assert vigia.avisar(github, "z", True, True, "@a", urgente=True) == "abierto"
+    assert api.issues[2]["body"].endswith("Para @a.")
+
+
+def test_comenta_con_mencion_solo_si_entra_un_urgente():
+    api = GitHubFalso()
+    github = vigia.GitHub("dueno/repo", TOKEN, api)
+    vigia.avisar(github, "x", True, True, "@a")
+    assert vigia.avisar(github, "x2", True, True, "@a", urgente=True) == "comentado"   # el urgente ya estaba
+    assert "@a" not in api.comentarios[-1][1]
+    assert vigia.avisar(github, "x3", True, True, "@a", urgente=True, urgente_nuevo=True) == "comentado"
+    assert api.comentarios[-1][1].endswith("Para @a.")
+
+
+def test_todo_en_orden_cierra_sin_comentario():
+    api = GitHubFalso()
+    github = vigia.GitHub("dueno/repo", TOKEN, api)
+    vigia.avisar(github, "x", True, True, "@a", urgente=True)
+    assert vigia.avisar(github, "Adaptia · Vigía 2026-11-29: todo en orden.", False, True) == "cerrado"
+    assert api.issues[1]["state"] == "closed" and api.comentarios == []
+
+
+def test_si_solo_desaparece_un_aviso_no_hay_comentario():
+    base, rojo = vigia.Aviso("base", pct=83), vigia.Aviso("flujo_rojo", True, flujo="bodega")
+    anterior = vigia.firma([base, rojo])
+    assert vigia.nuevos_avisos(anterior, [base]) == []                   # desapareció el rojo: nada nuevo
+    assert vigia.nuevos_avisos(anterior, [vigia.Aviso("base", pct=90), rojo]) == []  # otra cifra: el mismo
+    assert vigia.nuevos_avisos(vigia.firma([base]), [base, rojo]) == [rojo]
+    assert vigia.nuevos_avisos(None, [base]) == [base]                    # sin firma anterior: todo es nuevo
+    assert vigia.nuevos_avisos("", [base]) == [base]
+    # La firma vieja (un solo sha256 de todos) de un único aviso es la misma huella: no se reenvía al actualizar.
+    assert vigia.firma([base]) == vigia.firma([vigia.Aviso("base", pct=99)]) and " " not in vigia.firma([base])
+
+
+def test_main_no_comenta_cuando_solo_desaparece_un_aviso(tmp_path, entorno):
+    api, firma = GitHubFalso(), tmp_path / "firma.txt"
+    cad = _caducidades(tmp_path)
+
+    def correr(nombre, base, corridas=None):
+        carpeta = tmp_path / nombre
+        carpeta.mkdir()
+        vigia.main(["--datos", str(_carpeta(carpeta, corridas=corridas)), "--firma", str(firma)], ahora=AHORA,
+                   sesion=api, base=lambda: base, storage=lambda: 10, caducidades=cad)
+
+    correr("a", 420 * MB, corridas={"bodega": [_corrida(2, "failure")]})   # urgente + aviso: abre con la mención
+    assert api.issues[1]["body"].endswith("Para @persona-de-soporte.")
+    correr("b", 420 * MB)                                                 # se fue el urgente: sin comentario
+    assert api.comentarios == [] and api.issues[1]["state"] == "open"
 
 
 def test_sin_usuario_abre_el_issue_sin_mencion_y_lo_dice(tmp_path, entorno, monkeypatch, capsys):
@@ -494,7 +554,7 @@ def test_el_issue_real_lleva_la_guia_y_el_cierre_no(tmp_path, entorno):
     vigia.avisar(github, vigia.componer([vigia.Aviso("base", pct=83)], date(2026, 11, 28)), True, True, "@a")
     assert api.issues[1]["body"].startswith("Qué hacer con cada aviso")
     vigia.avisar(github, "Adaptia · Vigía 2026-11-29: todo en orden.", False, True)
-    assert api.comentarios[-1][1] == "Adaptia · Vigía 2026-11-29: todo en orden."
+    assert api.comentarios == [] and api.issues[1]["state"] == "closed"  # P-24.2: cierra sin comentario
 
 
 # ── El Reloj lo pide una vez al día ────────────────────────────────────────────────────────────────────────────────
@@ -722,6 +782,60 @@ def test_el_reporte_real_de_publicado_no_tiene_fuentes_en_cero_con_su_forma_actu
     for i in range(1, 6):
         avisos, memoria = vigia.de_fuentes(_salud(i, fuentes), memoria)
     assert avisos == [] and memoria["ceros"] == {}
+
+
+# ── P-24.2: LinkedIn bajo el ritmo viejo, contado en la memoria de fuentes ──
+def test_revisar_cuenta_linkedin_bajo_en_la_memoria(tmp_path):
+    memoria = tmp_path / "fuentes.json"
+    codigos = []
+    for i in (1, 2, 3):
+        carpeta = tmp_path / f"d{i}"
+        carpeta.mkdir()
+        _carpeta(carpeta)
+        salud = {"modo": "diario", "ejecucion_id": str(i), "fecha": f"2026-12-{i:02d}",
+                 "fuentes": {"LinkedIn": {"avisos": 200, "bloqueos_duros": 0}}}
+        (carpeta / "salud_bodega.json").write_text(json.dumps(salud), encoding="utf-8")
+        avisos = vigia.revisar(carpeta, AHORA, base=lambda: MB, storage=lambda: 10,
+                               caducidades=_caducidades(tmp_path), memoria_fuentes=memoria)[0]
+        codigos.append([a.codigo for a in avisos])
+    assert codigos == [[], [], ["linkedin_bajo"]]
+    assert json.loads(memoria.read_text(encoding="utf-8"))["linkedin_bajos"] == 3
+
+
+# ── P-24.2: una fuente apagada se olvida; los bloqueos anotados cuentan como «bloqueada» ────────────────────────────
+def test_una_fuente_apagada_se_olvida_y_su_aviso_se_cierra():
+    from buscador import bodega
+    assert f'{{"omitida": "{vigia.APAGADA}"}}' in Path(bodega.__file__).read_text(encoding="utf-8")
+    memoria = {"ejecucion": "8", "fecha": "", "ceros": {"Jobgether": 5}, "errores": {"Jobgether": 3}}
+    avisos, _ = vigia.de_fuentes(_salud(8, {"Jobgether": {"avisos": 0}}), memoria)   # ayer: avisaba
+    assert [a.codigo for a in avisos] == ["fuente_error"]
+    avisos, nueva = vigia.de_fuentes(_salud(9, {"Jobgether": {"omitida": vigia.APAGADA}}), memoria)
+    assert avisos == [] and nueva["ceros"] == {} and nueva["errores"] == {}
+
+
+@pytest.mark.parametrize("motivo", ["presupuesto agotado", "sin cargos"])
+def test_una_fuente_sin_credito_no_se_olvida(motivo):
+    memoria = {"ejecucion": "8", "fecha": "", "ceros": {"LinkedIn (Apify)": 3}, "errores": {}}
+    avisos, nueva = vigia.de_fuentes(_salud(9, {"LinkedIn (Apify)": {"avisos": 0, "omitida": motivo}}), memoria)
+    assert nueva["ceros"] == {"LinkedIn (Apify)": 3}
+    assert [(a.codigo, a.valores["fuente"]) for a in avisos] == [("fuente_cero", "LinkedIn (Apify)")]
+
+
+def test_jobgether_con_bloqueos_cuenta_como_bloqueada():
+    """El 24 dic: 16 consultas bien, 4 fichas con 403/429 y 0 avisos. Antes decía «sin dar error»."""
+    stats = {"consultas": 16, "consultas_fallidas": 0, "avisos": 0,
+             "descartadas": {"bloqueos": 4, "viejas": 114, "sin_cargo": 217}}
+    memoria = None
+    for i in (1, 2):
+        avisos, memoria = vigia.de_fuentes(_salud(i, {"Jobgether": stats}), memoria)
+    assert [(a.codigo, a.valores) for a in avisos] == [("fuente_error", {"fuente": "Jobgether", "n": 2})]
+    assert memoria["ceros"] == {}
+    sin_bloqueos = dict(stats, descartadas={"bloqueos": 0})
+    _, memoria = vigia.de_fuentes(_salud(3, {"Jobgether": sin_bloqueos}), None)
+    assert memoria["ceros"] == {"Jobgether": 1} and memoria["errores"] == {}
+    con_avisos = dict(stats, avisos=2)                                    # trajo algo: no es error
+    _, memoria = vigia.de_fuentes(_salud(4, {"Jobgether": con_avisos}), None)
+    assert memoria["ceros"] == {} and memoria["errores"] == {}
 
 
 def test_revisar_lleva_la_memoria_de_las_fuentes(tmp_path):

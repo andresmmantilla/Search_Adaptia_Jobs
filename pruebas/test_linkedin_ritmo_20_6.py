@@ -250,12 +250,46 @@ def test_el_reporte_publico_conserva_las_cifras_y_el_motivo():
     assert estado_privado.fuente_publica(stats) == stats
 
 
-def test_el_vigia_avisa_si_la_bodega_devolvio_el_ritmo():
-    salud = {"modo": "diario", "ejecucion_id": "1", "fuentes": {"LinkedIn": {"avisos": 300, "ritmo_devuelto": True}}}
+def test_el_vigia_avisa_solo_con_un_bloqueo_duro():
+    """P-24.2: una devolución suelta (solo por 429) ya no avisa; un bloqueo duro sí."""
+    salud = {"modo": "diario", "ejecucion_id": "1",
+             "fuentes": {"LinkedIn": {"avisos": 300, "ritmo_devuelto": True, "bloqueos_duros": 1}}}
     avisos = vigia.de_ritmo_linkedin(salud)
-    assert [a.codigo for a in avisos] == ["linkedin_ritmo"]
-    assert vigia.linea(avisos[0]).endswith("Qué hacer: docs/SI_ALGO_FALLA.md#linkedin-ritmo")
-    assert vigia.texto_seguro([vigia.linea(avisos[0])]) != [vigia.GENERICO]
+    assert [a.codigo for a in avisos] == ["linkedin_ritmo"] and not avisos[0].urgente
+    linea = vigia.linea(avisos[0])
+    assert linea.endswith("Qué hacer: docs/SI_ALGO_FALLA.md#linkedin-ritmo") and "activo: false" not in linea
+    assert vigia.texto_seguro([linea]) == [linea]
+    solo_429 = {"avisos": 250, "ritmo_devuelto": True, "bloqueos_duros": 0, "ritmo_motivo": "muchos 429"}
+    assert vigia.de_ritmo_linkedin({**salud, "fuentes": {"LinkedIn": solo_429}}) == []
     assert vigia.de_ritmo_linkedin({**salud, "fuentes": {"LinkedIn": {"ritmo_devuelto": False}}}) == []
     assert vigia.de_ritmo_linkedin({**salud, "modo": "incremental"}) == []
     assert vigia.de_ritmo_linkedin(None) == []
+
+
+# ── P-24.2: LinkedIn avisa si trae menos de ~400 varias búsquedas completas seguidas ─────────────────────────────────
+def _salud_li(i, avisos):
+    return {"modo": "diario", "ejecucion_id": str(i), "fecha": f"2026-12-{i:02d}",
+            "fuentes": {"LinkedIn": {"avisos": avisos, "bloqueos_duros": 0}}}
+
+
+def test_umbral_de_linkedin_en_config(tmp_path):
+    assert vigia.umbral_linkedin() == (400, 3)
+    mal = tmp_path / "config.yaml"
+    mal.write_text("vigia_linkedin: {minimo: muchos}", encoding="utf-8")
+    assert vigia.umbral_linkedin(mal) == (400, 3)
+    assert vigia.umbral_linkedin(tmp_path / "no_existe.yaml") == (400, 3)
+
+
+def test_linkedin_bajo_avisa_a_las_tres_seguidas_y_se_va_al_subir():
+    bajos = 0
+    for i, cuantos in enumerate((350, 250, 380), start=1):
+        avisos, bajos = vigia.de_linkedin_bajo(_salud_li(i, cuantos), bajos, True, 400, 3)
+    assert bajos == 3 and [(a.codigo, a.valores) for a in avisos] == [("linkedin_bajo", {"n": 400, "dias": 3})]
+    linea = vigia.linea(avisos[0])
+    assert linea.startswith("AVISO: LinkedIn trajo menos de 400 vacantes en cada una de las últimas 3 búsquedas.")
+    assert linea.endswith("#linkedin-ritmo") and vigia.texto_seguro([linea]) == [linea]
+    assert vigia.de_linkedin_bajo(_salud_li(4, 300), bajos, False, 400, 3)[1] == 3   # la misma búsqueda no suma
+    assert vigia.de_linkedin_bajo(_salud_li(4, 1000), bajos, True, 400, 3) == ([], 0)
+    assert vigia.de_linkedin_bajo({**_salud_li(4, 100), "modo": "incremental"}, 2, True, 400, 3) == ([], 2)
+    assert vigia.de_linkedin_bajo(_salud_li(4, 100), 1, True, 400, 3)[0] == []          # solo 2 seguidas
+

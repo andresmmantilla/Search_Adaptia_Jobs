@@ -28,9 +28,10 @@ base: una vez al día (lo pide el Reloj, `arranque.toca_vigia`, y tiene un horar
 Umbrales: aviso al 80 % y urgente al 95 %; 30 días sin commits; caducidades 180 días antes (soporte) o 30 (claves).
 
 Avisa en GitHub, sin cuentas nuevas (decisión de Oscar, 28 nov): mantiene UN solo issue abierto «Atención: Adaptia»
-(etiqueta `vigia`). Si hay avisos nuevos lo abre o le añade un comentario que menciona a la persona de la variable de
-repositorio `AVISO_GITHUB_USUARIO` (sin la variable, no menciona a nadie y lo dice en el registro); cuando todo vuelve
-a estar en orden comenta «todo en orden» y lo cierra. Los mismos avisos de ayer no se repiten (`firma`).
+(etiqueta `vigia`). Si entran avisos nuevos lo abre o le añade un comentario; solo menciona a la persona de la
+variable de repositorio `AVISO_GITHUB_USUARIO` si hay un aviso URGENTE (P-24.2; sin la variable, no menciona a nadie y
+lo dice en el registro). Si solo desaparecen avisos no comenta, y cuando todo vuelve a estar en orden lo cierra sin
+comentario. Los mismos avisos de ayer no se repiten (`firma`).
 
 **Privacidad:** el repo es PÚBLICO y el issue también. El texto se arma solo con plantillas fijas de este archivo (lista blanca
 `PLANTILLAS`), cifras enteras, fechas `AAAA-MM-DD`, los nombres fijos de los flujos y el texto revisado de
@@ -62,6 +63,7 @@ from buscador.arranque import (BOGOTA, _ARCHIVO, MARCA_BUENA, ErrorReactivar, _c
 
 RAIZ = Path(__file__).resolve().parent.parent
 CADUCIDADES = RAIZ / "datos" / "caducidades.yaml"
+CONFIG = RAIZ / "datos" / "config.yaml"
 
 AVISO, URGENTE = 0.80, 0.95
 MIB = 1_048_576
@@ -144,11 +146,14 @@ PLANTILLAS = {
     # P-18.8: GitHub apagó un flujo por inactividad y el Vigía no pudo reactivarlo solo (`de_flujos`).
     "reactivar_fallo": ("«{flujo}» estaba apagado por GitHub por falta de actividad y no se pudo reactivar solo.",
                         "Entra en GitHub → Actions → {flujo} y pulsa «Enable workflow»."),
-    # P-20.6: la prueba del ritmo nuevo de LinkedIn se devolvió sola en la última búsqueda completa (`de_ritmo_linkedin`).
-    "linkedin_ritmo": ("En la última Bodega, LinkedIn volvió solo al ritmo de antes porque lo bloqueó más de la cuenta "
-                       "(prueba del 30 nov).",
-                       "Si pasa dos días seguidos, en GitHub abre datos/config.yaml, en «linkedin_ritmo» cambia "
-                       "«activo: true» por «activo: false» y pulsa «Commit changes»."),
+    # P-20.6 y P-24.2: LinkedIn tuvo un bloqueo duro en la última búsqueda completa (`de_ritmo_linkedin`). Una
+    # devolución suelta del ritmo (solo por 429) ya no avisa.
+    "linkedin_ritmo": ("En la última Bodega, LinkedIn nos bloqueó del todo (bloqueo duro) y volvió solo al ritmo de "
+                       "antes.",
+                       "Avisa a soporte técnico con el enlace de este issue; la guía dice cuándo apagar el ritmo nuevo."),
+    # P-24.2: LinkedIn trajo menos que el ritmo viejo varias búsquedas completas seguidas (`de_linkedin_bajo`).
+    "linkedin_bajo": ("LinkedIn trajo menos de {n} vacantes en cada una de las últimas {dias} búsquedas.",
+                      "Avisa a soporte técnico con el enlace de este issue; la guía dice cuándo apagar el ritmo nuevo."),
 }
 TEXTO_LIBRE = r"[A-Za-zÁÉÍÓÚÜÑáéíóúüñ0-9 .,;:()«»→_\-]{1,160}"  # sin @ ni «/»: ni correos ni enlaces
 
@@ -165,6 +170,7 @@ ANCLAS = {
     "fuente_error": "fuente-con-error",  # P-21.33
     "reactivar_fallo": "reactivar-fallo",  # P-18.8
     "linkedin_ritmo": "linkedin-ritmo",  # P-20.6
+    "linkedin_bajo": "linkedin-ritmo",  # P-24.2
 }
 OTRO_AVISO = "otro-aviso"
 # Oscar (1 dic): el aviso recuerda que la guía se puede leer con Claude (sección «pedir-ayuda-a-claude» de la guía).
@@ -395,6 +401,9 @@ def _cifra(valor):
 # «Buscar ahora» para quien falta (contrato v47) publica su reporte como uno «diario», pero solo busca para unos
 # perfiles: se reconoce porque deja fuentes con este motivo (`bodega.MOTIVO_FALTANTES`; una prueba lo comprueba).
 MOTIVO_FALTANTES = "búsqueda para quien falta"
+# P-24.2: el motivo con que la Bodega deja una fuente con su presupuesto en 0 en `config.yaml` (apagada a propósito;
+# una prueba lo comprueba contra bodega.py). Otros `omitida` (Apify «presupuesto agotado») no la apagan.
+APAGADA = "sin presupuesto"
 
 
 def _busqueda_completa(salud):
@@ -416,15 +425,26 @@ def _fallaron_todas(stats):
                for p, f in _PARES_FALLO)
 
 
+def _bloqueos(stats):
+    """P-24.2: bloqueos que la fuente anotó en sus descartes (Jobgether cuenta así sus 403/429)."""
+    descartadas = stats.get("descartadas")
+    bloqueos = descartadas.get("bloqueos") if isinstance(descartadas, dict) else None
+    return bloqueos if _cifra(bloqueos) else 0
+
+
 def _estado_fuente(stats):
-    """«omitida» (no buscó: sus cuentas no cambian), «trajo» (avisos > 0), «error» (0 avisos y dio error, la
-    bloquearon o fallaron todas sus peticiones), «cero», o None (no informa avisos ni error: se olvida)."""
+    """«apagada» (P-24.2: su presupuesto está en 0 a propósito: se olvida y su aviso se cierra), «omitida» (no buscó
+    por otro motivo, como Apify sin crédito: sus cuentas no cambian), «trajo» (avisos > 0), «error» (0 avisos y dio
+    error, la bloquearon, anotó bloqueos o fallaron todas sus peticiones), «cero», o None (no informa avisos ni error:
+    se olvida)."""
+    if stats.get("omitida") == APAGADA:
+        return "apagada"
     if stats.get("omitida"):
         return "omitida"
     avisos = stats.get("avisos")
     if _cifra(avisos) and avisos > 0:
         return "trajo"   # trajo vacantes aunque luego la bloquearan (InfoJobs marca `bloqueada` al primer captcha)
-    if stats.get("error") or stats.get("bloqueada") or _fallaron_todas(stats):
+    if stats.get("error") or stats.get("bloqueada") or _bloqueos(stats) > 0 or _fallaron_todas(stats):
         return "error"
     if stats.get("busquedas") == 0:
         return "omitida"
@@ -481,7 +501,8 @@ def de_fuentes(salud, memoria):
     "errores": {fuente: seguidas con error}} (la de P-18.6, sin «fecha» ni «errores», también vale). Una búsqueda
     cuenta una sola vez (por `ejecucion_id`), como mucho una por día (por `fecha`) y solo si es completa
     (`_busqueda_completa`). Por fuente y por parte (`_estados_fuentes`): 0 sin error suma un cero y borra los errores; con
-    error suma un error y no toca los ceros; si trajo vacantes, las dos vuelven a 0; si no buscó, no cambian. Una
+    error suma un error y no toca los ceros; si trajo vacantes o está apagada (P-24.2), las dos vuelven a 0; si no
+    buscó por otro motivo, no cambian. Una
     fuente que ya no sale en el reporte se olvida. Si una fuente ya avisa por error, no avisa también por cero."""
     memoria = memoria if isinstance(memoria, dict) else {}
     ceros, errores = _cuentas(memoria, "ceros"), _cuentas(memoria, "errores")
@@ -499,7 +520,7 @@ def de_fuentes(salud, memoria):
                 cero, error = cero + 1, 0
             elif estado == "error":
                 error += 1
-            elif estado == "trajo":
+            elif estado in ("trajo", "apagada"):  # P-24.2: apagada a propósito: se olvida y su aviso se cierra
                 cero = error = 0
             if cero:
                 nuevos_ceros[nombre] = cero
@@ -512,11 +533,41 @@ def de_fuentes(salud, memoria):
     return avisos, {"ejecucion": ultima, "fecha": ultima_fecha, "ceros": ceros, "errores": errores}
 
 
-def de_ritmo_linkedin(salud):
-    """P-20.6: un aviso si la última búsqueda completa anotó que LinkedIn volvió solo al ritmo de antes."""
+def _linkedin(salud):
     salud = salud if isinstance(salud, dict) else {}
     stats = (salud.get("fuentes") or {}).get("LinkedIn") if _busqueda_completa(salud) else None
-    return [Aviso("linkedin_ritmo")] if isinstance(stats, dict) and stats.get("ritmo_devuelto") is True else []
+    return stats if isinstance(stats, dict) else {}
+
+
+def de_ritmo_linkedin(salud):
+    """P-20.6 y P-24.2: un aviso solo si la última búsqueda completa tuvo un bloqueo duro de LinkedIn (999, captcha,
+    login o authwall). Una devolución del ritmo solo por 429 (`ritmo_devuelto` sin bloqueo duro) no es aviso."""
+    duros = _linkedin(salud).get("bloqueos_duros")
+    return [Aviso("linkedin_ritmo")] if _cifra(duros) and duros > 0 else []
+
+
+def umbral_linkedin(ruta=CONFIG):
+    """P-24.2: (mínimo de avisos, búsquedas seguidas) de `datos/config.yaml` → `vigia_linkedin`; (400, 3) si falta o
+    está mal escrito."""
+    try:
+        conf = (yaml.safe_load(Path(ruta).read_text(encoding="utf-8")) or {}).get("vigia_linkedin") or {}
+        minimo, dias = conf.get("minimo", 400), conf.get("dias", 3)
+        if _cifra(minimo) and _cifra(dias) and minimo > 0 and dias > 0:
+            return minimo, dias
+    except (OSError, yaml.YAMLError, AttributeError):
+        pass
+    return 400, 3
+
+
+def de_linkedin_bajo(salud, bajos, contada, minimo, dias):
+    """P-24.2: búsquedas completas seguidas en que LinkedIn trajo menos de `minimo` avisos. `bajos`: la cuenta anterior;
+    `contada`: si esta búsqueda es nueva para el Vigía (la misma regla de `de_fuentes`: una vez por ejecución y día).
+    Devuelve (avisos, cuenta nueva): avisa con `dias` o más seguidas; si LinkedIn no informa avisos, no cambia."""
+    bajos = bajos if _cifra(bajos) and bajos > 0 else 0
+    avisos = _linkedin(salud).get("avisos")
+    if contada and _cifra(avisos):
+        bajos = bajos + 1 if avisos < minimo else 0
+    return ([Aviso("linkedin_bajo", n=minimo, dias=bajos)] if bajos >= dias else []), bajos
 
 
 # ---------------------------------------------------------------- texto (lista blanca)
@@ -606,13 +657,26 @@ def componer(avisos, hoy):
     return "\n".join(texto_seguro([cabecera] + [linea(a) for a in avisos]))
 
 
+def _huella(aviso):
+    """Un sha256 corto de qué aviso es (sin las cifras, que cambian cada día)."""
+    v = aviso.valores
+    clave = f"{aviso.codigo}:{aviso.urgente}:{v.get('flujo') or v.get('que') or v.get('nombre') or v.get('fuente') or ''}"
+    return hashlib.sha256(clave.encode("utf-8")).hexdigest()[:16]
+
+
 def firma(avisos):
-    """Qué avisos hay (sin las cifras, que cambian cada día): vacía si no hay ninguno. Solo un sha256 corto."""
-    if not avisos:
-        return ""
-    claves = sorted(f"{a.codigo}:{a.urgente}:{a.valores.get('flujo') or a.valores.get('que') or a.valores.get('nombre') or a.valores.get('fuente') or ''}"
-                    for a in avisos)
-    return hashlib.sha256("\n".join(claves).encode("utf-8")).hexdigest()[:16]
+    """Qué avisos hay (sin las cifras): vacía si no hay ninguno. P-24.2: un sha256 corto por aviso, separados por
+    espacios, para saber cuáles ENTRARON (la firma vieja de un solo aviso es la misma huella)."""
+    return " ".join(sorted(set(_huella(a) for a in avisos)))
+
+
+def nuevos_avisos(anterior, avisos):
+    """P-24.2: los avisos que no estaban en la firma `anterior` (None = no se sabe: todos son nuevos). Si solo
+    desaparecieron avisos, la lista queda vacía."""
+    if anterior is None:
+        return list(avisos)
+    vistas = set(anterior.split())
+    return [a for a in avisos if _huella(a) not in vistas]
 
 
 # ---------------------------------------------------------------- mediciones con servicios
@@ -753,23 +817,24 @@ class GitHub:
         return objeto.get("sha")
 
 
-def avisar(github, texto, hay_avisos, nuevos, arroba=""):
-    """Un solo issue abierto. Devuelve lo que hizo: «abierto», «comentado», «cerrado» o «nada».
-    - con avisos y sin issue abierto: lo abre (con la mención);
-    - con avisos e issue abierto: comenta solo si son avisos nuevos (`nuevos`), también con la mención;
-    - sin avisos e issue abierto: comenta «todo en orden» y lo cierra; sin issue, nada."""
+def avisar(github, texto, hay_avisos, nuevos, arroba="", urgente=False, urgente_nuevo=False):
+    """Un solo issue abierto. Devuelve lo que hizo: «abierto», «comentado», «cerrado» o «nada». P-24.2 (Oscar, 24 dic):
+    la mención (`arroba`) solo va con avisos URGENTES, para que nadie quede suscrito a un issue sin urgentes.
+    - con avisos y sin issue abierto: lo abre, con la mención solo si alguno es urgente (`urgente`);
+    - con avisos e issue abierto: comenta solo si ENTRÓ un aviso (`nuevos`), con la mención solo si entró un urgente
+      (`urgente_nuevo`); si solo desaparecieron avisos, no comenta;
+    - sin avisos e issue abierto: lo cierra SIN comentario; sin issue, nada."""
     numero = github.abierto()
     if hay_avisos:
         if numero is None:
-            github.abrir(cuerpo(texto, arroba, github.repo))
+            github.abrir(cuerpo(texto, arroba if urgente else "", github.repo))
             return "abierto"
         if nuevos:
-            github.comentar(numero, cuerpo(texto, arroba, github.repo))
+            github.comentar(numero, cuerpo(texto, arroba if urgente_nuevo else "", github.repo))
             return "comentado"
         return "nada"
     if numero is None:
         return "nada"
-    github.comentar(numero, cuerpo(texto))
     github.cerrar(numero)
     return "cerrado"
 
@@ -842,8 +907,15 @@ def revisar(carpeta, ahora=None, base=medir_base, storage=medir_storage, caducid
         if ruta.exists() and not isinstance(salud, dict):
             avisos.append(Aviso("no_medido", que="fuentes"))
         else:  # sin el archivo (aún no hay búsqueda completa, o no se pudo leer `publicado`: ya se avisa) no cuenta
-            nuevos, memoria = de_fuentes(salud, _memoria(memoria_fuentes))
-            avisos += nuevos + de_ritmo_linkedin(salud)
+            previa = _memoria(memoria_fuentes)
+            previa = previa if isinstance(previa, dict) else {}
+            nuevos, memoria = de_fuentes(salud, previa)
+            # P-24.2: LinkedIn bajo el ritmo viejo varias búsquedas seguidas; se cuenta solo si de_fuentes la contó.
+            contada = memoria["ejecucion"] != str(previa.get("ejecucion") or "")
+            bajos_avisos, bajos = de_linkedin_bajo(salud, previa.get("linkedin_bajos"), contada, *umbral_linkedin())
+            if bajos:
+                memoria["linkedin_bajos"] = bajos
+            avisos += nuevos + de_ritmo_linkedin(salud) + bajos_avisos
             Path(memoria_fuentes).write_text(json.dumps(memoria, ensure_ascii=False, sort_keys=True),
                                              encoding="utf-8")
     if pedir_bodegas is not None:
@@ -883,10 +955,13 @@ def main(argv=None, ahora=None, sesion=None, base=medir_base, storage=medir_stor
             f.write("## Vigía de avisos\n\n" + texto.replace("\n", "\n\n") + "\n")
     nueva = firma(avisos)
     anterior = _texto(args.firma) if args.firma else None  # None = no se sabe qué avisos había
+    entraron = nuevos_avisos(anterior, avisos)
+    urgente = any(a.urgente for a in avisos)
     try:
         github = GitHub(os.environ.get("GH_REPO", ""), os.environ.get("GH_TOKEN", ""), sesion)
-        hecho = avisar(github, texto, bool(avisos), anterior != nueva,
-                       mencion(os.environ.get("AVISO_GITHUB_USUARIO")) if avisos else "")
+        hecho = avisar(github, texto, bool(avisos), bool(entraron),
+                       mencion(os.environ.get("AVISO_GITHUB_USUARIO")) if urgente else "",
+                       urgente=urgente, urgente_nuevo=any(a.urgente for a in entraron))
     except (ErrorGitHub, KeyError, TypeError, ValueError) as e:
         # En rojo: es la única forma de que se vea en Actions que el aviso no llegó.
         print(f"::error::El Vigía no pudo dejar el aviso en GitHub ({e if isinstance(e, ErrorGitHub) else type(e).__name__}).",
