@@ -148,8 +148,7 @@ PLANTILLAS = {
                         "Entra en GitHub → Actions → {flujo} y pulsa «Enable workflow»."),
     # P-20.6 y P-24.2: LinkedIn tuvo un bloqueo duro en la última búsqueda completa (`de_ritmo_linkedin`). Una
     # devolución suelta del ritmo (solo por 429) ya no avisa.
-    "linkedin_ritmo": ("En la última Bodega, LinkedIn nos bloqueó del todo (bloqueo duro) y volvió solo al ritmo de "
-                       "antes.",
+    "linkedin_ritmo": ("En la última Bodega, LinkedIn nos bloqueó del todo (bloqueo duro).",
                        "Avisa a soporte técnico con el enlace de este issue; la guía dice cuándo apagar el ritmo nuevo."),
     # P-24.2: LinkedIn trajo menos que el ritmo viejo varias búsquedas completas seguidas (`de_linkedin_bajo`).
     "linkedin_bajo": ("LinkedIn trajo menos de {n} vacantes en cada una de las últimas {dias} búsquedas.",
@@ -546,17 +545,20 @@ def de_ritmo_linkedin(salud):
     return [Aviso("linkedin_ritmo")] if _cifra(duros) and duros > 0 else []
 
 
+LINKEDIN_BAJO = (400, 3)  # P-24.2: (mínimo de avisos, búsquedas seguidas) si `vigia_linkedin` falta o está mal
+
+
 def umbral_linkedin(ruta=CONFIG):
     """P-24.2: (mínimo de avisos, búsquedas seguidas) de `datos/config.yaml` → `vigia_linkedin`; (400, 3) si falta o
     está mal escrito."""
     try:
         conf = (yaml.safe_load(Path(ruta).read_text(encoding="utf-8")) or {}).get("vigia_linkedin") or {}
-        minimo, dias = conf.get("minimo", 400), conf.get("dias", 3)
+        minimo, dias = conf.get("minimo", LINKEDIN_BAJO[0]), conf.get("dias", LINKEDIN_BAJO[1])
         if _cifra(minimo) and _cifra(dias) and minimo > 0 and dias > 0:
             return minimo, dias
     except (OSError, yaml.YAMLError, AttributeError):
         pass
-    return 400, 3
+    return LINKEDIN_BAJO
 
 
 def de_linkedin_bajo(salud, bajos, contada, minimo, dias):

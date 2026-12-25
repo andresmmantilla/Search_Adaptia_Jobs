@@ -484,7 +484,7 @@ prueba otra vez el nuevo. **Esa vuelta atrás suelta es normal y no avisa** (P-2
 
 - **Cuándo avisa el Vigía (no es urgente):**
   - «LinkedIn nos bloqueó del todo (bloqueo duro)»: en la última Bodega LinkedIn respondió con un **bloqueo duro**
-    (código 999, un captcha o la página de iniciar sesión).
+    (código 999, un captcha o la página de iniciar sesión). Avisa aunque el ritmo nuevo ya esté apagado.
   - «LinkedIn trajo menos de 400 vacantes en cada una de las últimas N búsquedas»: varias Bodegas seguidas (3, en
     `datos/config.yaml` → `vigia_linkedin`) por debajo del ritmo viejo.
 - **¿Afecta al cliente?** Algo: llegan menos vacantes de LinkedIn mientras dure.
