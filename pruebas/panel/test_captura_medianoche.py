@@ -89,11 +89,35 @@ def _por_perfil(repo):
 
 def test_la_configuracion_cambiada_no_es_la_causa(cfg, monkeypatch, tmp_path):
     """Hipótesis descartada: a medianoche la captura no cree que la configuración cambió (no arma lote)."""
-    vistos = []
+    vistos, armar = [], []
     repo = Supabase({"entregas_diarias": _dias_anteriores()})
-    monkeypatch.setattr(ejecutor, "registrar", lambda *a, **k: vistos.append(k["revision_lote"]))
+    monkeypatch.setattr(ejecutor, "registrar", lambda *a, **k: vistos.append((k["revision_lote"], k["esperar_lote"])))
     _captura(monkeypatch, tmp_path, repo, cfg, hora=0)
-    assert vistos == [None] and not (ejecutor.bodega._config_operativa or {}).get("completar_lote")
+    assert vistos == [(None, True)]
+    # Lo que ve la búsqueda (dentro de `activar`): la pasada no arma lote.
+    monkeypatch.setattr(ejecutor.bodega, "correr", lambda salida, modo="diario", hoy=None, **k: armar.append(
+        bool((ejecutor.bodega._config_operativa or {}).get("completar_lote"))) or {"modo": modo})
+    ejecutor.correr(str(tmp_path), modo="incremental", repo=repo)
+    assert armar == [False]
+
+
+def test_configuracion_cambiada_de_madrugada_sigue_armando_lote(cfg, monkeypatch, tmp_path):
+    """Contrato v43 intacto: con la configuración confirmada después del lote, la captura arma lote y reparte."""
+    vistos = []
+    repo = Supabase({"entregas_diarias": []})
+    repo.ejecucion = {"id": "e1", "fecha": hoy(), "revision": 1, "estado": "parcial", "resumen": {"revision_del_lote": 0}}
+    monkeypatch.setattr(ejecutor, "registrar", lambda *a, **k: vistos.append((k["revision_lote"], k["esperar_lote"])))
+    _captura(monkeypatch, tmp_path, repo, cfg, hora=2)
+    assert vistos == [(1, False)]
+
+
+def test_bodega_con_lote_vacio_no_se_marca_como_espera(cfg, monkeypatch, tmp_path):
+    """Si la Bodega ya corrió (aunque su lote saliera vacío y repartiera con reutilización), la captura no la espera."""
+    repo = Supabase({"entregas_diarias": _dias_anteriores()})
+    ejecutor.registrar(repo, {"revision": 1, "configuracion": cfg}, hoy(), revision_lote=1)
+    antes = _por_perfil(repo)
+    _captura(monkeypatch, tmp_path, repo, cfg, hora=7)
+    assert _por_perfil(repo) == antes and "espera_lote" not in repo.ejecucion["resumen"]
 
 
 def test_medianoche_sin_lote_del_dia_no_asigna_nada(cfg, monkeypatch, tmp_path):

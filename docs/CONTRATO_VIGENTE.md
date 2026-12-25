@@ -238,11 +238,12 @@ título al cargo · *Comunidad* = el cliente que es el grupo de WhatsApp.
   Con el tope, del lote va primero lo que ya era suyo hoy, después lo de su propio cargo y al final lo del cruce, cada
   grupo por la coincidencia más fuerte. Si no se pudo leer lo asignado hoy, solo hasta min(meta, 5).
 - **La madrugada no gasta la meta (P-24.9, 24 dic):** una captura horaria **antes de las 9:00 de Bogotá**
-  (`ejecutor.HORA_CAPTURA_SIN_LOTE`) en un día que aún no tiene lote no asigna nada (ni reutilización, ni rescate, ni
+  (`ejecutor.HORA_CAPTURA_SIN_LOTE`) en un día que aún no tiene lote (ni filas del lote de hoy ni búsqueda del día
+  registrada) no asigna nada (ni reutilización, ni rescate, ni
   posts, ni «Por confirmar»): la meta del día la llena primero la Bodega de las 6:30 con su lote. Antes, la captura de
   ~00:30 llenaba a casi todos con vacantes de días anteriores (96, 94 y 100 los días 22 a 24 dic) y la Bodega
   encontraba las metas casi llenas. La ejecución queda «parcial» con `resumen.espera_lote: true`. Si la Bodega no
-  corre, su reintento o la primera captura desde las 9:00 completan como siempre (meta, sin repetir); si el día ya
+  corre, su reintento (respaldos y Reloj) o la primera captura desde las 9:00 completan como siempre (meta, sin repetir); si el día ya
   tiene lote (la Bodega lo dejó sin repartir), la captura lo registra y completa a cualquier hora.
 - **Una sola regla de «bajo su meta»** en todo el panel (Resumen, detalle del cliente, «Buscar ahora»): recibió hoy
   menos que su meta. Los avisos y prioridades del operador siguen con min(meta, 10) (P-11.3b), que el Historial muestra

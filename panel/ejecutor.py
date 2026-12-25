@@ -1132,7 +1132,8 @@ def registrar(repo, version, fecha, reporte=None, reglas_info=None, vacantes=Non
             tomar(p, row["vacante_id"])
     reutilizadas = posts = rescatadas = 0
     # P-24.9: a medianoche el día nuevo no tiene lote y todos «van cortos»: la captura los llenaba con días anteriores.
-    espera = esperar_lote and not seleccionadas
+    # Sin lote = sin filas de hoy y sin búsqueda del día registrada (una Bodega con lote vacío ya repartió).
+    espera = esperar_lote and not seleccionadas and (ejecucion.get("resumen") or {}).get("revision_del_lote") is None
     completar = Completar(cfg, estrictas, filas, [r["vacante_id"] for r in seleccionadas], ya_hoy, solo=enfocar,
                           gravedad=gravedad)
     if ya_hoy is None:  # sin lo de hoy, solo hasta min(meta, 5): se completa de menos, nunca de más
