@@ -237,6 +237,13 @@ título al cargo · *Comunidad* = el cliente que es el grupo de WhatsApp.
   cada vacante de su cargo, y las de otro cargo que también la aceptaba (v43), le llegaba aunque ya tuviera su meta.
   Con el tope, del lote va primero lo que ya era suyo hoy, después lo de su propio cargo y al final lo del cruce, cada
   grupo por la coincidencia más fuerte. Si no se pudo leer lo asignado hoy, solo hasta min(meta, 5).
+- **La madrugada no gasta la meta (P-24.9, 24 dic):** una captura horaria **antes de las 9:00 de Bogotá**
+  (`ejecutor.HORA_CAPTURA_SIN_LOTE`) en un día que aún no tiene lote no asigna nada (ni reutilización, ni rescate, ni
+  posts, ni «Por confirmar»): la meta del día la llena primero la Bodega de las 6:30 con su lote. Antes, la captura de
+  ~00:30 llenaba a casi todos con vacantes de días anteriores (96, 94 y 100 los días 22 a 24 dic) y la Bodega
+  encontraba las metas casi llenas. La ejecución queda «parcial» con `resumen.espera_lote: true`. Si la Bodega no
+  corre, su reintento o la primera captura desde las 9:00 completan como siempre (meta, sin repetir); si el día ya
+  tiene lote (la Bodega lo dejó sin repartir), la captura lo registra y completa a cualquier hora.
 - **Una sola regla de «bajo su meta»** en todo el panel (Resumen, detalle del cliente, «Buscar ahora»): recibió hoy
   menos que su meta. Los avisos y prioridades del operador siguen con min(meta, 10) (P-11.3b), que el Historial muestra
   como «Hoy / su meta (máx. 10)».
@@ -304,6 +311,7 @@ título al cargo · *Comunidad* = el cliente que es el grupo de WhatsApp.
   incluye después de las demás vacantes formales (si caben en las 10), con su modalidad y sin la marca (v9, v27, v49).
 - Lo asignado en pasadas anteriores del mismo día cuenta para la meta y el techo; si no se puede leer, se completa
   solo hasta min(meta, 5) (v49, P-21.37).
+- La captura horaria de madrugada sin lote del día no completa a nadie: espera a la Bodega (P-24.9, §6).
 - Las rescatadas no cuentan en el cupo ni van a `ofertas` (marca `rescatada`) (v36). El CSV del panel sí las incluye:
   su fila se arma en memoria al descargar, sin escribir en `ofertas` (P-24.5, §15).
 - Turnos de búsqueda por persona: peso = meta, ×2 si va corta o es nueva, ×2 si su país no tiene fuentes propias, ×2
@@ -1111,7 +1119,8 @@ puede comprobar (v50). Presupuestos en `datos/config.yaml`.
   la reanudan el horario propio del Reloj y cualquier búsqueda real (`hace_falta_revivir`). Una corrida de prueba en la
   rama principal cuenta como «ya corrió»: las pruebas se lanzan desde otra rama (v51).
 - La captura horaria no consume Apify ni crea entregas, salvo cuando la configuración cambió después del lote del día
-  (v2, v43).
+  (v2, v43). Sí completa por persona (lote, reutilización, rescate, posts), pero antes de las 9:00 sin lote del día no
+  asigna nada (P-24.9, §6).
 - **Vigía de avisos** (`vigia.yml`, P-13.1, 28 nov): el Reloj lo pide una vez al día desde las 10:30 a. m.
   (`toca_vigia`, como mucho 3 veces si GitHub lo cancela); un horario a las 10:40 es su respaldo. Solo lee: corridas de
   Bodega, Captura, Reloj y Copia semanal; base contra 500 MB y copias contra 1 GB (80 % aviso, 95 % urgente); archivo
