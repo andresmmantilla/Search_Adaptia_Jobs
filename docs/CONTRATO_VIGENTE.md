@@ -286,13 +286,21 @@ título al cargo · *Comunidad* = el cliente que es el grupo de WhatsApp.
   `/api/cobertura` va en una copia de 60 s que cualquier escritura del panel deja vieja.
 - **Completar a quien va corto:** hasta su **meta diaria** del día (§6, P-21.37). Hasta 5 vacantes siempre cabe; del
   mínimo a la meta, una vacante que hoy aún no usa nadie solo entra mientras lote + añadidas no pasen del límite técnico
-  interno (600). Orden: lote → reutilización de vacantes de otros días que esa persona nunca recibió → rescate con toda
+  interno (600). Orden: lote → reutilización de vacantes de otros días que esa persona nunca recibió (solo con enlace
+  vigente en 24 h, P-24.9: ver abajo) → rescate con toda
   la bodega (cargo, ubicación e idioma; 2 por empresa; enlace de 24 h) → ampliación como último recurso y **solo hasta 5**
   (`remota_cercana`, `empresa_4`; también al reutilizar y al rescatar: de 5 a la meta solo entra lo que cumple el
   perfil, decisión de Oscar 27 nov) → posts. La Comunidad se queda en el mínimo de 5; los posts completan hasta
   min(su meta, `cobertura.posts_hasta` = 10) y nunca más que su meta (P-20.2, Oscar 29 nov; P-21.37); el techo no
   frena los posts: ya están pagados, no se comprueban ni ocupan cupo (P-21.5, Oscar 30 nov: «todo post apto para quien
   va corto se le asigna»); el tope de «sin confirmar» cuenta los recibidos en las pasadas anteriores de hoy (v11, v27, v36, v49).
+- **Reutilizar solo con enlace vigente (P-24.9, 24 dic):** como el rescate, la reutilización mira la comprobación más
+  nueva que se conoce (la de la bodega de la corrida, la misma que sube al catálogo, o, si la vacante ya no está en
+  ella, la de su ficha guardada) y solo da lo comprobado como vigente en las últimas 24 h. Lo vigente se reparte
+  primero; lo no comprobado queda al final: si la persona sigue corta, se comprueban al momento (con los límites del
+  rescate) las que siguen en la bodega, su comprobación se sube al catálogo y entran solo las que quedan vigentes.
+  Una que ya no está en la bodega y no tiene comprobación vigente no se reutiliza. Antes se reutilizaba sin mirar el
+  enlace y una vacante que el panel no podía compartir ocupaba un lugar de la meta.
 - **Una vacante, un solo cargo por lote (P-23.1, 3 dic):** en la selección del día lo ya elegido para un cargo no
   se elige para otro (ampliar, completar por empresa y Comunidad comparten lo tomado). Si aun así el lote trae un id
   repetido, se queda en el primer cargo (o en el ya guardado hoy) y se quita del otro antes de guardarlo; el resumen
