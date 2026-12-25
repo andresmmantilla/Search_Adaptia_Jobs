@@ -805,7 +805,7 @@ Revisa en este orden:
 <a id="dependabot"></a>
 ### PR de Dependabot (actualizaciones de librerías) que quedan abiertos
 
-- **Qué es:** cada lunes Dependabot propone actualizaciones de librerías como PR. El flujo **«Dependabot
+- **Qué es:** una vez al mes Dependabot propone las actualizaciones de librerías como PR (uno por ecosistema: Python, npm y acciones; los avisos de seguridad llegan aparte). El flujo **«Dependabot
   automático»** (`.github/workflows/dependabot_auto.yml`, desde el 1 dic) fusiona **solo** los de versión de
   **parche o menor**, y solo cuando las cinco suites de «Pruebas» (`pruebas`, `pruebas-windows`, `panel`, `sql`,
   `auditoria`) terminaron en verde sobre ese mismo cambio. Espera hasta 60 minutos.
@@ -814,7 +814,7 @@ Revisa en este orden:
   fusione solo: el flujo deja un comentario en el PR y lo deja abierto. Si una suite salió en rojo y alguien la
   relanzó hasta verde, el flujo no vuelve a intentarlo: ese PR también se fusiona a mano. Tras cada fusión automática
   vuelve a correr «Pruebas» sobre `main`: si esa corrida sale en rojo, [llama a un desarrollador](#llamar-desarrollador).
-- **Qué hacer:** no es urgente. Una vez al mes, mira GitHub → **Pull requests**. Un PR de Dependabot con todo en verde
+- **Qué hacer:** no es urgente. Cuando llegue el PR mensual, mira GitHub → **Pull requests**. Un PR de Dependabot con todo en verde
   y el comentario «No se pudo fusionar solo» se puede fusionar a mano (**Squash and merge**). Uno en rojo o de versión
   mayor: [llama a un desarrollador](#llamar-desarrollador); no lo fusiones.
 - **Para apagarlo:** Actions → **Dependabot automático** → **«…»** → **Disable workflow**. Los PR volverán a quedar
