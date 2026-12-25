@@ -63,8 +63,14 @@ export function SeccionVacantes({
     diaAnterior,
     botonWhatsApp,
   } = resultados;
-  const { cuantasWhats, setCuantasWhats, abriendoWhatsApp, abrirWhatsApp } =
-    whatsapp;
+  const {
+    cuantasWhats,
+    setCuantasWhats,
+    porEmpresaWhats,
+    setPorEmpresaWhats,
+    abriendoWhatsApp,
+    abrirWhatsApp,
+  } = whatsapp;
   return (
     <>
       {/* P-21.40 (R7, Oscar): una sola tarjeta a todo lo ancho con el cliente, cuántas hay para copiar, el WhatsApp,
@@ -114,6 +120,17 @@ export function SeccionVacantes({
               onChange={(e) => setCuantasWhats(e.target.value)}
             />
           </label>
+          {/* P-24.5: el máximo por empresa ya no recorta en silencio; 2 por defecto, el operador lo cambia. */}
+          <label className="cuantas-whatsapp">
+            Máx. por empresa
+            <input
+              type="number"
+              min={1}
+              max={50}
+              value={porEmpresaWhats}
+              onChange={(e) => setPorEmpresaWhats(e.target.value)}
+            />
+          </label>
           <button
             ref={botonWhatsApp}
             className="button whatsapp"
@@ -136,6 +153,12 @@ export function SeccionVacantes({
           </button>
           <MenuCsv clientes={clientes} csv={csv} />
         </div>
+        {/* P-24.5: lo que el CSV dejó fuera queda a la vista (no es un aviso que se va solo). */}
+        {csv.avisoCsv && (
+          <p className="aviso-busqueda aviso-csv" role="status">
+            {csv.avisoCsv}
+          </p>
+        )}
         <div className="vacantes-fila">
           <div className="search-input">
             <Search size={17} />
@@ -216,6 +239,8 @@ function MenuCsv({
     setCsvCliente,
     descargandoBase,
     descargarBase,
+    descargandoEnlaces,
+    descargarEnlaces,
   } = csv;
   const [abierto, setAbierto] = useState(false);
   const caja = useRef<HTMLDivElement>(null);
@@ -275,8 +300,9 @@ function MenuCsv({
         >
           <p className="menu-csv-ayuda">
             Columnas del contrato, listas para subir a la plataforma de los
-            candidatos. Una fila por vacante; no incluye las que tienen el país
-            sin confirmar.
+            candidatos. Una fila por vacante. Los posts, las de país sin
+            confirmar y las sin enlace comprobado no entran: se cuentan al
+            descargar y están en «Todos los enlaces».
           </p>
           <div className="field">
             <label htmlFor="csv-fecha">Fecha</label>
@@ -320,6 +346,16 @@ function MenuCsv({
           >
             <ArrowDownToLine size={16} aria-hidden="true" />
             {descargandoBase ? "Descargando…" : "Descargar"}
+          </button>
+          {/* P-24.5: archivo aparte y sencillo con todo lo asignado (título, empresa, enlace y estado). */}
+          <button
+            type="button"
+            className="button secondary"
+            onClick={() => descargarEnlaces()}
+            disabled={descargandoEnlaces}
+          >
+            <ArrowDownToLine size={16} aria-hidden="true" />
+            {descargandoEnlaces ? "Descargando…" : "Todos los enlaces"}
           </button>
         </div>
       )}

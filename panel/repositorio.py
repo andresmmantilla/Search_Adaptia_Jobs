@@ -331,6 +331,30 @@ class RepositorioSupabase:
             params["cliente_id"] = "eq." + cliente_id
         return {r["vacante_id"] for r in self._paginas("panel_asignaciones", "id", params, 1000)}
 
+    SELECCION_ASIGNADAS = ("id,vacante_id,match_grade,cargo_id,cargo:cargo_configuracion->>nombre,"
+                           "panel_ejecuciones(fecha),"
+                           "catalogo_vacantes(id,datos,description_full,status,reason,observed_at)")
+
+    def asignadas_detalle(self, vacante_ids, fecha=None, cliente_id=None):
+        """P-24.5: las asignaciones de unas vacantes (de la ejecución de `fecha` y de `cliente_id`, si se dan) con su
+        cargo, su grado, el día de la ejecución y la vacante del catálogo: lo que hace falta para armar EN MEMORIA la
+        fila del CSV de las que no están en `ofertas`. Solo lee; en grupos de 100 ids."""
+        filtro = {"select": self.SELECCION_ASIGNADAS}
+        if fecha:
+            ejecucion = self.pedir("GET", "panel_ejecuciones", params={"fecha": "eq." + fecha, "select": "id",
+                                                                       "limit": 1})
+            if not ejecucion:
+                return []
+            filtro["ejecucion_id"] = "eq." + ejecucion[0]["id"]
+        if cliente_id:
+            filtro["cliente_id"] = "eq." + cliente_id
+        salida, ids = [], sorted(vacante_ids or [])
+        for inicio in range(0, len(ids), 100):
+            grupo = ",".join('"%s"' % i.replace('"', "") for i in ids[inicio:inicio + 100])
+            salida += list(self._paginas("panel_asignaciones", "id", {**filtro, "vacante_id": "in.(" + grupo + ")"},
+                                         500))
+        return salida
+
     def contar(self, tabla, params):
         """Cuántas filas cumplen el filtro (cabecera Content-Range con count=exact); None si no se pudo contar."""
         self._conexion_fresca()
@@ -1072,6 +1096,10 @@ class RepositorioDemo:
         asignaciones = [(clientes[0], hoy(), "demo-v1"), (clientes[0], ayer, "demo-v3"),
                         (clientes[1], hoy(), "demo-v1"), (clientes[1], hoy(), "demo-v2")]
         return {v for c, f, v in asignaciones if (not fecha or f == fecha) and (not cliente_id or c == cliente_id)}
+
+    def asignadas_detalle(self, vacante_ids, fecha=None, cliente_id=None):
+        """Demostración: las asignadas de `vacantes_asignadas` son todas de `ofertas`; no hay nada que armar."""
+        return []
 
     def _guardar(self):
         if self.archivo:

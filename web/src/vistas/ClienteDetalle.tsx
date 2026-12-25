@@ -118,6 +118,7 @@ export function ClienteDetalle({
         dia,
         texto:
           `Mensaje del ${fecha(dia)} copiado (${v} ${v === 1 ? "vacante" : "vacantes"}). Pégalo en WhatsApp.` +
+          (r?.resumen ? " " + r.resumen : "") +
           (r?.nota ? " " + r.nota : ""),
       });
     } catch (e) {

@@ -21,48 +21,85 @@ export function useDescargaCsv(clientes: Cliente[], notify: Notificar) {
   const [csvFecha, setCsvFecha] = useState(hoyBogota());
   const [csvTodo, setCsvTodo] = useState(false);
   const [csvCliente, setCsvCliente] = useState("");
-  async function descargarBase(soloCliente?: string) {
+  const [descargandoEnlaces, setDescargandoEnlaces] = useState(false);
+  // P-24.5: lo que quedó fuera del último CSV, a la vista hasta la siguiente descarga.
+  const [avisoCsv, setAvisoCsv] = useState("");
+  // Baja un archivo de la API («base» o «enlaces») con los filtros elegidos y devuelve sus cabeceras.
+  async function bajar(tipo: "vacantes" | "enlaces", soloCliente?: string) {
     // Desde el detalle de un cliente (paso 8): las de hoy de ese cliente.
     const cliente = soloCliente ?? csvCliente,
       todo = soloCliente ? false : csvTodo,
       dia = soloCliente ? hoyBogota() : csvFecha;
+    const q = new URLSearchParams();
+    if (todo) q.set("todo", "true");
+    else q.set("fecha", dia);
+    if (cliente) q.set("cliente", cliente);
+    const ruta = tipo === "vacantes" ? "/api/base.csv?" : "/api/enlaces.csv?";
+    const r = await fetch(ruta + q.toString(), { credentials: "same-origin" });
+    if (!r.ok)
+      throw new Error("No se pudo descargar el CSV. Inténtalo de nuevo.");
+    const nombreCliente = clientes.find((c) => c.id === cliente)?.nombre;
+    const url = URL.createObjectURL(await r.blob());
+    const enlace = document.createElement("a");
+    enlace.href = url;
+    enlace.download =
+      tipo +
+      "-" +
+      (todo ? "base" : dia) +
+      "-" +
+      (nombreCliente ? slug(nombreCliente) : "todas") +
+      ".csv";
+    enlace.click();
+    URL.revokeObjectURL(url);
+    return r.headers;
+  }
+  async function descargarBase(soloCliente?: string) {
     setDescargandoBase(true);
     try {
-      const q = new URLSearchParams();
-      if (todo) q.set("todo", "true");
-      else q.set("fecha", dia);
-      if (cliente) q.set("cliente", cliente);
-      const r = await fetch("/api/base.csv?" + q.toString(), {
-        credentials: "same-origin",
-      });
-      if (!r.ok)
-        throw new Error("No se pudo descargar el CSV. Inténtalo de nuevo.");
-      const incluidas = r.headers.get("X-Incluidas") || "?";
-      const omitidas = Number(r.headers.get("X-Omitidas-Sin-Confirmar") || 0);
-      const sinFila = Number(r.headers.get("X-Sin-Fila") || 0);
-      const nombreCliente = clientes.find((c) => c.id === cliente)?.nombre;
-      const url = URL.createObjectURL(await r.blob());
-      const enlace = document.createElement("a");
-      enlace.href = url;
-      enlace.download =
-        "vacantes-" +
-        (todo ? "base" : dia) +
-        "-" +
-        (nombreCliente ? slug(nombreCliente) : "todas") +
-        ".csv";
-      enlace.click();
-      URL.revokeObjectURL(url);
-      const notas = [
-        omitidas ? `${omitidas} sin confirmar quedaron fuera` : "",
-        sinFila ? `${sinFila} sin ficha en la base (posts)` : "",
+      const h = await bajar("vacantes", soloCliente);
+      const numero = (n: string) => Number(h.get(n) || 0);
+      const incluidas = h.get("X-Incluidas") || "?";
+      const completadas = numero("X-Completadas");
+      const sinConfirmar = numero("X-Omitidas-Sin-Confirmar");
+      const posts = numero("X-Omitidas-Posts");
+      // Un servidor anterior solo manda X-Sin-Fila (posts y sin ficha juntos).
+      const sinFicha = h.has("X-Omitidas-Sin-Ficha")
+        ? numero("X-Omitidas-Sin-Ficha")
+        : numero("X-Sin-Fila");
+      const fuera = sinConfirmar + posts + sinFicha;
+      const motivos = [
+        posts ? `${posts} ${posts === 1 ? "post" : "posts"}` : "",
+        sinConfirmar ? `${sinConfirmar} con el país sin confirmar` : "",
+        sinFicha ? `${sinFicha} sin enlace comprobado` : "",
       ].filter(Boolean);
-      notify(
-        `CSV descargado: ${incluidas} vacantes${notas.length ? " (" + notas.join("; ") + ")" : ""}.`,
-      );
+      const texto =
+        `CSV descargado: ${incluidas} vacantes` +
+        (completadas
+          ? ` (${completadas} añadidas aunque no estaban en la base de entregas, como las rescatadas)`
+          : "") +
+        "." +
+        (fuera
+          ? ` Quedaron fuera ${fuera}: ${motivos.join(", ")}. Están en «Todos los enlaces».`
+          : "");
+      setAvisoCsv(fuera ? texto : "");
+      notify(texto);
     } catch (e) {
       notify((e as Error).message, true);
     } finally {
       setDescargandoBase(false);
+    }
+  }
+  async function descargarEnlaces() {
+    setDescargandoEnlaces(true);
+    try {
+      const h = await bajar("enlaces");
+      notify(
+        `Enlaces descargados: ${h.get("X-Total") || "?"}, con su estado (posts y dudosas marcadas).`,
+      );
+    } catch (e) {
+      notify((e as Error).message, true);
+    } finally {
+      setDescargandoEnlaces(false);
     }
   }
   return {
@@ -74,5 +111,8 @@ export function useDescargaCsv(clientes: Cliente[], notify: Notificar) {
     csvCliente,
     setCsvCliente,
     descargarBase,
+    descargandoEnlaces,
+    descargarEnlaces,
+    avisoCsv,
   };
 }

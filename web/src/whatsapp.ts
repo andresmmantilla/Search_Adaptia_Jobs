@@ -9,13 +9,25 @@ export type MensajeWhatsApp = {
   vacantes: number;
   partes?: string[];
   nota?: string;
+  // P-24.5: «Van 6 de 20: 14 fuera por máximo de 2 por empresa», y el máximo que se usó.
+  resumen?: string;
+  por_empresa?: number;
 };
+
+// P-24.5: el máximo por empresa al copiar (2 por defecto); el operador lo cambia junto a «Cuántas».
+export const POR_EMPRESA = 2;
 
 // El mensaje de un cliente y un día (sin día: el de la última búsqueda). Lo usan «Copiar WhatsApp» de Vacantes y las
 // barras de los 7 días del detalle del cliente (P-21.40, R4).
-export function pedirMensaje(clienteId: string, cuantas: number, fecha = "") {
+export function pedirMensaje(
+  clienteId: string,
+  cuantas: number,
+  fecha = "",
+  porEmpresa = POR_EMPRESA,
+) {
   const consulta = new URLSearchParams({
     cuantas: String(cuantas),
+    por_empresa: String(porEmpresa),
     ...(fecha ? { fecha } : {}),
   });
   return api<MensajeWhatsApp>(
@@ -54,6 +66,7 @@ export function useWhatsApp(
   const [copiado, setCopiado] = useState(false);
   // Contrato v43 (regla 7): el operador elige cuántas copiar; con más de 10 se copia en partes.
   const [cuantasWhats, setCuantasWhats] = useState("10");
+  const [porEmpresaWhats, setPorEmpresaWhats] = useState(String(POR_EMPRESA));
   const [partesWhats, setPartesWhats] = useState<string[]>([]);
   const [parteCopiada, setParteCopiada] = useState<number | null>(null);
   const [notaWhats, setNotaWhats] = useState("");
@@ -66,6 +79,11 @@ export function useWhatsApp(
         selectedClient,
         Math.max(1, Math.round(Number(cuantasWhats)) || 10),
         resultDate,
+        // Vacío o fuera de rango vale 2 (el servidor acepta de 1 a 50).
+        Math.min(
+          50,
+          Math.max(1, Math.round(Number(porEmpresaWhats)) || POR_EMPRESA),
+        ),
       );
       if (!r.texto) {
         notify(
@@ -74,7 +92,8 @@ export function useWhatsApp(
         );
         return;
       }
-      setNotaWhats(r.nota || "");
+      // P-24.5: decir la verdad en pantalla: cuántas van de cuántas y por qué faltan.
+      setNotaWhats([r.resumen, r.nota].filter(Boolean).join(" "));
       setMensaje(r.texto);
       setPartesWhats(r.partes?.length ? r.partes : [r.texto]);
       setParteCopiada(null);
@@ -108,6 +127,8 @@ export function useWhatsApp(
     copiado,
     cuantasWhats,
     setCuantasWhats,
+    porEmpresaWhats,
+    setPorEmpresaWhats,
     partesWhats,
     parteCopiada,
     notaWhats,

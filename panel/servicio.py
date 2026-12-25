@@ -493,10 +493,12 @@ SEGUNDOS_DIA_ANTERIOR = 30  # contrato v48: tope para comprobar al momento los e
 
 
 def whatsapp(repo, cliente_id, fecha=None, resultados=None, contactos=None, cuantas=10, comprobar=None,
-             segundos=SEGUNDOS_DIA_ANTERIOR):
+             segundos=SEGUNDOS_DIA_ANTERIOR, por_empresa=None):
     """El mensaje para copiar. El servidor pasa los `resultados` y `contactos` que ya tiene en memoria (18 nov).
-    Contrato v43 (regla 7): el operador elige `cuantas` (10 por defecto, como el borrador diario), con 2 por empresa;
-    las que quedan fuera van en «Tengo N más…». Con más de 10, el texto se entrega también en `partes` de 10.
+    Contrato v43 (regla 7): el operador elige `cuantas` (10 por defecto, como el borrador diario); las que quedan fuera
+    van en «Tengo N más…». Con más de 10, el texto se entrega también en `partes` de 10.
+    P-24.5: el máximo por empresa también lo elige el operador (`por_empresa`, 2 por defecto) y la respuesta dice por
+    qué faltan (`resumen`: «Van 6 de 20: 14 fuera por máximo de 2 por empresa»), con las cifras por motivo.
     Contrato v48: de un día anterior entran también las ya entregadas; las que no tienen el enlace comprobado en 24 h se
     comprueban al momento (`comprobar`, con tope de `segundos`) y las cerradas o sin comprobar se quitan."""
     r = resultados if resultados is not None else globals()["resultados"](repo, cliente_id, fecha)
@@ -507,20 +509,26 @@ def whatsapp(repo, cliente_id, fecha=None, resultados=None, contactos=None, cuan
     quitadas = {"cerradas": 0, "sin_comprobar": 0}
     if anterior:
         candidatas, quitadas = _comprobar_anteriores(repo, candidatas, cuantas, comprobar, segundos)
-    elegidas, empresas, sobran = [], {}, 0
+    tope = borradores.POR_EMPRESA if por_empresa is None else por_empresa
+    elegidas, empresas, por_motivo = [], {}, {"por_empresa": 0, "por_cuantas": 0}
     for v in candidatas:
         empresa = borradores._empresa(v)
-        if len(elegidas) < cuantas and (borradores.es_post(v) or empresas.get(empresa, 0) < borradores.POR_EMPRESA):
+        if len(elegidas) >= cuantas:
+            por_motivo["por_cuantas"] += 1
+        elif borradores.es_post(v) or empresas.get(empresa, 0) < tope:
             empresas[empresa] = empresas.get(empresa, 0) + 1
             elegidas.append(v)
         else:
-            sobran += 1
+            por_motivo["por_empresa"] += 1
+    sobran = sum(por_motivo.values())
     listas = borradores.con_posts(elegidas)  # P-21.2: los posts ya no se cortan (antes, solo hasta 5)
     nota = _nota_dia_anterior(quitadas) if anterior else ""
+    cifras = {"candidatas": len(candidatas), "fuera_por_empresa": por_motivo["por_empresa"],
+              "fuera_por_cuantas": por_motivo["por_cuantas"], "por_empresa": tope}
     if not listas:
         nota = ("Ninguna vacante de ese día sigue con el enlace abierto y comprobado." if anterior else
                 "No hay vacantes con filtros y enlace vigentes para copiar.")
-        return {"texto": "", "partes": [], "vacantes": 0, "nota": nota}
+        return {"texto": "", "partes": [], "vacantes": 0, "nota": nota, "sobran": 0, "resumen": "", **cifras}
     # Misma plantilla humana que los borradores diarios (contrato v10): cargo y lista, sin enumerar filtros.
     grupos = {}
     for v in listas:
@@ -534,7 +542,19 @@ def whatsapp(repo, cliente_id, fecha=None, resultados=None, contactos=None, cuan
     plantilla = borradores.plantilla_para(borradores.leer_plantilla(repo), dia or hoy(), str(cliente_id or ""))
     texto = borradores.texto(nombre, list(grupos.items()), dia or hoy(), str(cliente_id or ""), mas=sobran,
                              todas_de_hoy=not anterior, plantilla=plantilla)
-    return {"texto": texto, "partes": partir_mensaje(texto), "vacantes": len(listas), "sobran": sobran, "nota": nota}
+    return {"texto": texto, "partes": partir_mensaje(texto), "vacantes": len(listas), "sobran": sobran, "nota": nota,
+            "resumen": resumen_copia(len(listas), len(candidatas), por_motivo, tope, cuantas), **cifras}
+
+
+def resumen_copia(van, de, por_motivo, tope, cuantas):
+    """P-24.5: la verdad en pantalla al copiar. «Van 6 de 20: 14 fuera por máximo de 2 por empresa.» Sin nada fuera,
+    solo «Van N de N.»"""
+    motivos = []
+    if por_motivo["por_empresa"]:
+        motivos.append(f"{por_motivo['por_empresa']} fuera por máximo de {tope} por empresa")
+    if por_motivo["por_cuantas"]:
+        motivos.append(f"{por_motivo['por_cuantas']} fuera porque pediste {cuantas}")
+    return f"Van {van} de {de}" + (": " + "; ".join(motivos) if motivos else "") + "."
 
 
 def _nota_dia_anterior(quitadas):
