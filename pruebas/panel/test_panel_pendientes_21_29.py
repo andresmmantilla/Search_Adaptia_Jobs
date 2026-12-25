@@ -81,7 +81,8 @@ def test_8_1c_la_frase_nombra_las_fuentes_de_los_paises_que_mira_cobertura_limit
 
 def test_8_1c_fuentes_de_persona_incluye_las_locales_nuevas_de_cada_pais():
     from panel.servicio import fuentes_de_persona
-    assert {"Trabajando", "Tecoloco", "ZonaJobs", "Jobgether"} <= set(fuentes_de_persona(["CL", "SV", "AR"]))
+    assert {"Trabajando", "Tecoloco", "ZonaJobs"} <= set(fuentes_de_persona(["CL", "SV", "AR"]))
+    assert "Jobgether" not in fuentes_de_persona(["CL"])  # P-24.2: apagado
     assert len(fuentes_de_persona(["SV", "GT"])) == len(set(fuentes_de_persona(["SV", "GT"])))
 
 

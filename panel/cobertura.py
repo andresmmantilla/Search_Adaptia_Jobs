@@ -242,7 +242,7 @@ def fuentes_de_persona(codigos, idiomas=("es",)):
         nombre = "Portales de empresas (también Gupy y HiringRoom)" if nombre == "Portales de empresas" else nombre
         if nombre not in salida:
             salida.append(nombre)
-    return salida + (["Jobgether"] if "es" in idiomas else [])
+    return salida  # P-24.2: Jobgether está apagado (jobgether_fichas: 0); ya no se nombra
 
 
 def cobertura(repo, fecha=None):
