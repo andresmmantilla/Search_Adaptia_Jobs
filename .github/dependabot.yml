@@ -1,5 +1,6 @@
-# PR 1.5 (16 nov): GitHub propone cada semana las actualizaciones de librerías y de acciones, como PR que pasan por
-# todas las pruebas. P-21.28 (Oscar, 1 dic): los de parche o menor se fusionan solos con las cinco suites en verde
+# PR 1.5 (16 nov): GitHub propone las actualizaciones de librerías y de acciones, como PR que pasan por
+# todas las pruebas. P-24.3 (24 dic, Oscar): ahora MENSUAL y con un solo PR por ecosistema (uv, npm y actions); las de
+# SEGURIDAD llegan aparte y al momento. (Antes: semanal.) P-21.28 (Oscar, 1 dic): los de parche o menor se fusionan solos con las cinco suites en verde
 # (.github/workflows/dependabot_auto.yml); el resto (y cualquier PR en rojo) espera a una persona.
 # Python: requirements.in (lo que pedimos) → requirements.txt (uv pip compile --universal, con huellas); Dependabot
 # actualiza ambos con el ecosistema `uv` (P-13.2; el porqué está en pruebas/test_dependencias.py).
@@ -8,7 +9,7 @@ version: 2
 updates:
   - package-ecosystem: uv
     directory: /
-    schedule: { interval: weekly, day: monday }
+    schedule: { interval: monthly }
     open-pull-requests-limit: 5
     ignore:
       - dependency-name: "*"
@@ -20,22 +21,28 @@ updates:
       python-seguridad:
         applies-to: security-updates
         patterns: ["*"]
-      python-semanal:
+      python-mensual:
         applies-to: version-updates
         patterns: ["*"]
   - package-ecosystem: npm
     directory: /web
-    schedule: { interval: weekly, day: monday }
+    schedule: { interval: monthly }
     open-pull-requests-limit: 5
     ignore:
       - dependency-name: "*"
         update-types: ["version-update:semver-major"]
+    # P-24.3: un solo PR al mes con todo npm (antes solo agrupaba lo de desarrollo); la seguridad llega aparte.
     groups:
-      desarrollo:
-        dependency-type: development
+      npm-mensual:
+        applies-to: version-updates
+        patterns: ["*"]
   - package-ecosystem: github-actions
     directory: /
-    schedule: { interval: weekly, day: monday }
+    schedule: { interval: monthly }
     ignore:
       - dependency-name: "*"
         update-types: ["version-update:semver-major"]
+    groups:
+      actions-mensual:
+        applies-to: version-updates
+        patterns: ["*"]
