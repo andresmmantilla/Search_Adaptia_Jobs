@@ -1,0 +1,632 @@
+{
+ "fecha": "2026-12-26",
+ "hora_utc": "20:23",
+ "modo": "incremental",
+ "codigo_commit": "b94d6aca476388d73e89519c009c7fbc6fa8e91a",
+ "ejecucion_id": "52002395271",
+ "pais": "",
+ "minutos": 9.5,
+ "vacantes_en_bodega": 15476,
+ "crudas_hoy": 836,
+ "nuevas_hoy": 444,
+ "descartes": {
+  "sin familia en el mapa": 654,
+  "no se puede aplicar desde LATAM": 17,
+  "más de 30 días": 30
+ },
+ "por_familia": {},
+ "por_pais": {
+  "MX": 1652,
+  "BR": 1619,
+  "CO": 1378,
+  "CL": 1076,
+  "PE": 1021,
+  "AR": 1007,
+  "ES": 969,
+  "CR": 743,
+  "EC": 698,
+  "GT": 692,
+  "UY": 692,
+  "BO": 686,
+  "DO": 685,
+  "VE": 682,
+  "PA": 681,
+  "SV": 681,
+  "HN": 673,
+  "PR": 671,
+  "NI": 669,
+  "PY": 665,
+  "CU": 656
+ },
+ "por_fuente": {
+  "LinkedIn": 7549,
+  "Indeed": 5650,
+  "Portales de empresas (greenhouse)": 438,
+  "Portales de empresas (ashby)": 362,
+  "Computrabajo": 319,
+  "Portales de empresas (workable)": 306,
+  "Portales de empresas (smartrecruiters)": 202,
+  "Portales de empresas (lever)": 187,
+  "InfoJobs": 90,
+  "Elempleo": 75,
+  "Bumeran": 59,
+  "Trabajando": 49,
+  "Get on Board": 42,
+  "Portales de empresas (gupy)": 41,
+  "Portales de empresas (jazzhr)": 33,
+  "Torre": 31,
+  "Laborum": 30,
+  "Tecnoempleo": 26,
+  "ZonaJobs": 21,
+  "Magneto": 19,
+  "Portales de empresas (breezy)": 16,
+  "Portales de empresas (recruitee)": 15,
+  "Portales de empresas (teamtailor)": 13,
+  "Hireline": 11,
+  "Jobgether": 11,
+  "LinkedIn (Apify)": 8,
+  "Konzerta": 3,
+  "Multitrabajos": 2,
+  "LinkedIn (oferta desde feed)": 1,
+  "Working Nomads": 1,
+  "Tecoloco": 1
+ },
+ "por_modalidad": {
+  "remoto": 7341,
+  "hibrido": 3751,
+  "presencial": 4384
+ },
+ "ubicacion_por_confirmar": 84,
+ "catalogo": {
+  "filas": 221,
+  "enviadas": 221,
+  "errores": [],
+  "pendientes": 0,
+  "activas_elegibles": 12799,
+  "sin_cambios": 15287,
+  "identidad": {
+   "archivadas": 0,
+   "filas_unicas": 5673,
+   "sin_identificar": 4,
+   "lotes": 13
+  }
+ },
+ "capturada_en": "2026-12-26T20:23:33Z",
+ "frescura": {
+  "con_hora_publicacion": 1233,
+  "sin_hora_publicacion": 14243,
+  "publicadas_24h_confirmadas": 0,
+  "observadas_2h": 184,
+  "muestras_retardo": 1233,
+  "retardo_publicacion_deteccion_p90_min": 8978.9
+ },
+ "embudo_idioma": {
+  "en": {
+   "con_cargo": 10784,
+   "comprobadas": 3750,
+   "fuentes": {
+    "LinkedIn": {
+     "con_cargo": 5585,
+     "comprobadas": 1615
+    },
+    "Indeed": {
+     "con_cargo": 4128,
+     "comprobadas": 1236
+    },
+    "Portales de empresas": {
+     "con_cargo": 1014,
+     "comprobadas": 865
+    },
+    "Torre": {
+     "con_cargo": 24,
+     "comprobadas": 14
+    },
+    "Get on Board": {
+     "con_cargo": 9,
+     "comprobadas": 8
+    },
+    "Computrabajo": {
+     "con_cargo": 10,
+     "comprobadas": 6
+    },
+    "Bumeran": {
+     "con_cargo": 3,
+     "comprobadas": 0
+    },
+    "InfoJobs": {
+     "con_cargo": 3,
+     "comprobadas": 2
+    },
+    "Tecnoempleo": {
+     "con_cargo": 6,
+     "comprobadas": 3
+    },
+    "Working Nomads": {
+     "con_cargo": 1,
+     "comprobadas": 0
+    },
+    "Elempleo": {
+     "con_cargo": 1,
+     "comprobadas": 1
+    }
+   }
+  },
+  "es": {
+   "con_cargo": 2118,
+   "comprobadas": 814,
+   "fuentes": {
+    "LinkedIn": {
+     "con_cargo": 740,
+     "comprobadas": 205
+    },
+    "Indeed": {
+     "con_cargo": 659,
+     "comprobadas": 357
+    },
+    "Computrabajo": {
+     "con_cargo": 309,
+     "comprobadas": 80
+    },
+    "Elempleo": {
+     "con_cargo": 72,
+     "comprobadas": 49
+    },
+    "InfoJobs": {
+     "con_cargo": 86,
+     "comprobadas": 18
+    },
+    "Get on Board": {
+     "con_cargo": 33,
+     "comprobadas": 8
+    },
+    "Laborum": {
+     "con_cargo": 30,
+     "comprobadas": 1
+    },
+    "Portales de empresas": {
+     "con_cargo": 18,
+     "comprobadas": 18
+    },
+    "Tecnoempleo": {
+     "con_cargo": 20,
+     "comprobadas": 11
+    },
+    "Hireline": {
+     "con_cargo": 11,
+     "comprobadas": 10
+    },
+    "Magneto": {
+     "con_cargo": 18,
+     "comprobadas": 14
+    },
+    "Bumeran": {
+     "con_cargo": 56,
+     "comprobadas": 3
+    },
+    "Torre": {
+     "con_cargo": 7,
+     "comprobadas": 4
+    },
+    "Jobgether": {
+     "con_cargo": 5,
+     "comprobadas": 0
+    },
+    "Konzerta": {
+     "con_cargo": 3,
+     "comprobadas": 0
+    },
+    "Trabajando": {
+     "con_cargo": 46,
+     "comprobadas": 36
+    },
+    "Tecoloco": {
+     "con_cargo": 1,
+     "comprobadas": 0
+    },
+    "Multitrabajos": {
+     "con_cargo": 2,
+     "comprobadas": 0
+    },
+    "ZonaJobs": {
+     "con_cargo": 2,
+     "comprobadas": 0
+    }
+   }
+  },
+  "otro": {
+   "con_cargo": 2084,
+   "comprobadas": 372,
+   "fuentes": {
+    "LinkedIn": {
+     "con_cargo": 1195,
+     "comprobadas": 119
+    },
+    "Indeed": {
+     "con_cargo": 842,
+     "comprobadas": 220
+    },
+    "Portales de empresas": {
+     "con_cargo": 41,
+     "comprobadas": 32
+    },
+    "Jobgether": {
+     "con_cargo": 6,
+     "comprobadas": 1
+    }
+   }
+  },
+  "sin_descripcion": {
+   "con_cargo": 490,
+   "comprobadas": 414,
+   "fuentes": {
+    "Portales de empresas": {
+     "con_cargo": 480,
+     "comprobadas": 410
+    },
+    "Indeed": {
+     "con_cargo": 2,
+     "comprobadas": 1
+    },
+    "Elempleo": {
+     "con_cargo": 2,
+     "comprobadas": 2
+    },
+    "LinkedIn": {
+     "con_cargo": 6,
+     "comprobadas": 1
+    }
+   }
+  }
+ },
+ "verificacion_enlaces": {
+  "vacantes": 15476,
+  "estados": {
+   "pendiente": 10126,
+   "verificada": 5350
+  },
+  "motivos": {
+   "sin comprobación vigente": 10019,
+   "ficha específica sin confirmar": 36,
+   "página demasiado grande": 4,
+   "acceso bloqueado o fallo temporal": 45,
+   "error de conexión o URL no comprobable": 5,
+   "contenido insuficiente": 17
+  },
+  "candidatas_programadas": 120,
+  "por_necesidad": 60,
+  "seleccion_del_dia": {
+   "vacantes": 109,
+   "estados": {
+    "verificada": 101,
+    "pendiente": 6,
+    "rechazada": 2
+   },
+   "motivos": {
+    "acceso bloqueado o fallo temporal": 6,
+    "vacante cerrada": 2
+   }
+  },
+  "rechazos_en_corrida": {},
+  "fichas_linkedin_incorporadas": 7,
+  "vistas_indeed_incorporadas": 0,
+  "vistas_infojobs_incorporadas": 0,
+  "vistas_portales_incorporadas": 28,
+  "fichas_portales_incorporadas": 0,
+  "en_la_corrida": {
+   "llamadas": 1,
+   "programadas": 120,
+   "descripciones": {
+    "ganadas": 0,
+    "en_espanol": 0,
+    "en_espanol_de_solo_espanol": 0
+   },
+   "cola_por_persona": {
+    "ya_recibidas": 0,
+    "primero_candidatas": 0,
+    "primero_abiertas": 0
+   },
+   "comprobados": 154,
+   "vistas_en_busqueda": 28,
+   "por_sitio": {
+    "Otros sitios": {
+     "pendiente": 36,
+     "rechazada": 9,
+     "verificada": 33
+    },
+    "LinkedIn": {
+     "verificada": 41,
+     "pendiente": 14
+    },
+    "Workable": {
+     "pendiente": 12
+    },
+    "SmartRecruiters": {
+     "verificada": 5
+    },
+    "Ashby": {
+     "verificada": 3
+    },
+    "Lever": {
+     "verificada": 1
+    }
+   }
+  }
+ },
+ "estado_operativo": {
+  "activo": true,
+  "pendientes": {
+   "catalogo": 0,
+   "ofertas": 0,
+   "registro": 0
+  },
+  "lotes_pendientes": 0,
+  "reintentos": {
+   "ofertas": {
+    "filas": 0,
+    "enviadas": 0,
+    "errores": [],
+    "pendientes": 0
+   },
+   "registro": {
+    "filas": 0,
+    "enviadas": 0,
+    "errores": [],
+    "pendientes": 0
+   }
+  }
+ },
+ "posts_fallidos": 0,
+ "consulta": "",
+ "fuentes": {
+  "LinkedIn": {
+   "busquedas": 24,
+   "fallidas": 1,
+   "avisos": 176,
+   "con_descripcion": 7,
+   "del_cargo": 106,
+   "fichas_del_cargo": 7,
+   "remotas_hispanas": 13,
+   "fichas_hispanas": 7,
+   "cerradas": 0,
+   "paginas_extra": 0,
+   "combinaciones_revisadas": 155,
+   "combinaciones_total": 159,
+   "peticiones": 42,
+   "bloqueos_429": 7,
+   "bloqueos_duros": 0,
+   "descansos": 0,
+   "segundos_busqueda": 57.6,
+   "segundos_fichas": 26.9,
+   "ritmo_nuevo": false,
+   "ritmo_devuelto": false,
+   "ritmo_motivo": "",
+   "relectura": {
+    "pendientes": 5,
+    "peticiones": 5,
+    "con_descripcion": 4,
+    "cerradas": 0,
+    "bloqueos_seguidos": 0,
+    "remotas_hispanas": 1,
+    "hispanas_con_descripcion": 1,
+    "bloqueos_429": 1,
+    "bloqueos_duros": 0,
+    "descansos": 0,
+    "segundos": 15.3
+   },
+   "segundos_relectura": 15.3
+  },
+  "Indeed": {
+   "busquedas": 6,
+   "fallidas": 0,
+   "avisos": 0,
+   "repaso": false,
+   "combinaciones_total": 184
+  },
+  "Portales de empresas": {
+   "tableros": 23,
+   "fallidos": 0,
+   "avisos": 656,
+   "detalles_consultados": 5,
+   "descripciones_completadas": 3,
+   "segundos_xml": 2,
+   "xml_omitidos": 0,
+   "segundos_html": 0,
+   "html_omitidos": 0,
+   "por_sistema": {
+    "jazzhr": {
+     "tableros": 1,
+     "leidos": 1,
+     "fallidos": 0,
+     "omitidos": 0,
+     "avisos": 7
+    },
+    "teamtailor": {
+     "tableros": 1,
+     "leidos": 1,
+     "fallidos": 0,
+     "omitidos": 0,
+     "avisos": 115
+    },
+    "hiringroom": {
+     "tableros": 1,
+     "leidos": 1,
+     "fallidos": 0,
+     "omitidos": 0,
+     "avisos": 0
+    },
+    "workable": {
+     "tableros": 4,
+     "leidos": 4,
+     "fallidos": 0,
+     "omitidos": 0,
+     "avisos": 39
+    },
+    "recruitee": {
+     "tableros": 1,
+     "leidos": 1,
+     "fallidos": 0,
+     "omitidos": 0,
+     "avisos": 7
+    },
+    "smartrecruiters": {
+     "tableros": 1,
+     "leidos": 1,
+     "fallidos": 0,
+     "omitidos": 0,
+     "avisos": 1
+    },
+    "breezy": {
+     "tableros": 2,
+     "leidos": 2,
+     "fallidos": 0,
+     "omitidos": 0,
+     "avisos": 14
+    },
+    "lever": {
+     "tableros": 1,
+     "leidos": 1,
+     "fallidos": 0,
+     "omitidos": 0,
+     "avisos": 7
+    },
+    "greenhouse": {
+     "tableros": 7,
+     "leidos": 7,
+     "fallidos": 0,
+     "omitidos": 0,
+     "avisos": 353
+    },
+    "ashby": {
+     "tableros": 4,
+     "leidos": 4,
+     "fallidos": 0,
+     "omitidos": 0,
+     "avisos": 113
+    }
+   }
+  },
+  "Decisiones del operador": {
+   "aplicadas": 7
+  }
+ },
+ "entrega": {
+  "fecha": "2026-12-26",
+  "vacantes": 109,
+  "vacantes_unicas": 109,
+  "copias_en_lote": 0,
+  "enlaces_comprobados": true,
+  "filas": 109,
+  "archivos": false,
+  "meta_cumplida": false,
+  "supabase": {
+   "filas": 109,
+   "enviadas": 109,
+   "errores": [],
+   "pendientes": 0
+  },
+  "registro_seleccion": {
+   "filas": 109,
+   "enviadas": 109,
+   "errores": [],
+   "pendientes": 0
+  },
+  "descartadas": {
+   "ya entregada": 2496,
+   "enlaces sin comprobar o rechazados": 444,
+   "sin descripción completa": 2,
+   "sin empresa": 3
+  },
+  "repetidas_entre_cargos": 0,
+  "cargos": 9,
+  "totales": {
+   "candidatas": 1356,
+   "entregadas": 109,
+   "unicas": 109,
+   "duplicadas": 0,
+   "faltan": 45,
+   "faltan_para_minimo": 74,
+   "remotas": 107,
+   "remotas_amplias": 12,
+   "perfiles_bajo_rescate": 12,
+   "reserva_sin_entregar": 1247,
+   "meta": 140
+  },
+  "por_idioma": {
+   "en": 98,
+   "es": 11
+  },
+  "por_fuente": {
+   "LinkedIn": 95,
+   "Indeed": 8,
+   "Portales de empresas (ashby)": 3,
+   "Portales de empresas (lever)": 3
+  }
+ },
+ "seleccion_actual": {
+  "fecha": "2026-12-26",
+  "cargos": 9,
+  "vacantes": 109
+ },
+ "refuerzos": [],
+ "historico_entregas": [
+  {
+   "pasadas": 2,
+   "fecha": "2026-12-20",
+   "meta_cumplida": false,
+   "pendientes_supabase": 0,
+   "registro_confirmado": true,
+   "enlaces_comprobados": true
+  },
+  {
+   "pasadas": 2,
+   "fecha": "2026-12-21",
+   "meta_cumplida": false,
+   "pendientes_supabase": 0,
+   "registro_confirmado": true,
+   "enlaces_comprobados": true
+  },
+  {
+   "pasadas": 2,
+   "fecha": "2026-12-22",
+   "meta_cumplida": false,
+   "pendientes_supabase": 0,
+   "registro_confirmado": true,
+   "enlaces_comprobados": true
+  },
+  {
+   "pasadas": 2,
+   "fecha": "2026-12-23",
+   "meta_cumplida": false,
+   "pendientes_supabase": 0,
+   "registro_confirmado": true,
+   "enlaces_comprobados": true
+  },
+  {
+   "pasadas": 2,
+   "fecha": "2026-12-24",
+   "meta_cumplida": false,
+   "pendientes_supabase": 0,
+   "registro_confirmado": true,
+   "enlaces_comprobados": true
+  },
+  {
+   "pasadas": 2,
+   "fecha": "2026-12-25",
+   "meta_cumplida": false,
+   "pendientes_supabase": 0,
+   "registro_confirmado": true,
+   "enlaces_comprobados": true
+  },
+  {
+   "pasadas": 2,
+   "fecha": "2026-12-26",
+   "meta_cumplida": false,
+   "pendientes_supabase": 0,
+   "registro_confirmado": true,
+   "enlaces_comprobados": true
+  }
+ ],
+ "resultado": "",
+ "detalle_por_cargo": "privado: Supabase, tabla estado_trabajo",
+ "campos_no_publicados": []
+}
