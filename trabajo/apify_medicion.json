@@ -1,0 +1,65 @@
+{
+ "mes": "2027-01",
+ "por_dia": {
+  "2027-01-01": {
+   "avisos": 4,
+   "consultas_sin_resultados": 0,
+   "corridas": 2,
+   "perfiles_a_5": 1,
+   "posts_dataset": 19,
+   "posts_por_tipo": {
+    "cargo": {
+     "consultas": 0,
+     "fichas_formales": 0,
+     "posts": 0,
+     "publicaciones": 0
+    },
+    "region": {
+     "consultas": 0,
+     "fichas_formales": 0,
+     "posts": 0,
+     "publicaciones": 0
+    }
+   },
+   "reclutadores_aptos": 2,
+   "reclutadores_consultados": 31,
+   "reclutadores_ofertas": 4,
+   "reclutadores_posts": 19,
+   "seleccion": 0,
+   "usd_eventos": 0.0,
+   "usd_reportado": 0.04705,
+   "usd_reservado": 0.159,
+   "utiles": 5
+  },
+  "2027-01-02": {
+   "avisos": 4,
+   "consultas_sin_resultados": 5,
+   "corridas": 2,
+   "perfiles_a_5": 0,
+   "posts_dataset": 13,
+   "posts_por_tipo": {
+    "cargo": {
+     "consultas": 6,
+     "fichas_formales": 0,
+     "posts": 0,
+     "publicaciones": 3
+    },
+    "region": {
+     "consultas": 0,
+     "fichas_formales": 0,
+     "posts": 0,
+     "publicaciones": 0
+    }
+   },
+   "reclutadores_aptos": 1,
+   "reclutadores_consultados": 13,
+   "reclutadores_ofertas": 4,
+   "reclutadores_posts": 10,
+   "seleccion": 0,
+   "usd_eventos": 0.011,
+   "usd_reportado": 0.0111,
+   "usd_reservado": 0.16,
+   "utiles": 1
+  }
+ }
+}
